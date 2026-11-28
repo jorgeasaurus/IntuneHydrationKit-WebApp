@@ -132,7 +132,11 @@ function detectionFunctions(minimumVersion: string): string {
   ].join("\n");
 }
 
-describe.skipIf(!pwshAvailable)("version comparison inside the detection script (PowerShell)", () => {
+// PowerShell startup on the CI runner can exceed the 5 second default.
+describe.skipIf(!pwshAvailable)(
+  "version comparison inside the detection script (PowerShell)",
+  { timeout: 20_000 },
+  () => {
   const directory = mkdtempSync(path.join(tmpdir(), "winget-detect-"));
   afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -217,4 +221,5 @@ describe.skipIf(!pwshAvailable)("version comparison inside the detection script 
     );
     expect(errors.trim()).toBe("0");
   });
-});
+},
+);
