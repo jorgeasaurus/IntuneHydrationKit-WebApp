@@ -161,6 +161,14 @@ describe("WinGet sync pull request rules", () => {
     const workflow = readFileSync(path.join(ROOT, ".github/workflows/sync-winget-versions.yml"), "utf8");
 
     expect(workflow).not.toContain("pull_request_target:");
+    const testAt = workflow.indexOf("name: Test the catalog change");
+    const createAt = workflow.indexOf("name: Create Pull Request");
+    const mergeAt = workflow.indexOf("name: Merge the pull request");
+    expect(testAt).toBeGreaterThan(0);
+    expect(createAt).toBeGreaterThan(testAt);
+    expect(mergeAt).toBeGreaterThan(createAt);
+    expect(workflow).toContain("steps.tests.outcome == 'success'");
+    expect(workflow).toContain("steps.tests.outcome == 'failure'");
     expect(workflow).toContain("npm run type-check");
     expect(workflow).toContain("npm run lint");
     expect(workflow).toContain("npm run test:run");

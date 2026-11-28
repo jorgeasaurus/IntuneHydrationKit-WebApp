@@ -74,6 +74,30 @@ jobs:
           VERSION=$(npm version patch --no-git-tag-version)
           echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
+      # Run these tests before the pull request step. That step commits the
+      # changes and then checks dev out again, so later steps do not see them.
+      - name: Test the catalog change
+        id: tests
+        if: steps.check.outputs.status == 'changed'
+        continue-on-error: true
+        env:
+          NEXT_PUBLIC_MSAL_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+          NEXT_PUBLIC_MSAL_AUTHORITY: https://login.microsoftonline.com/common
+          NEXT_PUBLIC_MSAL_REDIRECT_URI: http://127.0.0.1:3100
+          NEXT_PUBLIC_SITE_URL: https://www.intunehydrationkit.com
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run type-check
+          npm run lint
+          npm run test:run
+          npm run build
+          unexpected="$(git status --porcelain --untracked-files=all | awk '{print $NF}' | grep -vx -e public/winget-versions.json -e package.json -e package-lock.json || true)"
+          if [ -n "$unexpected" ]; then
+            echo "The tests changed files that this workflow does not commit:"
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
+
       - name: Create Pull Request
         id: pr
         if: steps.check.outputs.status == 'changed'
@@ -104,30 +128,22 @@ jobs:
 
             Website version bumped to `${{ steps.version.outputs.version }}`.
 
-            This workflow then runs the type check, lint, unit tests, and build. When those pass, and the changed files are only the catalog and the website version, the workflow merges this pull request into `dev`.
+            This workflow runs the type check, lint, unit tests, and build on these changes before it opens the pull request. When those tests pass, and the changed files are only the catalog and the website version, the workflow merges this pull request into `dev`.
 
             ---
             *This pull request was created by the [Sync WinGet Version Catalog](${{ github.server_url }}/${{ github.repository }}/actions/workflows/sync-winget-versions.yml) workflow.*
 
-      # These tests run in this job. Pull request workflows that the same
-      # GITHUB_TOKEN opens stay waiting until a person approves them, so this
-      # job does not wait for those checks.
-      - name: Test the catalog change
-        if: steps.pr.outputs.pull-request-number != ''
+      - name: Report a test failure
+        if: steps.check.outputs.status == 'changed' && steps.tests.outcome == 'failure' && steps.pr.outputs.pull-request-number != ''
         env:
-          NEXT_PUBLIC_MSAL_CLIENT_ID: 00000000-0000-0000-0000-000000000000
-          NEXT_PUBLIC_MSAL_AUTHORITY: https://login.microsoftonline.com/common
-          NEXT_PUBLIC_MSAL_REDIRECT_URI: http://127.0.0.1:3100
-          NEXT_PUBLIC_SITE_URL: https://www.intunehydrationkit.com
-          NEXT_TELEMETRY_DISABLED: "1"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
         run: |
-          npm run type-check
-          npm run lint
-          npm run test:run
-          npm run build
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "The type check, lint, unit tests, or build failed. This workflow did not merge the pull request. See the workflow run for the failure."
 
       - name: Merge the pull request
-        if: steps.pr.outputs.pull-request-number != ''
+        if: steps.check.outputs.status == 'changed' && steps.tests.outcome == 'success' && steps.pr.outputs.pull-request-number != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -183,3 +199,7 @@ jobs:
           fi
 
           echo "Merged pull request ${PR_NUMBER}."
+
+      - name: Fail the job when the tests failed
+        if: steps.tests.outcome == 'failure'
+        run: exit 1
