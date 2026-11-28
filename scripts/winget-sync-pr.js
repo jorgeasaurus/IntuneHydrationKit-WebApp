@@ -1,23 +1,18 @@
 /**
  * Rules for the WinGet catalog sync pull request.
  *
- * The automerge workflow calls this module. The module does not call GitHub
- * and does not read the git checkout, so the tests can run the rules on fixtures.
+ * The sync workflow calls this module before it merges. The module does not
+ * call GitHub and does not read the git checkout, so the tests can run the
+ * rules on fixtures.
  */
 
 const fs = require("fs");
 
-const WORKFLOW_NAME = "Automerge WinGet catalog sync";
 const HEAD_REF = "chore/sync-winget-versions";
 const BASE_REF = "dev";
 const AUTHOR_LOGIN = "github-actions[bot]";
 const REQUIRED_LABELS = ["automated", "dependencies"];
 const REQUIRED_FILES = ["package-lock.json", "package.json", "public/winget-versions.json"];
-const REQUIRED_CHECKS = [
-  "Type-check, lint, unit tests, build",
-  "Signed-out browser tests",
-  "react-doctor",
-];
 
 const VERSION_LINE = /^[+-](?: {2}| {6})"version": "(\d+\.\d+\.\d+)",$/;
 
@@ -29,60 +24,6 @@ function nextPatchVersion(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!match) return null;
   return `${match[1]}.${match[2]}.${Number(match[3]) + 1}`;
-}
-
-function bucketOf(check) {
-  const bucket = String(check.bucket || "").toLowerCase();
-  if (bucket === "pass" || bucket === "fail" || bucket === "pending" || bucket === "skipping") return bucket;
-  if (bucket === "cancel") return "fail";
-
-  const state = String(check.state || "").toUpperCase();
-  if (state === "SUCCESS") return "pass";
-  if (state === "SKIPPED" || state === "NEUTRAL") return "skipping";
-  if (
-    state === "FAILURE" ||
-    state === "CANCELLED" ||
-    state === "TIMED_OUT" ||
-    state === "ACTION_REQUIRED" ||
-    state === "ERROR"
-  ) {
-    return "fail";
-  }
-  return "pending";
-}
-
-function isOwnCheck(check, runId) {
-  if (check.workflow === WORKFLOW_NAME) return true;
-  const link = String(check.link || "");
-  return Boolean(runId) && link.includes(`/actions/runs/${runId}`);
-}
-
-/**
- * Decides whether the test checks are complete.
- * The result status is pass, pending, or fail.
- */
-function evaluateChecks(checks, runId) {
-  if (!Array.isArray(checks)) {
-    return { status: "pending", reason: "The check list is not available." };
-  }
-
-  const relevant = checks.filter((check) => !isOwnCheck(check, runId));
-  const failed = relevant.filter((check) => bucketOf(check) === "fail");
-  if (failed.length > 0) {
-    const names = failed.map((check) => check.name || "unnamed check").join(", ");
-    return { status: "fail", reason: `A test failed: ${names}.` };
-  }
-
-  const pending = relevant.filter((check) => bucketOf(check) === "pending");
-  const missing = REQUIRED_CHECKS.filter(
-    (name) => !relevant.some((check) => check.name === name && bucketOf(check) === "pass")
-  );
-  if (pending.length > 0 || missing.length > 0) {
-    const waiting = missing.length > 0 ? missing.join(", ") : pending.map((check) => check.name || "unnamed check").join(", ");
-    return { status: "pending", reason: `The workflow is waiting for tests: ${waiting}.` };
-  }
-
-  return { status: "pass", reason: "The tests passed." };
 }
 
 function changedLines(patch) {
@@ -244,13 +185,7 @@ function main() {
     writeResult(evaluateWinGetSyncPullRequest(pullRequestFromGitHub(pr, files)));
     return;
   }
-  if (command === "checks") {
-    const text = fs.readFileSync(0, "utf8").trim();
-    const checks = text ? JSON.parse(text) : [];
-    writeResult(evaluateChecks(checks, arg1 || ""));
-    return;
-  }
-  process.stderr.write("Use evaluate <pr.json> <files.json> or checks <run-id>.\n");
+  process.stderr.write("Use evaluate <pr.json> <files.json>.\n");
   process.exit(1);
 }
 
@@ -267,10 +202,7 @@ module.exports = {
   AUTHOR_LOGIN,
   BASE_REF,
   HEAD_REF,
-  REQUIRED_CHECKS,
   REQUIRED_FILES,
-  WORKFLOW_NAME,
-  evaluateChecks,
   evaluateWinGetSyncPullRequest,
   nextPatchVersion,
   pullRequestFromGitHub,

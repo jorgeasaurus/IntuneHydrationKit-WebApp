@@ -8,9 +8,6 @@ const {
   AUTHOR_LOGIN,
   BASE_REF,
   HEAD_REF,
-  REQUIRED_CHECKS,
-  WORKFLOW_NAME,
-  evaluateChecks,
   evaluateWinGetSyncPullRequest,
   nextPatchVersion,
   pullRequestFromGitHub,
@@ -64,13 +61,6 @@ function syncPullRequest(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
-
-const passingChecks = [
-  { name: "Type-check, lint, unit tests, build", bucket: "pass", state: "SUCCESS", link: "https://github.com/example/actions/runs/1", workflow: "CI" },
-  { name: "Signed-out browser tests", bucket: "pass", state: "SUCCESS", link: "https://github.com/example/actions/runs/1", workflow: "CI" },
-  { name: "react-doctor", bucket: "pass", state: "SUCCESS", link: "https://github.com/example/actions/runs/2", workflow: "React Doctor" },
-  { name: "Vercel", bucket: "pass", state: "SUCCESS", link: "https://vercel.com/example", workflow: "" },
-];
 
 describe("WinGet sync pull request rules", () => {
   it("accepts the catalog sync diff and reads the next patch version", () => {
@@ -167,61 +157,19 @@ describe("WinGet sync pull request rules", () => {
     expect(added.reason).toContain("public/winget-versions.json must be a modification");
   });
 
-  it("waits for the repository tests and ignores its own check", () => {
-    expect(evaluateChecks(passingChecks, "99").status).toBe("pass");
+  it("tests and merges inside the sync workflow", () => {
+    const workflow = readFileSync(path.join(ROOT, ".github/workflows/sync-winget-versions.yml"), "utf8");
 
-    const pending = evaluateChecks(
-      passingChecks.map((check) => (check.name === "react-doctor" ? { ...check, bucket: "pending", state: "IN_PROGRESS" } : check)),
-      "99"
-    );
-    expect(pending.status).toBe("pending");
-    expect(pending.reason).toContain("react-doctor");
-
-    const failed = evaluateChecks(
-      [...passingChecks, { name: "GitGuardian Security Checks", bucket: "fail", state: "FAILURE", link: "", workflow: "" }],
-      "99"
-    );
-    expect(failed.status).toBe("fail");
-    expect(failed.reason).toContain("GitGuardian Security Checks");
-
-    const ownFailure = evaluateChecks(
-      [
-        ...passingChecks,
-        {
-          name: "Test, approve, and merge",
-          bucket: "fail",
-          state: "FAILURE",
-          link: "https://github.com/example/actions/runs/99/job/1",
-          workflow: WORKFLOW_NAME,
-        },
-      ],
-      "99"
-    );
-    expect(ownFailure.status).toBe("pass");
-
-    expect(evaluateChecks([], "99").status).toBe("pending");
-    expect(evaluateChecks(null, "99").status).toBe("pending");
-  });
-
-  it("keeps the workflow on the trusted base commit", () => {
-    const workflow = readFileSync(path.join(ROOT, ".github/workflows/automerge-winget-sync.yml"), "utf8");
-    const ci = readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
-    const doctor = readFileSync(path.join(ROOT, ".github/workflows/react-doctor.yml"), "utf8");
-
-    expect(workflow).toMatch(new RegExp(`^name: ${WORKFLOW_NAME}$`, "m"));
-    expect(workflow).toContain("pull_request_target:");
-    expect(workflow).toContain(`github.event.pull_request.head.ref == '${HEAD_REF}'`);
-    expect(workflow).toContain("github.event.pull_request.head.repo.full_name == github.repository");
-    expect(workflow).toContain(
-      "ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.base.sha }}"
-    );
-    expect(workflow).toContain("persist-credentials: false");
+    expect(workflow).not.toContain("pull_request_target:");
+    expect(workflow).toContain("npm run type-check");
+    expect(workflow).toContain("npm run lint");
+    expect(workflow).toContain("npm run test:run");
+    expect(workflow).toContain("npm run build");
+    expect(workflow).toContain("node scripts/winget-sync-pr.js evaluate");
+    expect(workflow).toContain("gh pr merge");
+    expect(workflow).toContain("--squash");
+    expect(workflow).toContain("--match-head-commit");
     expect(workflow).toContain('gh api --paginate --slurp "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" | jq \'add\'');
     expect(workflow).not.toMatch(/--slurp[^\n]*--jq/);
-    expect(workflow).not.toContain("pull_request.head.sha");
-    expect(workflow).not.toContain("github.event.pull_request.head.ref }}");
-    expect(ci).toContain(`name: ${REQUIRED_CHECKS[0]}`);
-    expect(ci).toContain(`name: ${REQUIRED_CHECKS[1]}`);
-    expect(doctor).toContain("react-doctor:");
   });
 });

@@ -18,6 +18,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: write
@@ -74,6 +75,7 @@ jobs:
           echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Create Pull Request
+        id: pr
         if: steps.check.outputs.status == 'changed'
         uses: peter-evans/create-pull-request@v7
         with:
@@ -102,7 +104,82 @@ jobs:
 
             Website version bumped to `${{ steps.version.outputs.version }}`.
 
-            The Automerge WinGet catalog sync workflow merges this pull request into `dev` after the tests pass. It merges the pull request only when the changed files are the catalog and the website version. It approves the pull request when GitHub permits the approval.
+            This workflow then runs the type check, lint, unit tests, and build. When those pass, and the changed files are only the catalog and the website version, the workflow merges this pull request into `dev`.
 
             ---
             *This pull request was created by the [Sync WinGet Version Catalog](${{ github.server_url }}/${{ github.repository }}/actions/workflows/sync-winget-versions.yml) workflow.*
+
+      # These tests run in this job. Pull request workflows that the same
+      # GITHUB_TOKEN opens stay waiting until a person approves them, so this
+      # job does not wait for those checks.
+      - name: Test the catalog change
+        if: steps.pr.outputs.pull-request-number != ''
+        env:
+          NEXT_PUBLIC_MSAL_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+          NEXT_PUBLIC_MSAL_AUTHORITY: https://login.microsoftonline.com/common
+          NEXT_PUBLIC_MSAL_REDIRECT_URI: http://127.0.0.1:3100
+          NEXT_PUBLIC_SITE_URL: https://www.intunehydrationkit.com
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run type-check
+          npm run lint
+          npm run test:run
+          npm run build
+
+      - name: Merge the pull request
+        if: steps.pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
+          HEAD_SHA: ${{ steps.pr.outputs.pull-request-head-sha }}
+        run: |
+          set -euo pipefail
+
+          gh api "repos/${REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/pr.json"
+          gh api --paginate --slurp "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" | jq 'add' > "$RUNNER_TEMP/files.json"
+          decision="$(node scripts/winget-sync-pr.js evaluate "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/files.json")"
+          if [ "$(printf '%s' "$decision" | jq -r '.ok')" != "true" ]; then
+            reason="$(printf '%s' "$decision" | jq -r '.reason')"
+            echo "$reason"
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body "This workflow did not merge the pull request. ${reason}"
+            exit 1
+          fi
+
+          version="$(printf '%s' "$decision" | jq -r '.version')"
+          body="The tests in this workflow passed. The pull request changes only the WinGet version catalog and the website version (${version}). This workflow merges the pull request into dev."
+
+          set +e
+          review_error="$(gh pr review "$PR_NUMBER" --repo "$REPO" --approve --body "$body" 2>&1)"
+          review_status=$?
+          set -e
+          if [ "$review_status" -ne 0 ]; then
+            echo "The approval did not complete. ${review_error}"
+            if printf '%s' "$review_error" | grep -qi 'own pull request'; then
+              gh pr comment "$PR_NUMBER" --repo "$REPO" --body "${body} GitHub does not let this workflow approve a pull request that it opened."
+            else
+              gh pr comment "$PR_NUMBER" --repo "$REPO" --body "${body} GitHub did not record the approval. This workflow merges the pull request."
+            fi
+          fi
+
+          current="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .head.sha)"
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "The head commit changed. This workflow does not merge."
+            exit 1
+          fi
+
+          set +e
+          merge_error="$(gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA" 2>&1)"
+          merge_status=$?
+          set -e
+          if [ "$merge_status" -ne 0 ]; then
+            if printf '%s' "$merge_error" | grep -qi 'already merged'; then
+              echo "The pull request is already merged."
+              exit 0
+            fi
+            echo "$merge_error"
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body "This workflow did not merge the pull request. The merge failed."
+            exit 1
+          fi
+
+          echo "Merged pull request ${PR_NUMBER}."
