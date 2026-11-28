@@ -102,6 +102,7 @@ jobs:
 
             Website version bumped to `${{ steps.version.outputs.version }}`.
 
+            The Automerge WinGet catalog sync workflow merges this pull request into `dev` after the tests pass. It merges the pull request only when the changed files are the catalog and the website version. It approves the pull request when GitHub permits the approval.
+
             ---
-            *This PR was automatically created by the [Sync WinGet Version Catalog](${{ github.server_url }}/${{ github.repository }}/actions/workflows/sync-winget-versions.yml) workflow.*
-            *Review the diff for versions that were added or removed.*
+            *This pull request was created by the [Sync WinGet Version Catalog](${{ github.server_url }}/${{ github.repository }}/actions/workflows/sync-winget-versions.yml) workflow.*
