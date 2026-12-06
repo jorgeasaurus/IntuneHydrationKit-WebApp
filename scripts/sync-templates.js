@@ -18,6 +18,7 @@ const {
   MODULE_REPO,
   REPO_ROOT,
   SYNCED_CATEGORIES,
+  compareOrdinal,
   hashTemplateFile,
   isSyncedFile,
   listFiles,
@@ -66,6 +67,44 @@ function readOibWindowsVersion(moduleDir) {
 }
 
 /**
+ * Reads the template files to copy and checks them against the module manifest: each file in
+ * the manifest must exist with the recorded hash, and each file on disk must be in the manifest.
+ * This runs before any file in public/ changes, so a bad module tree leaves public/ as it was.
+ */
+function readModuleTemplates({ moduleDir, sha, manifest }) {
+  return SYNCED_CATEGORIES.map((category) => {
+    const sourceDir = path.join(moduleDir, "Templates", category.module);
+    const expected = manifest.categories[category.module]?.files;
+    if (!expected) throw new Error(`${MODULE_MANIFEST} at ${sha} has no category "${category.module}".`);
+
+    const fix = "Run scripts/Update-TemplateCatalogManifest.ps1 in the module.";
+    const unlisted = listFiles(sourceDir).filter(
+      (relativePath) => isSyncedFile(category, relativePath) && !Object.hasOwn(expected, relativePath)
+    );
+    if (unlisted.length > 0) {
+      throw new Error(`Templates/${category.module}/${unlisted[0]} at ${sha} is not in ${MODULE_MANIFEST}. ${fix}`);
+    }
+
+    const files = Object.keys(expected)
+      .filter((relativePath) => isSyncedFile(category, relativePath))
+      .sort(compareOrdinal)
+      .map((relativePath) => {
+        const sourcePath = path.join(sourceDir, relativePath);
+        if (!fs.existsSync(sourcePath)) {
+          throw new Error(`Templates/${category.module}/${relativePath} is in ${MODULE_MANIFEST} but not in the module at ${sha}. ${fix}`);
+        }
+        const hash = hashTemplateFile(sourcePath);
+        if (hash !== expected[relativePath]) {
+          throw new Error(`Templates/${category.module}/${relativePath} at ${sha} does not match ${MODULE_MANIFEST}. ${fix}`);
+        }
+        return { relativePath, sourcePath, hash };
+      });
+
+    return { category, files };
+  });
+}
+
+/**
  * Replaces the generated template folders in `repoRoot` with the module templates in `moduleDir`,
  * records `sha` as the pinned commit, and writes the generated lists.
  * Returns the added, removed, and changed files (paths relative to public/).
@@ -79,30 +118,19 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT }) {
   }
 
   const manifest = readJsonFile(manifestPath);
+  const moduleTemplates = readModuleTemplates({ moduleDir, sha, manifest });
+  const windowsVersion = readOibWindowsVersion(moduleDir);
   const publicDir = path.join(repoRoot, "public");
   const changes = { added: [], removed: [], changed: [] };
 
-  for (const category of SYNCED_CATEGORIES) {
-    const sourceDir = path.join(moduleDir, "Templates", category.module);
+  for (const { category, files } of moduleTemplates) {
     const destDir = path.join(publicDir, category.dest);
-    const expected = manifest.categories[category.module]?.files;
-    if (!expected) throw new Error(`${MODULE_MANIFEST} at ${sha} has no category "${category.module}".`);
-
-    const sourceFiles = listFiles(sourceDir).filter((relativePath) => isSyncedFile(category, relativePath));
     const before = new Map(
       listSyncedFiles(category, publicDir).map((relativePath) => [relativePath, hashTemplateFile(path.join(destDir, relativePath))])
     );
 
     fs.rmSync(destDir, { recursive: true, force: true });
-    for (const relativePath of sourceFiles) {
-      const sourcePath = path.join(sourceDir, relativePath);
-      const hash = hashTemplateFile(sourcePath);
-      if (hash !== expected[relativePath]) {
-        throw new Error(
-          `Templates/${category.module}/${relativePath} at ${sha} does not match ${MODULE_MANIFEST}. Run scripts/Update-TemplateCatalogManifest.ps1 in the module.`
-        );
-      }
-
+    for (const { relativePath, sourcePath, hash } of files) {
       const destPath = path.join(destDir, relativePath);
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
       fs.copyFileSync(sourcePath, destPath);
@@ -116,7 +144,7 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT }) {
 
   fs.writeFileSync(
     path.join(publicDir, "IntuneTemplates/OpenIntuneBaseline/.windows-version"),
-    `${readOibWindowsVersion(moduleDir)}\n`
+    `${windowsVersion}\n`
   );
   fs.writeFileSync(path.join(publicDir, MODULE_REF_FILE), `${sha}\n`);
 

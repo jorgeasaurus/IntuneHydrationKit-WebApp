@@ -256,7 +256,7 @@ function writeGeneratedFiles(repoRoot = REPO_ROOT) {
   const written = [];
   for (const [relativePath, content] of buildGeneratedFiles(repoRoot)) {
     const filePath = path.join(repoRoot, relativePath);
-    if (fs.existsSync(filePath) && fs.readFileSync(filePath, "utf8") === content) continue;
+    if (fs.existsSync(filePath) && fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n") === content) continue;
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, content);
     written.push(relativePath);

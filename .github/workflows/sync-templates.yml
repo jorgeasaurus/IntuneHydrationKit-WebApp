@@ -41,7 +41,10 @@ jobs:
           node-version-file: .nvmrc
 
       - name: Sync templates from the module main branch
-        run: node scripts/sync-templates.js --ref main | tee "$RUNNER_TEMP/sync-summary.txt"
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/sync-templates.js --ref main 2>&1 | tee "$RUNNER_TEMP/sync-summary.txt"
 
       - name: Check for changes
         id: check

@@ -132,6 +132,28 @@ describe("syncFromModule", () => {
     expect(() => syncFromModule({ moduleDir, sha: SHA, repoRoot: tempDir() })).toThrow(/does not match Templates\/catalog\.manifest\.json/);
   });
 
+  it("leaves public/ unchanged when the module tree does not match its manifest", () => {
+    const repoRoot = tempDir();
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot });
+    const kept = path.join(repoRoot, "public/IntuneTemplates/AppProtection/Android.json");
+
+    const changed = createModule();
+    write(changed, "Templates/StaticGroups/Static-Groups.json", '{"groups":[]}');
+    expect(() => syncFromModule({ moduleDir: changed, sha: "b".repeat(40), repoRoot })).toThrow(/does not match/);
+
+    const missing = createModule();
+    rmSync(path.join(missing, "Templates/Compliance/Windows.json"));
+    expect(() => syncFromModule({ moduleDir: missing, sha: "b".repeat(40), repoRoot })).toThrow(/is in Templates\/catalog\.manifest\.json but not in the module/);
+
+    const unlisted = createModule();
+    write(unlisted, "Templates/Compliance/Unlisted.json", "{}");
+    expect(() => syncFromModule({ moduleDir: unlisted, sha: "b".repeat(40), repoRoot })).toThrow(/is not in Templates\/catalog\.manifest\.json/);
+
+    expect(existsSync(kept)).toBe(true);
+    expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${SHA}\n`);
+    expect(findStaleFiles(repoRoot)).toEqual([]);
+  });
+
   it("stops when the pinned module commit has no manifest", () => {
     const moduleDir = createModule();
     rmSync(path.join(moduleDir, "Templates/catalog.manifest.json"));
