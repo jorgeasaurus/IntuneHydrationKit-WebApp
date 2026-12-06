@@ -1,0 +1,98 @@
+name: Sync Module Templates
+
+# The IntuneHydrationKit PowerShell module is the source of the templates in
+# public/IntuneTemplates and public/CISIntuneBaselines. This workflow moves the
+# pinned module commit to the module's main branch and opens a pull request.
+on:
+  schedule:
+    # Every Monday at 08:00 UTC
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+  # Sent by the module repository when Templates/ changes on its main branch.
+  repository_dispatch:
+    types: [module-templates-changed]
+  # Re-run when dev's version changes so an open sync PR is rebased onto the
+  # new dev version and re-bumped above it.
+  push:
+    branches: [dev]
+    paths: [package.json]
+
+concurrency:
+  group: sync-templates
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Sync templates from the module main branch
+        run: node scripts/sync-templates.js --ref main | tee "$RUNNER_TEMP/sync-summary.txt"
+
+      - name: Check for changes
+        id: check
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "status=current" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=changed" >> "$GITHUB_OUTPUT"
+            SHA=$(tr -d '\n' < public/IntuneTemplates/.module-ref)
+            echo "module_sha=${SHA}" >> "$GITHUB_OUTPUT"
+            echo "short_sha=${SHA:0:10}" >> "$GITHUB_OUTPUT"
+            {
+              echo "summary<<SYNC_SUMMARY_EOF"
+              head -c 20000 "$RUNNER_TEMP/sync-summary.txt"
+              echo
+              echo "SYNC_SUMMARY_EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bump website version
+        if: steps.check.outputs.status == 'changed'
+        id: version
+        run: |
+          VERSION=$(npm version patch --no-git-tag-version)
+          echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Pull Request
+        if: steps.check.outputs.status == 'changed'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: |
+            chore: sync templates from IntuneHydrationKit (${{ steps.check.outputs.short_sha }})
+
+            Module: jorgeasaurus/IntuneHydrationKit@${{ steps.check.outputs.module_sha }}
+          branch: chore/sync-templates
+          base: dev
+          delete-branch: true
+          title: "chore: sync templates from IntuneHydrationKit"
+          labels: dependencies,automated
+          body: |
+            ## Module Template Sync
+
+            Module commit: [`${{ steps.check.outputs.short_sha }}`](https://github.com/jorgeasaurus/IntuneHydrationKit/commit/${{ steps.check.outputs.module_sha }})
+
+            ```
+            ${{ steps.check.outputs.summary }}
+            ```
+
+            Website version bumped to `${{ steps.version.outputs.version }}`.
+
+            ---
+            *This pull request was created by the [Sync Module Templates](${{ github.server_url }}/${{ github.repository }}/actions/workflows/sync-templates.yml) workflow.*
+            *The template folders are generated. To change a template, change it in the module.*

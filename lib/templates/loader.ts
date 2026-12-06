@@ -6,7 +6,8 @@
 
 import { HYDRATION_MARKER, IMPORT_PREFIX, addImportPrefix } from "@/lib/utils/hydrationMarker";
 import { DEVICE_FILTER_TEMPLATE_PATHS } from "@/templates/filterManifest";
-import { DYNAMIC_GROUP_TEMPLATE_PATHS } from "@/templates/groupManifest";
+import templateCatalog from "@/templates/generated/templateCatalog.json";
+import { DYNAMIC_GROUP_TEMPLATE_PATHS, STATIC_GROUP_TEMPLATE_PATHS } from "@/templates/groupManifest";
 import type { DeviceFilter } from "@/types/graph";
 import type { NotificationTemplate } from "@/lib/graph/notifications";
 
@@ -160,38 +161,23 @@ export async function fetchDynamicGroups(report?: TemplateLoadReport): Promise<G
  * Fetch static groups from local templates
  */
 export async function fetchStaticGroups(report?: TemplateLoadReport): Promise<GroupTemplate[]> {
-  const file = "StaticGroups/Static-Groups.json";
-  try {
-    const response = await fetch(`${TEMPLATES_BASE_PATH}/${file}`);
-    if (!response.ok) {
-      console.error(`Failed to fetch static groups: ${response.statusText}`);
-      reportFailedFile(report, file);
-      return [];
-    }
-
-    const data = await response.json();
-
-    if (data.groups && Array.isArray(data.groups)) {
-      return data.groups.map((group: GroupTemplate) => ({
-        ...group,
-        displayName: group.displayName.startsWith(IMPORT_PREFIX)
-          ? group.displayName
-          : `${IMPORT_PREFIX}${group.displayName}`,
-        description: group.description
-          ? group.description.includes(HYDRATION_MARKER)
-            ? group.description
-            : `${group.description} ${HYDRATION_MARKER}`
-          : HYDRATION_MARKER,
-        isStaticGroup: true, // Mark as static group (assigned membership, not dynamic)
-      }));
-    }
-
-    return [];
-  } catch (error) {
-    console.error("Error fetching static groups:", error);
-    reportFailedFile(report, file);
-    return [];
-  }
+  return loadJsonTemplateFiles(STATIC_GROUP_TEMPLATE_PATHS, (data) =>
+    Array.isArray(data.groups)
+      ? data.groups.map((group) => ({
+          ...group,
+          displayName: group.displayName.startsWith(IMPORT_PREFIX)
+            ? group.displayName
+            : `${IMPORT_PREFIX}${group.displayName}`,
+          description: group.description
+            ? group.description.includes(HYDRATION_MARKER)
+              ? group.description
+              : `${group.description} ${HYDRATION_MARKER}`
+            : HYDRATION_MARKER,
+          isStaticGroup: true, // Mark as static group (assigned membership, not dynamic)
+        }))
+      : [],
+    { report }
+  );
 }
 
 /**
@@ -219,20 +205,7 @@ export async function fetchFilters(report?: TemplateLoadReport): Promise<FilterT
  * Fetch compliance policies from local templates
  */
 export async function fetchCompliancePolicies(report?: TemplateLoadReport): Promise<ComplianceTemplate[]> {
-  const complianceFiles = [
-    "Compliance/Android-Compliance-FullyManaged-Basic.json",
-    "Compliance/Android-Compliance-FullyManaged-Strict.json",
-    "Compliance/Windows-Compliance-Policy.json",
-    "Compliance/Windows-Custom-Compliance.json",
-    "Compliance/iOS-Compliance-Basic.json",
-    "Compliance/iOS-Compliance-Strict.json",
-    "Compliance/macOS-Compliance-Basic.json",
-    "Compliance/macOS-Compliance-Strict.json",
-    "Compliance/Linux-Compliance-Basic.json",
-    "Compliance/Linux-Compliance-Strict.json",
-  ];
-
-  return loadJsonTemplateFiles(complianceFiles, (data) => {
+  return loadJsonTemplateFiles(templateCatalog.compliance, (data) => {
     // Compliance files contain single policy objects
     // Some use @odata.type (Windows, iOS, macOS, Android), others use platforms/technologies (Linux)
     if (data["@odata.type"] || data.platforms) {
@@ -254,31 +227,7 @@ export async function fetchCompliancePolicies(report?: TemplateLoadReport): Prom
  * Fetch conditional access policies from local templates
  */
 export async function fetchConditionalAccessPolicies(report?: TemplateLoadReport): Promise<ConditionalAccessTemplate[]> {
-  // Get list of all CA policy files
-  const caFiles = [
-    "ConditionalAccess/Block access for unknown or unsupported device platform.json",
-    "ConditionalAccess/Block access to Office365 apps for users with insider risk.json",
-    "ConditionalAccess/Block all agent identities from accessing resources.json",
-    "ConditionalAccess/Block all agent users from accessing resources.json",
-    "ConditionalAccess/Block high risk agent identities from accessing resources.json",
-    "ConditionalAccess/Block legacy authentication.json",
-    "ConditionalAccess/No persistent browser session.json",
-    "ConditionalAccess/Require MDM-enrolled and compliant device to access cloud apps for all users (Preview).json",
-    "ConditionalAccess/Require compliant or hybrid Azure AD joined device for admins.json",
-    "ConditionalAccess/Require compliant or hybrid Azure AD joined device or multifactor authentication for all users.json",
-    "ConditionalAccess/Require multifactor authentication for Microsoft admin portals.json",
-    "ConditionalAccess/Require multifactor authentication for admins.json",
-    "ConditionalAccess/Require multifactor authentication for all users.json",
-    "ConditionalAccess/Require multifactor authentication for Azure management.json",
-    "ConditionalAccess/Require multifactor authentication for guest access.json",
-    "ConditionalAccess/Require multifactor authentication for risky sign-ins.json",
-    "ConditionalAccess/Require password change for high-risk users.json",
-    "ConditionalAccess/Require phishing-resistant multifactor authentication for admins.json",
-    "ConditionalAccess/Securing security info registration.json",
-    "ConditionalAccess/Use application enforced restrictions for O365 apps.json",
-  ];
-
-  return loadJsonTemplateFiles(caFiles, (data, file) => {
+  return loadJsonTemplateFiles(templateCatalog.conditionalAccess, (data, file) => {
     const displayName = data.displayName ?? getTemplateFileName(file);
 
     // CA policy files contain single policy objects
@@ -302,20 +251,7 @@ export async function fetchConditionalAccessPolicies(report?: TemplateLoadReport
  * Fetch app protection policies from local templates
  */
 export async function fetchAppProtectionPolicies(report?: TemplateLoadReport): Promise<AppProtectionTemplate[]> {
-  const appProtectionFiles = [
-    "AppProtection/Android-App-Protection.json",
-    "AppProtection/iOS-App-Protection.json",
-    "AppProtection/Android - Baseline - BYOD - App Protection.json",
-    "AppProtection/iOS - Baseline - BYOD - App Protection.json",
-    "AppProtection/level-1-enterprise-basic-data-protection-Android.json",
-    "AppProtection/level-1-enterprise-basic-data-protection-iOS.json",
-    "AppProtection/level-2-enterprise-enhanced-data-protection-Android.json",
-    "AppProtection/level-2-enterprise-enhanced-data-protection-iOS.json",
-    "AppProtection/level-3-enterprise-high-data-protection-Android.json",
-    "AppProtection/level-3-enterprise-high-data-protection-iOS.json",
-  ];
-
-  return loadJsonTemplateFiles(appProtectionFiles, (data) => {
+  return loadJsonTemplateFiles(templateCatalog.appProtection, (data) => {
     // App Protection files contain single policy objects, not arrays
     if (data["@odata.type"]) {
       const policy: AppProtectionTemplate = {
@@ -337,12 +273,7 @@ export async function fetchAppProtectionPolicies(report?: TemplateLoadReport): P
  * Fetch enrollment profiles from local templates
  */
 export async function fetchEnrollmentProfiles(report?: TemplateLoadReport): Promise<unknown[]> {
-  const enrollmentFiles = [
-    "Windows-Autopilot-Profile.json",
-    "Windows-Self-Deploy-Autopilot-Profile.json",
-    "Windows-ESP-Profile.json",
-    "Windows-Autopilot-Device-Preparation-UserDriven.json",
-  ];
+  const enrollmentFiles = templateCatalog.enrollment.map((file) => file.replace(/^Enrollment\//, ""));
 
   return loadJsonTemplateFiles(
     enrollmentFiles,
@@ -370,11 +301,7 @@ export async function fetchEnrollmentProfiles(report?: TemplateLoadReport): Prom
  * Fetch notification templates from local templates
  */
 export async function fetchNotificationTemplates(report?: TemplateLoadReport): Promise<NotificationTemplate[]> {
-  const notificationFiles = [
-    "Notifications/First-Warning.json",
-  ];
-
-  return loadJsonTemplateFiles(notificationFiles, (data) => {
+  return loadJsonTemplateFiles(templateCatalog.notification, (data) => {
     if (data.displayName) {
       return [
         {
@@ -539,7 +466,7 @@ export async function fetchOIBManifest(): Promise<OIBManifest | null> {
   try {
     const response = await fetch(`${OIB_PATH}/manifest.json`);
     if (!response.ok) {
-      console.warn("OpenIntuneBaseline manifest not found. Run: node scripts/generate-oib-manifest.js");
+      console.warn("OpenIntuneBaseline manifest not found. Run: npm run generate:templates");
       return null;
     }
     const manifest = await response.json() as StoredOIBManifest;
@@ -562,7 +489,7 @@ export async function fetchBaselinePolicies(report?: TemplateLoadReport): Promis
   try {
     const manifest = await fetchOIBManifest();
     if (!manifest) {
-      console.warn("OpenIntuneBaseline manifest not found. Run: node scripts/generate-oib-manifest.js");
+      console.warn("OpenIntuneBaseline manifest not found. Run: npm run generate:templates");
       reportFailedFile(report, "OpenIntuneBaseline/manifest.json");
       return [];
     }
@@ -673,7 +600,7 @@ export async function fetchCISBaselineManifest(): Promise<CISBaselineManifest | 
   try {
     const response = await fetch(`${CIS_BASELINES_PATH}/manifest.json`);
     if (!response.ok) {
-      console.warn("CIS Baselines manifest not found. Run the build script to generate it.");
+      console.warn("CIS Baselines manifest not found. Run: npm run generate:templates");
       return null;
     }
     const manifest = await response.json() as StoredCISBaselineManifest;
