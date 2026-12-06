@@ -11,11 +11,6 @@ on:
   # Sent by the module repository when Templates/ changes on its main branch.
   repository_dispatch:
     types: [module-templates-changed]
-  # Re-run when dev's version changes so an open sync PR is rebased onto the
-  # new dev version and re-bumped above it.
-  push:
-    branches: [dev]
-    paths: [package.json]
 
 concurrency:
   group: sync-templates
