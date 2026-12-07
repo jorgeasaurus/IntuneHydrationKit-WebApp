@@ -37,6 +37,11 @@ jobs:
 
       - run: npm ci
 
+      # Compares public/IntuneTemplates and public/CISIntuneBaselines with the
+      # IntuneHydrationKit module at the commit in public/IntuneTemplates/.module-ref.
+      - name: Template parity with the PowerShell module
+        run: npm run check:templates
+
       - name: Type-check
         run: npm run type-check
 
