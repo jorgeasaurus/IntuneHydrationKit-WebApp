@@ -3,9 +3,14 @@
  * It answers the collections that the hydration engine reads and writes, records every
  * request (each $batch sub-request as its own entry), and fails every request that it
  * does not know: the request is recorded in `unhandled` and the fetch rejects.
+ * Win32 apps get the content version, file and commit sequence of Intune, and the Azure
+ * Blob block uploads to the signed URLs that the fake hands out are accepted and kept.
  */
 
 const GRAPH_ORIGIN = "https://graph.microsoft.com";
+const MOBILE_APPS = "/deviceAppManagement/mobileApps";
+const CONTENT_PATH = /^\/deviceAppManagement\/mobileApps\/([^/]+)\/microsoft\.graph\.win32LobApp\/contentVersions(?:\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(commit))?)?)?)?$/;
+const BLOB_HOST = "fakestorage.blob.core.windows.net";
 
 const COLLECTIONS = [
   "/groups",
@@ -24,6 +29,7 @@ const COLLECTIONS = [
   "/deviceAppManagement/iosManagedAppProtections",
   "/deviceAppManagement/androidManagedAppProtections",
   "/identity/conditionalAccess/policies",
+  MOBILE_APPS,
 ] as const;
 
 /** Child collections that a create may write under an object that the same run created. */
@@ -41,6 +47,17 @@ export interface RecordedRequest {
   version: string;
   body?: unknown;
   viaBatch: boolean;
+  /** The Authorization header of the request. */
+  authorization?: string;
+}
+
+/** A Win32 content file: what Intune reports for `.../contentVersions/<v>/files/<id>`. */
+export interface FakeContentFile {
+  id: string;
+  appId: string;
+  sizeEncrypted: number;
+  uploadState: string;
+  azureStorageUri: string;
 }
 
 interface FakeResponse {
@@ -53,6 +70,10 @@ export interface FakeGraphTenant {
   objects: Record<string, TenantObject[]>;
   requests: RecordedRequest[];
   unhandled: string[];
+  /** Win32 content files by id. */
+  contentFiles: Map<string, FakeContentFile>;
+  /** Committed Azure blobs by path, for example "/content/file-1". */
+  blobs: Map<string, Uint8Array>;
   /** Fetch for Graph URLs. Other URLs are unhandled. */
   fetch: typeof fetch;
   /** Add objects with ids "seed-<n>". Returns the added objects. */
@@ -64,9 +85,11 @@ function notFound(): FakeResponse {
   return { status: 404, body: { error: { code: "ResourceNotFound", message: "Resource not found" } } };
 }
 
-/** The "startswith(displayName,'X') or ..." filter that the groups prefetch sends. */
+/** The "startswith(displayName,'X') or ..." filter of the groups prefetch, or the isof() filter of the Win32 app list. */
 function applyStartsWithFilter(items: TenantObject[], filter: string | null): TenantObject[] {
   if (!filter) return items;
+  const isOf = /^isof\('microsoft\.graph\.(\w+)'\)$/.exec(filter);
+  if (isOf) return items.filter((item) => item["@odata.type"] === `#microsoft.graph.${isOf[1]}`);
   const prefixes = [...filter.matchAll(/startswith\(displayName,'([^']*)'\)/g)].map((match) => match[1].toLowerCase());
   if (prefixes.length === 0) throw new Error(`fakeGraphTenant: unsupported $filter ${filter}`);
   return items.filter((item) => {
@@ -80,6 +103,9 @@ export function createFakeGraphTenant(): FakeGraphTenant {
   const requests: RecordedRequest[] = [];
   const unhandled: string[] = [];
   const seeded = new Set<string>();
+  const contentFiles = new Map<string, FakeContentFile>();
+  const blobs = new Map<string, Uint8Array>();
+  const stagedBlocks = new Map<string, Uint8Array>();
   let nextSeed = 1;
   let nextNew = 1;
 
@@ -91,10 +117,67 @@ export function createFakeGraphTenant(): FakeGraphTenant {
     );
   }
 
-  function handle(method: string, url: string, version: string, body: unknown, viaBatch: boolean): FakeResponse {
+  /** contentVersions, files, a file read and commit, on an app that exists. */
+  function handleContent(method: string, [, appId, versionId, fileId, action]: string[], body: unknown): FakeResponse {
+    if (!objects[MOBILE_APPS].some((app) => app.id === appId)) return notFound();
+    if (method === "POST" && !versionId) return { status: 201, body: { id: `new-${nextNew++}` } };
+    if (method === "POST" && versionId && !fileId) {
+      const id = `new-${nextNew++}`;
+      const { sizeEncrypted } = body as { sizeEncrypted: number };
+      const file = {
+        id,
+        appId,
+        sizeEncrypted,
+        uploadState: "azureStorageUriRequestSuccess",
+        azureStorageUri: `https://${BLOB_HOST}/content/${id}?sv=fake&sig=fake-signature`,
+      };
+      contentFiles.set(id, file);
+      return { status: 201, body: { id } };
+    }
+    const file = fileId ? contentFiles.get(fileId) : undefined;
+    if (!file || file.appId !== appId) return notFound();
+    if (method === "GET" && !action) return { status: 200, body: file };
+    if (method === "POST" && action === "commit") {
+      const blob = blobs.get(new URL(file.azureStorageUri).pathname);
+      file.uploadState = blob?.byteLength === file.sizeEncrypted ? "commitFileSuccess" : "commitFileFailed";
+      return { status: 204 };
+    }
+    throw new Error(`unsupported ${method} content request`);
+  }
+
+  /** Put Block and Put Block List on a signed URL that a content file has. */
+  function handleBlob(method: string, url: URL, body: unknown): FakeResponse {
+    const signed = [...contentFiles.values()].some((file) => file.azureStorageUri.split("?")[0] === `${url.origin}${url.pathname}`);
+    if (method !== "PUT" || !signed) throw new Error("not a signed upload URL");
+    const comp = url.searchParams.get("comp");
+    if (comp === "block") {
+      stagedBlocks.set(`${url.pathname}|${url.searchParams.get("blockid")}`, new Uint8Array(body as Uint8Array));
+      return { status: 201 };
+    }
+    if (comp === "blocklist") {
+      const blockIds = [...String(body).matchAll(/<Latest>([^<]+)<\/Latest>/g)].map((match) => match[1]);
+      const parts = blockIds.map((blockId) => stagedBlocks.get(`${url.pathname}|${blockId}`));
+      if (parts.some((part) => !part)) return { status: 400 };
+      blobs.set(url.pathname, new Uint8Array(Buffer.concat(parts as Uint8Array[])));
+      return { status: 201 };
+    }
+    throw new Error(`unsupported blob operation ${comp}`);
+  }
+
+  function handle(
+    method: string,
+    url: string,
+    version: string,
+    body: unknown,
+    viaBatch: boolean,
+    authorization?: string
+  ): FakeResponse {
     const parsed = new URL(url, GRAPH_ORIGIN);
     const path = decodeURIComponent(parsed.pathname);
-    requests.push({ method, path, url, version, body, viaBatch });
+    requests.push({ method, path, url, version, body, viaBatch, authorization });
+
+    const content = CONTENT_PATH.exec(path);
+    if (content) return handleContent(method, content, body);
 
     const collection = COLLECTIONS.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
     if (!collection) throw new Error(`no collection for ${path}`);
@@ -122,7 +205,11 @@ export function createFakeGraphTenant(): FakeGraphTenant {
     if (method === "POST" && child && CHILD_COLLECTIONS.has(child)) {
       return item ? { status: 201, body: { id: `new-${nextNew++}` } } : notFound();
     }
-    if (method === "PATCH" && id && !child) return item ? { status: 204 } : notFound();
+    if (method === "PATCH" && id && !child) {
+      if (!item) return notFound();
+      if (collection === MOBILE_APPS) Object.assign(item, body);
+      return { status: 204 };
+    }
     if (method === "DELETE" && id && !child) {
       if (!item) return notFound();
       if (collection === "/deviceManagement/deviceComplianceScripts" && isScriptInUse(id)) {
@@ -143,6 +230,17 @@ export function createFakeGraphTenant(): FakeGraphTenant {
   const fakeFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method ?? "GET").toUpperCase();
+    const authorization = new Headers(init?.headers).get("authorization") ?? undefined;
+    const target = URL.canParse(url) ? new URL(url) : undefined;
+    if (target?.host === BLOB_HOST) {
+      requests.push({ method, path: target.pathname, url, version: "azure", viaBatch: false });
+      try {
+        return respond(handleBlob(method, target, init?.body));
+      } catch (error) {
+        unhandled.push(`${method} ${url}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`fakeGraphTenant: unhandled request ${method} ${url}`);
+      }
+    }
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     try {
       const match = /^https:\/\/graph\.microsoft\.com\/(v1\.0|beta)(\/.*)$/.exec(url);
@@ -152,11 +250,11 @@ export function createFakeGraphTenant(): FakeGraphTenant {
         const { requests: batch } = body as { requests: Array<{ id: string; method: string; url: string; body?: unknown }> };
         const responses = batch.map((request) => ({
           id: request.id,
-          ...handle(request.method, request.url, version, request.body, true),
+          ...handle(request.method, request.url, version, request.body, true, authorization),
         }));
         return respond({ status: 200, body: { responses } });
       }
-      return respond(handle(method, relativeUrl, version, body, false));
+      return respond(handle(method, relativeUrl, version, body, false, authorization));
     } catch (error) {
       const message = `${method} ${url}: ${error instanceof Error ? error.message : String(error)}`;
       unhandled.push(message);
@@ -168,6 +266,8 @@ export function createFakeGraphTenant(): FakeGraphTenant {
     objects,
     requests,
     unhandled,
+    contentFiles,
+    blobs,
     fetch: fakeFetch,
     seed(collection, entries) {
       const added = entries.map((entry) => ({ ...entry, id: `seed-${nextSeed++}` }));

@@ -54,8 +54,21 @@ export function getComplianceScriptDisplayName(policy: {
 }
 
 /**
- * Get a device compliance script by display name. In strict prefix mode only a script
- * with the run prefix and the hydration marker matches.
+ * True when a create can use the script as its own: any script outside strict prefix mode,
+ * in strict mode only a script with the run prefix and the hydration marker.
+ */
+function isOwnComplianceScript(displayName: unknown, description: unknown): boolean {
+  return (
+    !isStrictPrefix() ||
+    (typeof displayName === "string" &&
+      isRunVisibleName(displayName) &&
+      typeof description === "string" &&
+      hasHydrationMarker(description))
+  );
+}
+
+/**
+ * Get a device compliance script by display name that a create can use as its own.
  */
 async function getDeviceComplianceScriptByName(
   client: GraphClient,
@@ -63,9 +76,7 @@ async function getDeviceComplianceScriptByName(
 ): Promise<DeviceComplianceScript | null> {
   const scripts = await client.getCollection<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT);
   return scripts.find(
-    (s) =>
-      s.displayName.toLowerCase() === displayName.toLowerCase() &&
-      (!isStrictPrefix() || (isRunVisibleName(s.displayName) && hasHydrationMarker(s.description)))
+    (s) => s.displayName.toLowerCase() === displayName.toLowerCase() && isOwnComplianceScript(s.displayName, s.description)
   ) || null;
 }
 
@@ -102,7 +113,10 @@ async function createDeviceComplianceScript(
     detectionScriptContent: definition.detectionScriptContentBase64,
   };
 
-  return client.post<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT, scriptBody);
+  // After a lost response, the lookup takes only a script that the create can use as its own.
+  return client.post<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT, scriptBody, "beta", (found) =>
+    isOwnComplianceScript(found.displayName, found.description)
+  );
 }
 
 /**

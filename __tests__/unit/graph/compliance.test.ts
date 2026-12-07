@@ -67,7 +67,7 @@ describe("graph/compliance", () => {
       runAsAccount: "system",
       enforceSignatureCheck: true,
       detectionScriptContent: "ZGV0ZWN0",
-    });
+    }, "beta", expect.any(Function));
   });
 
   it("creates a compliance policy without mutating the original payload and cleans invalid script references", async () => {

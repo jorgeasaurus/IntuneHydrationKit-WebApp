@@ -46,12 +46,23 @@ export function configureImportPrefix(configuration: { prefix: string; strict: b
 }
 
 /**
+ * The run tag as a name suffix, " - [IHD]" by default. Win32 app names end with it instead of
+ * starting with the prefix, the same shape as the PowerShell module's mobile app names.
+ */
+export function getImportSuffix(): string {
+  return ` - ${runPrefix.prefix.trimEnd()}`;
+}
+
+/**
  * True when the run can treat a tenant object with this name as its own. Every name
- * qualifies, except in strict mode, where only a name that starts with the run prefix does.
+ * qualifies, except in strict mode, where only a name that starts with the run prefix does,
+ * or for the "suffix" shape (Win32 apps), a name that ends with the run suffix.
  * Apply it to each tenant list before a name match.
  */
-export function isRunVisibleName(name: string | undefined | null): boolean {
-  return !runPrefix.strict || (typeof name === "string" && name.startsWith(runPrefix.prefix));
+export function isRunVisibleName(name: string | undefined | null, shape: "prefix" | "suffix" = "prefix"): boolean {
+  if (!runPrefix.strict) return true;
+  if (typeof name !== "string") return false;
+  return shape === "prefix" ? name.startsWith(runPrefix.prefix) : name.endsWith(getImportSuffix());
 }
 
 // Current marker (used when creating new objects)

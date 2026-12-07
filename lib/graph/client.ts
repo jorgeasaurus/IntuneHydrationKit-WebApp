@@ -32,6 +32,12 @@ export interface GraphRunControls {
 export type FoundObject = { id: string } & Record<string, unknown>;
 
 /**
+ * Decides whether a tenant object with the name of a create is the object that the create made.
+ * The default takes a name with the run prefix (any name outside strict prefix mode).
+ */
+export type IsCreatedObject = (object: FoundObject) => boolean;
+
+/**
  * How the client gets its access token: from MSAL for the account confirmed in the
  * wizard, or from a token provider (code that runs without MSAL, for example a script
  * with an app-only token). With a provider, the MSAL account is not checked.
@@ -104,6 +110,11 @@ export class GraphClient {
   private wait(ms: number): Promise<"completed" | "cancelled"> {
     if (this.runControls) return this.runControls.wait(ms);
     return new Promise((resolve) => setTimeout(() => resolve("completed"), ms));
+  }
+
+  /** True when the client gets its token from a token provider instead of MSAL. */
+  get hasTokenProvider(): boolean {
+    return this.options !== undefined && "getToken" in this.options;
   }
 
   /**
@@ -294,12 +305,14 @@ export class GraphClient {
    * object can exist. The client then reads the collection and looks for the object by
    * the name in the body. A found object is returned as the result. When the object is
    * not found, or cannot be looked for, the error is thrown with a note. The request is
-   * not sent again, so a retry never makes a second copy.
+   * not sent again, so a retry never makes a second copy. `isCreatedObject` replaces the
+   * default rule of the lookup, for objects that a run owns by another rule.
    */
   async post<T>(
     endpoint: string,
     data: unknown,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
   ): Promise<T> {
     const url = `${this.baseUrl}/${version}${endpoint}`;
 
@@ -312,7 +325,7 @@ export class GraphClient {
       console.warn(`[GraphClient] POST ${endpoint} outcome unknown - looking for the object before any resend`);
       let found: FoundObject | undefined;
       try {
-        [found] = await this.findCreatedObjects(endpoint, [data], version);
+        [found] = await this.findCreatedObjects(endpoint, [data], version, isCreatedObject);
       } catch (readError) {
         if (readError instanceof RunCancelledError) throw readError;
         console.warn(`[GraphClient] Could not verify POST ${endpoint}:`, readError);
@@ -333,9 +346,10 @@ export class GraphClient {
   async postNoRetry<T>(
     endpoint: string,
     data: unknown,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
   ): Promise<T> {
-    return this.post<T>(endpoint, data, version);
+    return this.post<T>(endpoint, data, version, isCreatedObject);
   }
 
   /**
@@ -358,8 +372,8 @@ export class GraphClient {
 
   /**
    * Look for objects that create requests to a collection made. The objects are matched
-   * by the name (name or displayName) in each body, case-insensitive. In strict prefix
-   * mode only objects with the run prefix match.
+   * by the name (name or displayName) in each body, case-insensitive, and by
+   * `isCreatedObject`. By default, in strict prefix mode only objects with the run prefix match.
    * Waits before each read, because a new object can take time to appear.
    * Returns one entry per body (undefined when not found). Throws when the collection
    * cannot be read, or RunCancelledError when the run is cancelled.
@@ -367,7 +381,8 @@ export class GraphClient {
   async findCreatedObjects(
     endpoint: string,
     bodies: unknown[],
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
   ): Promise<Array<FoundObject | undefined>> {
     const names = bodies.map(getCreateName);
     const found: Array<FoundObject | undefined> = bodies.map(() => undefined);
@@ -382,9 +397,9 @@ export class GraphClient {
           const itemName = item[name.key];
           return (
             typeof itemName === "string" &&
-            isRunVisibleName(itemName) &&
             itemName.toLowerCase() === lower &&
-            typeof item.id === "string"
+            typeof item.id === "string" &&
+            (isCreatedObject ? isCreatedObject(item) : isRunVisibleName(itemName))
           );
         });
       });

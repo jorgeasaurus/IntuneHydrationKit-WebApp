@@ -93,7 +93,8 @@ describe("createWin32AppFromPackage", () => {
           }),
         ],
       }),
-      "beta"
+      "beta",
+      expect.any(Function)
     );
     const appPayload = postNoRetry.mock.calls[0]?.[1] as { rules: Array<{ scriptContent: string }> };
     expect(Buffer.from(appPayload.rules[0].scriptContent, "base64").toString("utf8")).toBe(detectionScript);
@@ -119,7 +120,8 @@ describe("createWin32AppFromPackage", () => {
         manifest: null,
         isDependency: false,
       }),
-      "beta"
+      "beta",
+      expect.any(Function)
     );
     expect(postAction).toHaveBeenLastCalledWith(
       expect.stringContaining("/files/file-id/commit"),

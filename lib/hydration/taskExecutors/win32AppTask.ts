@@ -3,10 +3,10 @@ import { ExecutionContext, ExecutionResult } from "../types";
 import {
   createWin32AppFromPackage,
   getIncompleteWin32AppId,
-  getWin32AppDisplayNameVariants,
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
+  isWin32AppNameMatch,
 } from "@/lib/graph/win32Apps";
 import type { Win32LobApp } from "@/lib/graph/win32Apps";
 import { AUTOPILOT_BRANDING_WIN32_APP, getWin32AppTemplateByName } from "@/templates/win32Apps";
@@ -135,8 +135,7 @@ async function getRecentOwnedApp(
       `/deviceAppManagement/mobileApps/${recent.id}`,
       "beta"
     );
-    const displayNameVariants = new Set(getWin32AppDisplayNameVariants(displayName));
-    if (displayNameVariants.has(app.displayName.toLowerCase()) && isOwnedWin32App(app)) {
+    if (isWin32AppNameMatch(app.displayName, displayName) && isOwnedWin32App(app)) {
       return { app, notVisible: false };
     }
   } catch (error) {
@@ -226,7 +225,8 @@ function getCreatePlan(template: Win32AppTemplate, task: HydrationTask): CreateP
     if (isDefaultAutopilotBrandingCustomization(customization)) return prebuiltPlan(template);
     return {
       kind: "autopilotBranding",
-      template: getCustomizedAutopilotBrandingTemplate(customization),
+      // The app keeps the name of the task's template, which has the run suffix.
+      template: { ...getCustomizedAutopilotBrandingTemplate(customization), displayName: template.displayName },
       customization,
     };
   }
@@ -296,12 +296,11 @@ async function getMatchingApps(
   context: ExecutionContext
 ): Promise<MatchingAppsResult> {
   const recent = await getRecentOwnedApp(template.displayName, context);
-  const displayNameVariants = new Set(getWin32AppDisplayNameVariants(template.displayName));
   if (!context.cachedWin32LobApps) {
     context.cachedWin32LobApps = await getWin32LobApps(context.client);
   }
   const matchingApps = context.cachedWin32LobApps.filter((app) =>
-    displayNameVariants.has(app.displayName.toLowerCase())
+    isWin32AppNameMatch(app.displayName, template.displayName)
   );
 
   const recentApp = recent.app;
