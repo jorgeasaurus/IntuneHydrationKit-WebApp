@@ -38,7 +38,7 @@ export const MODULE_FILES: Record<string, string> = {
   "MobileApps/Windows/App.json": '{"displayName":"App"}',
 };
 
-export function createModule(files: Record<string, string> = MODULE_FILES): string {
+export function createModule(files: Record<string, string | Buffer> = MODULE_FILES): string {
   const moduleDir = tempDir();
   const categories: Record<string, { count: number; files: Record<string, string> }> = {};
 
