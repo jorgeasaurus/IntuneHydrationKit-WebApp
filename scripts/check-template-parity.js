@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const {
+  EXCLUDED_CATEGORIES,
   EXCLUDED_FILES,
   MODULE_REPO,
   OVERRIDES,
@@ -66,6 +67,7 @@ function findTemplateDifferences({
   overrides = OVERRIDES,
   overridesDir = OVERRIDES_DIR,
   excludedFiles = EXCLUDED_FILES,
+  excludedCategories = EXCLUDED_CATEGORIES,
 }) {
   const publicDir = path.join(repoRoot, "public");
   const differences = [];
@@ -122,6 +124,28 @@ function findTemplateDifferences({
           `excluded file is not in the module: ${excluded.path} (remove it from EXCLUDED_FILES in scripts/lib/templateCatalog.js)`
         );
       }
+    }
+  }
+
+  const known = new Set([...SYNCED_CATEGORIES, ...excludedCategories].map((category) => category.module));
+  for (const name of Object.keys(manifest.categories)) {
+    if (!known.has(name)) {
+      differences.push(
+        `module category ${name} is not synced and not excluded (add it to SYNCED_CATEGORIES or, with a reason, to EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)`
+      );
+    }
+  }
+
+  for (const excluded of excludedCategories) {
+    if (!(excluded.module in manifest.categories)) {
+      differences.push(
+        `excluded category is not in the module: ${excluded.module} (remove it from EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)`
+      );
+    }
+    for (const relativePath of listFiles(path.join(publicDir, excluded.dest))) {
+      differences.push(
+        `not offered by the web app: ${excluded.dest}/${relativePath} (delete it; module category ${excluded.module} is in EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)`
+      );
     }
   }
 

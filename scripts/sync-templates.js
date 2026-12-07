@@ -15,6 +15,7 @@ const path = require("path");
 
 const {
   MODULE_REF_FILE,
+  EXCLUDED_CATEGORIES,
   EXCLUDED_FILES,
   MODULE_REPO,
   OVERRIDES,
@@ -219,6 +220,7 @@ function main() {
     for (const file of changes.changed) console.log(`  ~ ${file}`);
     for (const override of OVERRIDES) console.log(`  override kept: ${override.path} (${override.reason})`);
     for (const excluded of EXCLUDED_FILES) console.log(`  not copied: ${excluded.path} (${excluded.reason})`);
+    for (const excluded of EXCLUDED_CATEGORIES) console.log(`  not copied: module category ${excluded.module} (${excluded.reason})`);
   } finally {
     cleanup();
   }

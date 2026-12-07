@@ -31,14 +31,12 @@ describe("syncFromModule", () => {
   it("replaces the generated folders with the module templates and records the pin", () => {
     const repoRoot = tempDir();
     write(repoRoot, "public/IntuneTemplates/ConditionalAccess/Stale policy.json", "{}");
-    write(repoRoot, "public/IntuneTemplates/MobileApps/Windows/Kept.json", "{}");
 
     const changes = syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [] });
 
     expect(changes.removed).toEqual(["IntuneTemplates/ConditionalAccess/Stale policy.json"]);
     expect(changes.added).toContain("IntuneTemplates/ConditionalAccess/Block legacy authentication.json");
     expect(existsSync(path.join(repoRoot, "public/IntuneTemplates/ConditionalAccess/Stale policy.json"))).toBe(false);
-    expect(existsSync(path.join(repoRoot, "public/IntuneTemplates/MobileApps/Windows/Kept.json"))).toBe(true);
     expect(existsSync(path.join(repoRoot, "public/IntuneTemplates/MobileApps/Windows/App.json"))).toBe(false);
     expect(existsSync(path.join(repoRoot, "public/CISIntuneBaselines/1.0 - Android Benchmarks/Android Compliance/ReadMe.txt"))).toBe(false);
     expect(existsSync(path.join(repoRoot, "public/IntuneTemplates/OpenIntuneBaseline/WINDOWS/PolicyManifest.json"))).toBe(false);

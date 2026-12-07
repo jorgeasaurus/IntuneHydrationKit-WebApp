@@ -278,9 +278,9 @@ interface HydrationSummary {
 
 **Template Storage**:
 - Store policy templates as JSON in `public/IntuneTemplates`.
-- The IntuneHydrationKit PowerShell module is the single source of the templates. `public/IntuneTemplates` (all folders except `MobileApps`) and `public/CISIntuneBaselines` are generated. Do not edit them by hand. To change a template, change it in the module.
+- The IntuneHydrationKit PowerShell module is the single source of the templates. `public/IntuneTemplates` and `public/CISIntuneBaselines` are generated. Do not edit them by hand. To change a template, change it in the module.
 - `npm run sync:templates` copies the templates from the module at the commit in `public/IntuneTemplates/.module-ref`. `npm run sync:templates -- --ref main` moves the pin.
-- `npm run check:templates` compares the template files with the module manifest at the pinned commit and fails when a template has a scope tag other than `"0"`. CI runs it before the type check. Known differences from the module are the `OVERRIDES` and `EXCLUDED_FILES` lists in `scripts/lib/templateCatalog.js`; each entry must have a reason.
+- `npm run check:templates` compares the template files with the module manifest at the pinned commit and fails when a template has a scope tag other than `"0"`. CI runs it before the type check. Known differences from the module are the `OVERRIDES`, `EXCLUDED_FILES`, and `EXCLUDED_CATEGORIES` (the module's `MobileApps` templates) lists in `scripts/lib/templateCatalog.js`; each entry must have a reason.
 - `templates/moduleParity.json` maps each task category to the module import keys and lists the intentional differences between the web app and the module. `__tests__/unit/parity/moduleParity.test.ts` fails when a task category, a module import key, or a Graph scope has no match and no entry in that file.
 - `npm run generate:templates` writes the file lists and counts (`templates/generated/templateCatalog.json` and the two `manifest.json` files) from the files in `public/`. It runs before each build. Do not keep a file list or a count by hand.
 - Load templates through `lib/templates/loader.ts` before execution.
