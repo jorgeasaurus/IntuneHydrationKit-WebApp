@@ -9,6 +9,7 @@ const BYOD_DIR = "public/IntuneTemplates/OpenIntuneBaseline/BYOD/IntuneManagemen
 const ANDROID_BYOD_NAME = "Android - OIB - App Protection - U - BYOD L2+ - v2.0";
 const IOS_BYOD_NAME = "iOS - OIB - App Protection - U - BYOD L2+ - v2.0";
 const androidByodTemplate = readJsonFile(`${BYOD_DIR}/${ANDROID_BYOD_NAME}.json`);
+const androidTemplate = readJsonFile("public/IntuneTemplates/AppProtection/Android-App-Protection.json");
 const iosByodTemplate = readJsonFile(`${BYOD_DIR}/${IOS_BYOD_NAME}.json`);
 
 describe("appProtection create normalization", () => {
@@ -91,6 +92,34 @@ describe("appProtection create normalization", () => {
         minimumRequiredPatchVersion: expect.anything(),
       })
     );
+  });
+
+  it.each([
+    ["Android BYOD L2+ v2.0", androidByodTemplate],
+    ["Android-App-Protection.json", androidTemplate],
+  ])("posts fingerprintAndBiometricEnabled for %s", async (_name, template) => {
+    const postNoRetry = vi.fn().mockResolvedValue({ id: "android-policy-id" });
+    const client = { postNoRetry } as unknown as GraphClient;
+
+    expect(template).toHaveProperty("fingerprintAndBiometricEnabled", true);
+    await createAppProtectionPolicy(client, template as AppProtectionPolicy);
+
+    expect(postNoRetry).toHaveBeenCalledWith(
+      "/deviceAppManagement/androidManagedAppProtections",
+      expect.objectContaining({ fingerprintAndBiometricEnabled: true })
+    );
+  });
+
+  it("does not post fingerprintAndBiometricEnabled for iOS", async () => {
+    const postNoRetry = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
+    const client = { postNoRetry } as unknown as GraphClient;
+
+    await createAppProtectionPolicy(client, {
+      ...(iosByodTemplate as AppProtectionPolicy),
+      fingerprintAndBiometricEnabled: true,
+    } as AppProtectionPolicy);
+
+    expect(postNoRetry.mock.calls[0][1]).not.toHaveProperty("fingerprintAndBiometricEnabled");
   });
 
   it("posts the normalized iOS payload", async () => {
