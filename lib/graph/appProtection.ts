@@ -102,6 +102,7 @@ const ANDROID_CREATE_FIELDS = new Set([
   "customDialerAppPackageId",
   "customDialerAppDisplayName",
   "biometricAuthenticationBlocked",
+  "fingerprintAndBiometricEnabled",
   "requiredAndroidSafetyNetEvaluationType",
   "deviceLockRequired",
   "appActionIfDeviceLockNotSet",
@@ -160,7 +161,6 @@ export const EXPORT_ONLY_FIELDS = new Set([
   "assignments",
   "targetedAppManagementLevels",
   "mobileThreatDefensePartnerPriority",
-  "fingerprintAndBiometricEnabled",
 ]);
 
 const EMPTY_STRING_OPTIONAL_FIELDS = new Set([
