@@ -35,7 +35,7 @@
       },
       {
         "name": "Store, Microsoft 365, and macOS mobile app templates (Templates/MobileApps, not WinGet)",
-        "reason": "The web app offers Win32 apps only (templates/win32Apps.ts). public/IntuneTemplates/MobileApps is not loaded."
+        "reason": "The web app offers Win32 apps only (templates/win32Apps.ts). The template sync does not copy Templates/MobileApps (EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)."
       }
     ],
     "webAppOnlyFeatures": [

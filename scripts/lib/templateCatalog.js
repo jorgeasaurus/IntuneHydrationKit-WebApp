@@ -17,7 +17,7 @@ const OIB_IMPORT_FOLDERS = ["IntuneManagement", "AppProtection"];
 
 /**
  * Module template category -> folder in public/. Each destination folder is generated:
- * the sync replaces it fully. Module categories that are not listed are not copied.
+ * the sync replaces it fully. Each module category must be here or in EXCLUDED_CATEGORIES.
  */
 const SYNCED_CATEGORIES = [
   { module: "AppProtection", dest: "IntuneTemplates/AppProtection" },
@@ -55,6 +55,20 @@ const EXCLUDED_FILES = [
     path: "IntuneTemplates/ConditionalAccess/Secure account recovery with identity verification (Preview).json",
     reason:
       "Needs tenant authorization for the AccountRecovery private preview. The module ships the file but always skips it at import; the web app removed it in 2.x (CHANGELOG, Removed).",
+  },
+];
+
+/**
+ * Module template categories that the web app does not offer. The sync copies none of
+ * their files and the parity check fails when `dest` has files. Each entry is a known
+ * difference from the module and must name its reason.
+ */
+const EXCLUDED_CATEGORIES = [
+  {
+    module: "MobileApps",
+    dest: "IntuneTemplates/MobileApps",
+    reason:
+      "The web app offers Win32 apps only, from templates/win32Apps.ts and templates/wingetApps.json. No code loads the module's Store, Microsoft 365, macOS, or WinGet app templates.",
   },
 ];
 
@@ -127,6 +141,7 @@ function readModuleRef(publicDir = PUBLIC_DIR) {
 }
 
 module.exports = {
+  EXCLUDED_CATEGORIES,
   EXCLUDED_FILES,
   MODULE_REF_FILE,
   MODULE_REPO,

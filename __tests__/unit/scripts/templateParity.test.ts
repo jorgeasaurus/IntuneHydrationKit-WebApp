@@ -115,4 +115,33 @@ describe("findTemplateDifferences", () => {
       expect.stringContaining("excluded file is not in the module: IntuneTemplates/ConditionalAccess/Gone.json"),
     ]);
   });
+
+  it("rejects a module category that is not synced and not excluded", () => {
+    const { differences } = syncedRepo();
+
+    expect(differences({ excludedCategories: [] })).toEqual([
+      expect.stringContaining("module category MobileApps is not synced and not excluded (add it to SYNCED_CATEGORIES"),
+    ]);
+  });
+
+  it("rejects files in the folder of an excluded category", () => {
+    const { repoRoot, differences } = syncedRepo();
+    write(repoRoot, "public/IntuneTemplates/MobileApps/Windows/App.json", "{}");
+
+    expect(differences()).toEqual([
+      expect.stringContaining("not offered by the web app: IntuneTemplates/MobileApps/Windows/App.json (delete it"),
+    ]);
+  });
+
+  it("rejects an excluded category that the module no longer has", () => {
+    const { differences } = syncedRepo();
+    const excludedCategories = [
+      { module: "MobileApps", dest: "IntuneTemplates/MobileApps", reason: "test" },
+      { module: "Gone", dest: "IntuneTemplates/Gone", reason: "test" },
+    ];
+
+    expect(differences({ excludedCategories })).toEqual([
+      expect.stringContaining("excluded category is not in the module: Gone (remove it from EXCLUDED_CATEGORIES"),
+    ]);
+  });
 });
