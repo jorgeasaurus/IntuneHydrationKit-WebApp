@@ -97,6 +97,43 @@ describe("syncFromModule", () => {
     expect(findStaleFiles(repoRoot)).toEqual([]);
   });
 
+  it("writes a UTF-16 module template as UTF-8 with the same text and hash", () => {
+    const text = '{\r\n  "displayName": "Café"\r\n}\r\n';
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+    const moduleDir = createModule({ ...MODULE_FILES, "Compliance/Windows.json": utf16 });
+    const repoRoot = tempDir();
+
+    syncFromModule({ moduleDir, sha: SHA, repoRoot, overrides: [] });
+
+    const written = path.join(repoRoot, "public/IntuneTemplates/Compliance/Windows.json");
+    expect(readFileSync(written).equals(Buffer.from(text, "utf8"))).toBe(true);
+    expect(hashTemplateFile(written)).toBe(hashTemplateFile(path.join(moduleDir, "Templates/Compliance/Windows.json")));
+  });
+
+  it.each(["../../../package.json", "/tmp/escape.json", "sub/../../escape.json", "C:\\escape.json"])(
+    "stops before it changes public/ when the module manifest lists the path %s",
+    (unsafePath) => {
+      const repoRoot = tempDir();
+      syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [] });
+      write(repoRoot, "package.json", "kept");
+
+      const moduleDir = createModule();
+      const manifestPath = path.join(moduleDir, "Templates/catalog.manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      manifest.categories.Compliance.files[unsafePath] = "0".repeat(64);
+      write(moduleDir, "Templates/catalog.manifest.json", JSON.stringify(manifest));
+      write(moduleDir, "Templates/package.json", '{"displayName":"escaped"}');
+
+      expect(() => syncFromModule({ moduleDir, sha: "b".repeat(40), repoRoot, overrides: [] })).toThrow(
+        /is not a path below its category folder/
+      );
+
+      expect(readFileSync(path.join(repoRoot, "package.json"), "utf8")).toBe("kept");
+      expect(existsSync(path.join(repoRoot, "public/IntuneTemplates/Compliance/Windows.json"))).toBe(true);
+      expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${SHA}\n`);
+    }
+  );
+
   it("stops when the pinned module commit has no manifest", () => {
     const moduleDir = createModule();
     rmSync(path.join(moduleDir, "Templates/catalog.manifest.json"));

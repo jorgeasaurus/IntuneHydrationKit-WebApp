@@ -22,6 +22,7 @@ const {
   OVERRIDES_DIR,
   REPO_ROOT,
   SYNCED_CATEGORIES,
+  assertPathInsideCategory,
   compareOrdinal,
   hashTemplateFile,
   isSyncedFile,
@@ -29,6 +30,7 @@ const {
   listSyncedFiles,
   readJsonFile,
   readModuleRef,
+  readTemplateText,
 } = require("./lib/templateCatalog");
 const { writeGeneratedFiles } = require("./generate-template-catalog");
 
@@ -82,6 +84,9 @@ function readModuleTemplates({ moduleDir, sha, manifest }) {
     if (!expected) throw new Error(`${MODULE_MANIFEST} at ${sha} has no category "${category.module}".`);
 
     const fix = "Run scripts/Update-TemplateCatalogManifest.ps1 in the module.";
+    for (const relativePath of Object.keys(expected)) {
+      assertPathInsideCategory(relativePath, `${MODULE_MANIFEST} at ${sha} (category "${category.module}")`);
+    }
     const unlisted = listFiles(sourceDir).filter(
       (relativePath) => isSyncedFile(category, relativePath) && !Object.hasOwn(expected, relativePath)
     );
@@ -110,7 +115,8 @@ function readModuleTemplates({ moduleDir, sha, manifest }) {
 
 /**
  * Replaces the generated template folders in `repoRoot` with the module templates in `moduleDir`,
- * records `sha` as the pinned commit, and writes the generated lists.
+ * records `sha` as the pinned commit, and writes the generated lists. Each template is written
+ * as UTF-8 without BOM: the text does not change, so the hash stays equal to the module manifest.
  * Returns the added, removed, and changed files (paths relative to public/).
  */
 function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVERRIDES, overridesDir = OVERRIDES_DIR }) {
@@ -149,7 +155,7 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVER
       const destPath = path.join(destDir, relativePath);
       const override = overrides.find((entry) => entry.path === `${category.dest}/${relativePath}`);
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.copyFileSync(override ? path.join(overridesDir, override.override) : sourcePath, destPath);
+      fs.writeFileSync(destPath, readTemplateText(override ? path.join(overridesDir, override.override) : sourcePath));
 
       if (!before.has(relativePath)) changes.added.push(`${category.dest}/${relativePath}`);
       else if (before.get(relativePath) !== hashTemplateFile(destPath)) changes.changed.push(`${category.dest}/${relativePath}`);

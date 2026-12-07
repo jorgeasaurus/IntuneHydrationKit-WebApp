@@ -20,6 +20,7 @@ const {
   REPO_ROOT,
   SYNCED_CATEGORIES,
   hashTemplateFile,
+  isUtf16File,
   isSyncedFile,
   listFiles,
   listSyncedFiles,
@@ -88,6 +89,8 @@ function findTemplateDifferences({
         differences.push(`missing: ${publicPath}`);
         continue;
       }
+
+      if (isUtf16File(path.join(publicDir, publicPath))) differences.push(`not UTF-8: ${publicPath}`);
 
       const localHash = hashTemplateFile(path.join(publicDir, publicPath));
       const override = overrides.find((entry) => entry.path === publicPath);

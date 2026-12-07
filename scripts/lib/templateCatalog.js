@@ -106,8 +106,12 @@ function listSyncedFiles(category, publicDir = PUBLIC_DIR) {
   );
 }
 
+function isUtf16(buffer) {
+  return buffer[0] === 0xff && buffer[1] === 0xfe;
+}
+
 function decodeText(buffer) {
-  if (buffer[0] === 0xff && buffer[1] === 0xfe) {
+  if (isUtf16(buffer)) {
     return new TextDecoder("utf-16le", { ignoreBOM: true }).decode(buffer.subarray(2));
   }
   if (buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
@@ -116,8 +120,33 @@ function decodeText(buffer) {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(buffer);
 }
 
+/** The text of a template file, without BOM. The file can be UTF-8 or UTF-16 LE with BOM. */
+function readTemplateText(filePath) {
+  return decodeText(fs.readFileSync(filePath));
+}
+
 function readJsonFile(filePath) {
-  return JSON.parse(decodeText(fs.readFileSync(filePath)));
+  return JSON.parse(readTemplateText(filePath));
+}
+
+/** The browser reads the templates as UTF-8, so a UTF-16 file in public/ does not load. */
+function isUtf16File(filePath) {
+  return isUtf16(fs.readFileSync(filePath));
+}
+
+/**
+ * Stops when a path from the module manifest can point out of its category folder:
+ * the sync joins this path to folders in the module tree and in public/.
+ */
+function assertPathInsideCategory(relativePath, source) {
+  const unsafe =
+    relativePath.includes("\\") ||
+    path.posix.isAbsolute(relativePath) ||
+    path.win32.isAbsolute(relativePath) ||
+    relativePath.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+  if (unsafe) {
+    throw new Error(`${source} lists the path ${JSON.stringify(relativePath)}, which is not a path below its category folder.`);
+  }
 }
 
 /**
@@ -125,7 +154,7 @@ function readJsonFile(filePath) {
  * UTF-8 without BOM and with LF line endings.
  */
 function hashTemplateFile(filePath) {
-  const text = decodeText(fs.readFileSync(filePath)).replace(/\r\n/g, "\n");
+  const text = readTemplateText(filePath).replace(/\r\n/g, "\n");
   return crypto.createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 }
 
@@ -151,11 +180,14 @@ module.exports = {
   PUBLIC_DIR,
   REPO_ROOT,
   SYNCED_CATEGORIES,
+  assertPathInsideCategory,
   compareOrdinal,
   hashTemplateFile,
   isSyncedFile,
+  isUtf16File,
   listFiles,
   listSyncedFiles,
   readJsonFile,
   readModuleRef,
+  readTemplateText,
 };

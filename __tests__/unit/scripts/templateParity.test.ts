@@ -51,12 +51,20 @@ describe("findTemplateDifferences", () => {
     expect(syncedRepo().differences()).toEqual([]);
   });
 
-  it("ignores encoding and line endings", () => {
+  it("ignores a UTF-8 BOM and line endings", () => {
+    const { repoRoot, differences } = syncedRepo();
+    const text = readFileSync(path.join(repoRoot, "public", CA_FILE), "utf8");
+    write(repoRoot, `public/${CA_FILE}`, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text.replace(/\n/g, "\r\n"), "utf8")]));
+
+    expect(differences()).toEqual([]);
+  });
+
+  it("reports a UTF-16 template file, which the browser cannot load", () => {
     const { repoRoot, differences } = syncedRepo();
     const text = readFileSync(path.join(repoRoot, "public", CA_FILE), "utf8");
     write(repoRoot, `public/${CA_FILE}`, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]));
 
-    expect(differences()).toEqual([]);
+    expect(differences()).toEqual([`not UTF-8: ${CA_FILE}`]);
   });
 
   it("reports changed, missing, and added template files", () => {
