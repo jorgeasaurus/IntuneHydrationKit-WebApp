@@ -1,0 +1,69 @@
+{
+  "taskCategoryToImportKeys": {
+    "groups": ["dynamicGroups", "staticGroups"],
+    "filters": ["deviceFilters"],
+    "compliance": ["complianceTemplates"],
+    "appProtection": ["appProtection"],
+    "win32Apps": ["mobileApps"],
+    "conditionalAccess": ["conditionalAccess"],
+    "enrollment": ["enrollmentProfiles"],
+    "notification": ["notificationTemplates"],
+    "baseline": ["openIntuneBaseline"],
+    "cisBaseline": ["cisBaselines"]
+  },
+  "intentionalDifferences": {
+    "moduleOnlyImportKeys": [],
+    "webAppOnlyTaskCategories": [],
+    "moduleOnlyGraphScopes": [],
+    "webAppOnlyGraphScopes": [],
+    "moduleOnlyFeatures": [
+      {
+        "name": "Service principal authentication and settings file",
+        "reason": "The web app uses delegated sign-in in the browser. It cannot keep a client secret."
+      },
+      {
+        "name": "Sovereign clouds (USGov, USGovDoD, China)",
+        "reason": "The web app supports the global cloud only."
+      },
+      {
+        "name": "Terminal user interface (TUI)",
+        "reason": "The web app wizard does this task."
+      },
+      {
+        "name": "Repair-IntuneBaselineScopeTag",
+        "reason": "A repair command for tenants hydrated with module 1.4.1 or earlier. It needs DeviceManagementRBAC.Read.All, which the web app does not request."
+      },
+      {
+        "name": "Store, Microsoft 365, and macOS mobile app templates (Templates/MobileApps, not WinGet)",
+        "reason": "The web app offers Win32 apps only (templates/win32Apps.ts). public/IntuneTemplates/MobileApps is not loaded."
+      }
+    ],
+    "webAppOnlyFeatures": [
+      {
+        "name": "Drift scan",
+        "path": "lib/hydration/drift/scan.ts",
+        "reason": "Read-only comparison of tenant objects with the templates."
+      },
+      {
+        "name": "Run history",
+        "path": "lib/history/runHistory.ts",
+        "reason": "Browser storage of earlier runs."
+      },
+      {
+        "name": "Scope profiles",
+        "path": "lib/profiles/scopeProfiles.ts",
+        "reason": "Saved wizard selections."
+      },
+      {
+        "name": "In-browser .intunewin packaging",
+        "path": "lib/win32/intuneWinWriter.ts",
+        "reason": "The module packages on the computer that runs it."
+      },
+      {
+        "name": "Autopilot Branding Win32 app",
+        "path": "lib/win32/autopilotBrandingPackage.ts",
+        "reason": "A web app feature with its own customization dialog."
+      }
+    ]
+  }
+}
