@@ -10,9 +10,8 @@ concurrency:
   group: weekly-dev-to-main-pr
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  pull-requests: write
+# The job uses RELEASE_PR_TOKEN for each API call, so GITHUB_TOKEN needs no permission.
+permissions: {}
 
 jobs:
   open-pr:
@@ -21,9 +20,17 @@ jobs:
     steps:
       - name: Open dev to main pull request
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GitHub starts no pull_request workflow for a pull request that GITHUB_TOKEN opens.
+          # Then CI and the required "Require dev source" check do not run, and the pull
+          # request cannot merge. A token of a user or of a GitHub App starts them.
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
         run: |
           set -euo pipefail
+
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The RELEASE_PR_TOKEN secret is not set. Add it in Settings > Secrets and variables > Actions: a fine-grained personal access token (or a GitHub App installation token) for this repository with Contents: Read and Pull requests: Read and write."
+            exit 1
+          fi
 
           repo="$GITHUB_REPOSITORY"
 
