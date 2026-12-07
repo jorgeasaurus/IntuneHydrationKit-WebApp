@@ -278,6 +278,9 @@ interface HydrationSummary {
 
 **Template Storage**:
 - Store policy templates as JSON in `public/IntuneTemplates`.
+- The IntuneHydrationKit PowerShell module is the single source of the templates. `public/IntuneTemplates` (all folders except `MobileApps`) and `public/CISIntuneBaselines` are generated. Do not edit them by hand. To change a template, change it in the module.
+- `npm run sync:templates` copies the templates from the module at the commit in `public/IntuneTemplates/.module-ref`. `npm run sync:templates -- --ref main` moves the pin.
+- `npm run generate:templates` writes the file lists and counts (`templates/generated/templateCatalog.json` and the two `manifest.json` files) from the files in `public/`. It runs before each build. Do not keep a file list or a count by hand.
 - Load templates through `lib/templates/loader.ts` before execution.
 - Keep shared types in their Graph domain modules. Do not add TypeScript mirrors for policy templates in `public/IntuneTemplates`. Other template types can use TypeScript when needed.
 
@@ -292,13 +295,13 @@ interface HydrationSummary {
 
 **OpenIntuneBaseline Integration**:
 - The OpenIntuneBaseline templates are bundled in `public/IntuneTemplates/OpenIntuneBaseline`. The app does not download them from GitHub at runtime and does not cache them in localStorage.
-- `.github/workflows/sync-oib-templates.yml` runs `scripts/sync-oib-templates.js` every week (and on demand). When upstream changes, it opens a pull request against `dev` with the new templates and a version increment.
+- The templates come from the module, not directly from the OpenIntuneBaseline repository. `.github/workflows/sync-templates.yml` runs `scripts/sync-templates.js --ref main` every week (and on demand). When the module templates change, it opens a pull request against `dev` with the new templates and a version increment.
 - Inject the hydration kit marker into descriptions at execution time
 - Display the bundled baseline version in the UI
 
 **CIS Baselines**:
 - The CIS templates are bundled in `public/CISIntuneBaselines` with a `manifest.json`.
-- Regenerate the manifest with `npm run generate-cis-manifest`. The sync workflow does not update CIS templates.
+- The CIS templates come from the module with the same sync. `npm run generate:templates` writes the manifest.
 
 **Win32 Apps**:
 - Win32 app definitions are in `templates/win32Apps.ts`. The `.intunewin` packages are bundled in `public/win32-apps`.
@@ -458,14 +461,14 @@ The source folders are at the repository root (there is no `src/` folder). Main 
 │   ├── templates/                 # loader.ts, catalog.ts
 │   ├── win32/intuneWinPackage.ts  # .intunewin parsing
 │   └── utils/                     # retry.ts, dateFormat.ts, hydrationMarker.ts, base64.ts
-├── templates/                     # TypeScript manifests: groupManifest.ts, filterManifest.ts, win32Apps.ts
+├── templates/                     # groupManifest.ts, filterManifest.ts, win32Apps.ts, generated/ (written by scripts)
 ├── types/                         # graph.ts, hydration.ts, prerequisites.ts
 ├── hooks/                         # useWizardState, useHydrationExecution, useDashboardRun, useSettings
 ├── public/
 │   ├── IntuneTemplates/           # JSON policy templates, including OpenIntuneBaseline/
 │   ├── CISIntuneBaselines/        # CIS benchmark templates and manifest.json
 │   └── win32-apps/                # Bundled .intunewin packages
-├── scripts/                       # sync-oib-templates.js, generate-*-manifest.js
+├── scripts/                       # sync-templates.js, generate-template-catalog.js
 ├── __tests__/                     # Vitest unit tests
 └── e2e/                           # Playwright tests
 ```
@@ -646,7 +649,7 @@ These items are still wanted but are not in the app as built:
 - **Mitigation**: Pre-flight permission check, clear error messages, link to permission documentation
 
 **Risk**: OpenIntuneBaseline repo changes structure
-- **Mitigation**: Bundle the templates in the app. The sync workflow opens a reviewed pull request for each upstream change. Handle parse errors gracefully.
+- **Mitigation**: Bundle the templates in the app. The sync workflow opens a reviewed pull request for each module template change. Handle parse errors gracefully.
 
 **Risk**: Browser compatibility issues
 - **Mitigation**: Use polyfills for modern APIs, test on all major browsers, provide browser support matrix in docs

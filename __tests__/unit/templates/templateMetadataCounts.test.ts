@@ -1,7 +1,6 @@
 /**
- * TEMPLATE_METADATA has static counts for the categories that are not derived
- * from a manifest. This test fails when a count no longer matches the template
- * files under public/.
+ * TEMPLATE_METADATA takes its counts from the generated template catalog. This
+ * test fails when a count no longer matches the template files under public/.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";

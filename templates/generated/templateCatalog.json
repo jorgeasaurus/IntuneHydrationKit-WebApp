@@ -1,0 +1,198 @@
+{
+  "dynamicGroups": [
+    {
+      "path": "DynamicGroups/Autopilot-Groups.json",
+      "count": 2
+    },
+    {
+      "path": "DynamicGroups/DeviceTrustType-Groups.json",
+      "count": 3
+    },
+    {
+      "path": "DynamicGroups/Manufacturer-Groups.json",
+      "count": 5
+    },
+    {
+      "path": "DynamicGroups/OS-Groups.json",
+      "count": 29
+    },
+    {
+      "path": "DynamicGroups/Ownership-Groups.json",
+      "count": 2
+    },
+    {
+      "path": "DynamicGroups/User-Groups.json",
+      "count": 9
+    },
+    {
+      "path": "DynamicGroups/VM-Groups.json",
+      "count": 12
+    }
+  ],
+  "staticGroups": [
+    {
+      "path": "StaticGroups/Static-Groups.json",
+      "count": 5
+    }
+  ],
+  "filters": [
+    {
+      "path": "Filters/Android-Filters.json",
+      "count": 3
+    },
+    {
+      "path": "Filters/Windows-Architecture-Filters.json",
+      "count": 3
+    },
+    {
+      "path": "Filters/Windows-DeviceTrustType-Filters.json",
+      "count": 4
+    },
+    {
+      "path": "Filters/Windows-Manufacturer-Filters.json",
+      "count": 3
+    },
+    {
+      "path": "Filters/Windows-OSVersion-Filters.json",
+      "count": 4
+    },
+    {
+      "path": "Filters/Windows-VM-Filters.json",
+      "count": 12
+    },
+    {
+      "path": "Filters/iOS-Filters.json",
+      "count": 3
+    },
+    {
+      "path": "Filters/iOS-OSVersion-Filters.json",
+      "count": 3
+    },
+    {
+      "path": "Filters/macOS-Architecture-Filters.json",
+      "count": 2
+    },
+    {
+      "path": "Filters/macOS-Filters.json",
+      "count": 3
+    },
+    {
+      "path": "Filters/macOS-OSVersion-Filters.json",
+      "count": 4
+    }
+  ],
+  "compliance": [
+    "Compliance/Android-Compliance-FullyManaged-Basic.json",
+    "Compliance/Android-Compliance-FullyManaged-Strict.json",
+    "Compliance/Linux-Compliance-Basic.json",
+    "Compliance/Linux-Compliance-Strict.json",
+    "Compliance/Windows-Compliance-Policy.json",
+    "Compliance/Windows-Custom-Compliance.json",
+    "Compliance/iOS-Compliance-Basic.json",
+    "Compliance/iOS-Compliance-Strict.json",
+    "Compliance/macOS-Compliance-Basic.json",
+    "Compliance/macOS-Compliance-Strict.json"
+  ],
+  "conditionalAccess": [
+    "ConditionalAccess/Block access for unknown or unsupported device platform.json",
+    "ConditionalAccess/Block access to Office365 apps for users with insider risk.json",
+    "ConditionalAccess/Block all agent identities from accessing resources.json",
+    "ConditionalAccess/Block all agent users from accessing resources.json",
+    "ConditionalAccess/Block high risk agent identities from accessing resources.json",
+    "ConditionalAccess/Block legacy authentication.json",
+    "ConditionalAccess/No persistent browser session.json",
+    "ConditionalAccess/Require MDM-enrolled and compliant device to access cloud apps for all users (Preview).json",
+    "ConditionalAccess/Require compliant or hybrid Azure AD joined device for admins.json",
+    "ConditionalAccess/Require compliant or hybrid Azure AD joined device or multifactor authentication for all users.json",
+    "ConditionalAccess/Require multifactor authentication for Azure management.json",
+    "ConditionalAccess/Require multifactor authentication for Microsoft admin portals.json",
+    "ConditionalAccess/Require multifactor authentication for admins.json",
+    "ConditionalAccess/Require multifactor authentication for all users.json",
+    "ConditionalAccess/Require multifactor authentication for guest access.json",
+    "ConditionalAccess/Require multifactor authentication for risky sign-ins.json",
+    "ConditionalAccess/Require password change for high-risk users.json",
+    "ConditionalAccess/Require phishing-resistant multifactor authentication for admins.json",
+    "ConditionalAccess/Securing security info registration.json",
+    "ConditionalAccess/Use application enforced restrictions for O365 apps.json"
+  ],
+  "appProtection": [
+    "AppProtection/Android - Baseline - BYOD - App Protection.json",
+    "AppProtection/Android-App-Protection.json",
+    "AppProtection/iOS - Baseline - BYOD - App Protection.json",
+    "AppProtection/iOS-App-Protection.json",
+    "AppProtection/level-1-enterprise-basic-data-protection-Android.json",
+    "AppProtection/level-1-enterprise-basic-data-protection-iOS.json",
+    "AppProtection/level-2-enterprise-enhanced-data-protection-Android.json",
+    "AppProtection/level-2-enterprise-enhanced-data-protection-iOS.json",
+    "AppProtection/level-3-enterprise-high-data-protection-Android.json",
+    "AppProtection/level-3-enterprise-high-data-protection-iOS.json"
+  ],
+  "enrollment": [
+    "Enrollment/Windows-Autopilot-Device-Preparation-UserDriven.json",
+    "Enrollment/Windows-Autopilot-Profile.json",
+    "Enrollment/Windows-ESP-Profile.json",
+    "Enrollment/Windows-Self-Deploy-Autopilot-Profile.json"
+  ],
+  "notification": [
+    "Notifications/First-Warning.json"
+  ],
+  "cisBaseline": {
+    "totalFiles": 728,
+    "categories": [
+      {
+        "id": "cis-android",
+        "name": "Android Benchmarks",
+        "description": "Android Enterprise and compliance policies",
+        "count": 17
+      },
+      {
+        "id": "cis-apple",
+        "name": "Apple Benchmarks",
+        "description": "macOS and iOS security configurations",
+        "count": 40
+      },
+      {
+        "id": "cis-browser",
+        "name": "Browser Benchmarks",
+        "description": "Chrome and Edge browser security settings",
+        "count": 17
+      },
+      {
+        "id": "cis-windows-cis",
+        "name": "CIS Windows 11 Benchmarks",
+        "description": "CIS security benchmarks for Windows 11 and macOS",
+        "count": 507
+      },
+      {
+        "id": "cis-linux",
+        "name": "Linux Benchmarks",
+        "description": "Linux compliance policies",
+        "count": 1
+      },
+      {
+        "id": "cis-endpoint-security",
+        "name": "Microsoft Endpoint Security",
+        "description": "Endpoint Security antivirus and firewall policies",
+        "count": 60
+      },
+      {
+        "id": "cis-visual-studio",
+        "name": "Visual Studio Benchmarks",
+        "description": "Visual Studio and VS Code security settings",
+        "count": 8
+      },
+      {
+        "id": "cis-windows-11",
+        "name": "Windows 11 Benchmarks",
+        "description": "Windows 11 BitLocker, Edge, and M365 Apps settings",
+        "count": 58
+      },
+      {
+        "id": "cis-cloud-pc",
+        "name": "Windows Cloud PC & AVD",
+        "description": "Azure Virtual Desktop and Windows 365 policies",
+        "count": 20
+      }
+    ]
+  }
+}
