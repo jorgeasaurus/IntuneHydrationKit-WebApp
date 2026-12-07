@@ -24,6 +24,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   sync:
@@ -45,6 +46,9 @@ jobs:
         run: |
           set -o pipefail
           node scripts/sync-templates.js --ref main 2>&1 | tee "$RUNNER_TEMP/sync-summary.txt"
+
+      - name: Verify the synced templates
+        run: node scripts/check-template-parity.js
 
       - name: Check for changes
         id: check
@@ -99,3 +103,35 @@ jobs:
             ---
             *This pull request was created by the [Sync Module Templates](${{ github.server_url }}/${{ github.repository }}/actions/workflows/sync-templates.yml) workflow.*
             *The template folders are generated. To change a template, change it in the module.*
+
+      # A pull request is the usual signal. When the sync cannot make one, the
+      # web app and the module can drift with no signal, so open an issue.
+      - name: Open an issue when the sync fails
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          title='Template sync from IntuneHydrationKit failed'
+          {
+            echo "The Sync Module Templates workflow could not sync the templates from the main branch of jorgeasaurus/IntuneHydrationKit. The web app templates can now be different from the module."
+            echo
+            echo "Workflow run: $RUN_URL"
+            echo
+            echo 'To see the error on your computer, run `npm run sync:templates -- --ref main`, then `npm run check:templates`.'
+            if [ -s "$RUNNER_TEMP/sync-summary.txt" ]; then
+              echo
+              echo '```'
+              head -c 20000 "$RUNNER_TEMP/sync-summary.txt"
+              echo '```'
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // ""')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+          fi

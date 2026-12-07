@@ -1,68 +1,13 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+
+import { createModule, MODULE_FILES, SHA, tempDir, write } from "@/__tests__/helpers/moduleFixture";
 
 import { findStaleFiles, staleMessage } from "@/scripts/generate-template-catalog";
 import { hashTemplateFile, SYNCED_CATEGORIES } from "@/scripts/lib/templateCatalog";
 import { syncFromModule } from "@/scripts/sync-templates";
-
-const SHA = "a".repeat(40);
-const tempDirs: string[] = [];
-
-function tempDir(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "template-sync-test-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function write(root: string, relativePath: string, content: string | Buffer): void {
-  const filePath = path.join(root, relativePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, content);
-}
-
-const MODULE_FILES: Record<string, string> = {
-  "AppProtection/Android.json": '{"@odata.type":"#microsoft.graph.androidManagedAppProtection","displayName":"Android"}',
-  "Compliance/Windows.json": '{"@odata.type":"#microsoft.graph.windows10CompliancePolicy","displayName":"Windows"}',
-  "ConditionalAccess/Block legacy authentication.json": '{"displayName":"Block legacy authentication"}',
-  "DynamicGroups/OS-Groups.json": '{"groups":[{"displayName":"A","description":"a"},{"displayName":"B","description":"b"}]}',
-  "Enrollment/Windows-ESP-Profile.json": '{"displayName":"ESP"}',
-  "Filters/Android-Filters.json": '{"filters":[{"displayName":"F","description":"f","platform":"android","rule":"r"}]}',
-  "Notifications/First-Warning.json": '{"displayName":"First Warning"}',
-  "StaticGroups/Static-Groups.json": '{"groups":[{"displayName":"S","description":"s"}]}',
-  "OpenIntuneBaseline/WINDOWS/PolicyManifest.json": '{"oibVersion":"v4.0.1"}',
-  "OpenIntuneBaseline/WINDOWS/IntuneManagement/SettingsCatalog/Win - Policy.json": '{"name":"Win - Policy"}',
-  "OpenIntuneBaseline/BYOD/IntuneManagement/AppProtection/Android - BYOD.json": '{"displayName":"Android - BYOD"}',
-  "CISBaselines/1.0 - Android Benchmarks/Android Compliance/Policy.json": '{"displayName":"Policy"}',
-  "CISBaselines/1.0 - Android Benchmarks/Android Compliance/ReadMe.txt": "not a template",
-  "MobileApps/Windows/App.json": '{"displayName":"App"}',
-};
-
-function createModule(files: Record<string, string> = MODULE_FILES): string {
-  const moduleDir = tempDir();
-  const categories: Record<string, { count: number; files: Record<string, string> }> = {};
-
-  for (const [relativePath, content] of Object.entries(files)) {
-    write(moduleDir, `Templates/${relativePath}`, content);
-    const [category, ...rest] = relativePath.split("/");
-    categories[category] ??= { count: 0, files: {} };
-    categories[category].count += 1;
-    categories[category].files[rest.join("/")] = hashTemplateFile(path.join(moduleDir, "Templates", relativePath));
-  }
-
-  write(
-    moduleDir,
-    "Templates/catalog.manifest.json",
-    JSON.stringify({ moduleVersion: "9.9.9", importKeys: ["cisBaselines"], graphScopes: ["Group.ReadWrite.All"], categories })
-  );
-  return moduleDir;
-}
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 describe("generated template files", () => {
   it("match the template files in public/", () => {
