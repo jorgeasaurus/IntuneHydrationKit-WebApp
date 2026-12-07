@@ -4,6 +4,7 @@
 
 import { GraphClient } from "./client";
 import { AppProtectionPolicy, TenantAppProtectionPolicy } from "@/types/graph";
+import { DEFAULT_SCOPE_TAG_IDS } from "@/lib/hydration/cleaners";
 import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
 
 export type AppProtectionPlatform = "iOS" | "android";
@@ -74,6 +75,8 @@ const COMMON_CREATE_FIELDS = new Set([
   "blockAfterCompanyPortalUpdateDeferralInDays",
   "warnAfterCompanyPortalUpdateDeferralInDays",
   "wipeAfterCompanyPortalUpdateDeferralInDays",
+  "protectedMessagingRedirectAppType",
+  "purviewContentEvaluationRequired",
 ]);
 
 const ANDROID_CREATE_FIELDS = new Set([
@@ -99,6 +102,7 @@ const ANDROID_CREATE_FIELDS = new Set([
   "customDialerAppPackageId",
   "customDialerAppDisplayName",
   "biometricAuthenticationBlocked",
+  "fingerprintAndBiometricEnabled",
   "requiredAndroidSafetyNetEvaluationType",
   "deviceLockRequired",
   "appActionIfDeviceLockNotSet",
@@ -109,6 +113,10 @@ const ANDROID_CREATE_FIELDS = new Set([
   "requireClass3Biometrics",
   "requirePinAfterBiometricChange",
   "exemptedAppPackages",
+  "appActionIfSamsungKnoxAttestationRequired",
+  "appActionIfDeveloperOptionsEnabled",
+  "messagingRedirectAppDisplayName",
+  "messagingRedirectAppPackageId",
 ]);
 
 const IOS_CREATE_FIELDS = new Set([
@@ -129,6 +137,30 @@ const IOS_CREATE_FIELDS = new Set([
   "exemptedUniversalLinks",
   "minimumWarningSdkVersion",
   "exemptedAppProtocols",
+  "genmojiConfigurationState",
+  "screenCaptureConfigurationState",
+  "writingToolsConfigurationState",
+  "allowWidgetContentSync",
+  "messagingRedirectAppUrlScheme",
+]);
+
+/**
+ * Template properties that Graph does not accept on create (read-only values, relationships,
+ * and actions from an export). A template property that is not here and not in a create list
+ * fails `__tests__/unit/graph/appProtectionCreateFields.test.ts`, so a new setting in a
+ * template cannot be left out of the created policy without notice.
+ */
+export const EXPORT_ONLY_FIELDS = new Set([
+  "id",
+  "version",
+  "createdDateTime",
+  "lastModifiedDateTime",
+  "isAssigned",
+  "deployedAppCount",
+  "apps",
+  "assignments",
+  "targetedAppManagementLevels",
+  "mobileThreatDefensePartnerPriority",
 ]);
 
 const EMPTY_STRING_OPTIONAL_FIELDS = new Set([
@@ -140,6 +172,9 @@ const EMPTY_STRING_OPTIONAL_FIELDS = new Set([
   "customDialerAppProtocol",
   "customDialerAppPackageId",
   "customDialerAppDisplayName",
+  "messagingRedirectAppDisplayName",
+  "messagingRedirectAppPackageId",
+  "messagingRedirectAppUrlScheme",
 ]);
 
 const EMPTY_ARRAY_OPTIONAL_FIELDS = new Set([
@@ -205,7 +240,7 @@ async function getAppProtectionPolicyByName(
   return found || null;
 }
 
-function getAllowedCreateFields(platform: AppProtectionPlatform): Set<string> {
+export function getAllowedCreateFields(platform: AppProtectionPlatform): Set<string> {
   return platform === "iOS" ? IOS_CREATE_FIELDS : ANDROID_CREATE_FIELDS;
 }
 
@@ -280,6 +315,9 @@ function normalizeAppProtectionPolicyForCreate(
   normalized.description = addHydrationMarker(
     typeof normalized.description === "string" ? normalized.description : policy.description
   );
+  if ("roleScopeTagIds" in normalized) {
+    normalized.roleScopeTagIds = [...DEFAULT_SCOPE_TAG_IDS];
+  }
 
   return normalized as AppProtectionPolicy;
 }

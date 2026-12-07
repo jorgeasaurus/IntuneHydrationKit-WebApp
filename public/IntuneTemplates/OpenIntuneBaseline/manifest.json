@@ -1,5 +1,5 @@
 {
-  "sourceSha": "2089b9415185a482cc6e2a1856caf3f6bd5dd7ef",
+  "sourceSha": "8bcfc18b76e0acd343559f400a3f434e398b228b",
   "windowsVersion": "4.0.1",
   "totalFiles": 102,
   "platforms": [
@@ -26,12 +26,12 @@
   ],
   "files": [
     {
-      "path": "BYOD/AppProtection/Android - Baseline - BYOD - App Protection.json",
-      "displayName": "Android - Baseline - BYOD - App Protection"
+      "path": "BYOD/IntuneManagement/AppProtection/Android - OIB - App Protection - U - BYOD L2+ - v2.0.json",
+      "displayName": "Android - OIB - App Protection - U - BYOD L2+ - v2.0"
     },
     {
-      "path": "BYOD/AppProtection/iOS - Baseline - BYOD - App Protection.json",
-      "displayName": "iOS - Baseline - BYOD - App Protection"
+      "path": "BYOD/IntuneManagement/AppProtection/iOS - OIB - App Protection - U - BYOD L2+ - v2.0.json",
+      "displayName": "iOS - OIB - App Protection - U - BYOD L2+ - v2.0"
     },
     {
       "path": "MACOS/IntuneManagement/CompliancePolicies/MacOS - OIB - Compliance - U - Device Health - v1.0.json",

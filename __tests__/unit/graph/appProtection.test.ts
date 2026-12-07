@@ -2,9 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { GraphClient } from "@/lib/graph/client";
 import { createAppProtectionPolicy } from "@/lib/graph/appProtection";
 import type { AppProtectionPolicy } from "@/types/graph";
-import androidByodTemplate from "@/public/IntuneTemplates/AppProtection/Android - Baseline - BYOD - App Protection.json";
-import iosByodTemplate from "@/public/IntuneTemplates/AppProtection/iOS - Baseline - BYOD - App Protection.json";
 import { HYDRATION_MARKER } from "@/lib/utils/hydrationMarker";
+import { readJsonFile } from "@/scripts/lib/templateCatalog";
+
+const BYOD_DIR = "public/IntuneTemplates/OpenIntuneBaseline/BYOD/IntuneManagement/AppProtection";
+const ANDROID_BYOD_NAME = "Android - OIB - App Protection - U - BYOD L2+ - v2.0";
+const IOS_BYOD_NAME = "iOS - OIB - App Protection - U - BYOD L2+ - v2.0";
+const androidByodTemplate = readJsonFile(`${BYOD_DIR}/${ANDROID_BYOD_NAME}.json`);
+const androidTemplate = readJsonFile("public/IntuneTemplates/AppProtection/Android-App-Protection.json");
+const iosByodTemplate = readJsonFile(`${BYOD_DIR}/${IOS_BYOD_NAME}.json`);
 
 describe("appProtection create normalization", () => {
   it("removes export-only Android BYOD fields before create", async () => {
@@ -17,8 +23,8 @@ describe("appProtection create normalization", () => {
     );
     const normalized = postNoRetry.mock.calls[0][1] as AppProtectionPolicy;
 
-    expect(normalized.displayName).toBe("Android - Baseline - BYOD - App Protection");
-    expect(normalized.description).toBe(HYDRATION_MARKER);
+    expect(normalized.displayName).toBe(ANDROID_BYOD_NAME);
+    expect(normalized.description).toMatch(new RegExp(`^OIBID:[0-9A-F-]{36} - ${HYDRATION_MARKER}$`));
     expect(normalized.roleScopeTagIds).toEqual(["0"]);
     expect(normalized.appGroupType).toBe("allMicrosoftApps");
     expect(normalized.requiredAndroidSafetyNetEvaluationType).toBe("hardwareBacked");
@@ -50,8 +56,8 @@ describe("appProtection create normalization", () => {
     );
     const normalized = postNoRetry.mock.calls[0][1] as AppProtectionPolicy;
 
-    expect(normalized.displayName).toBe("iOS - Baseline - BYOD - App Protection");
-    expect(normalized.description).toBe(HYDRATION_MARKER);
+    expect(normalized.displayName).toBe(IOS_BYOD_NAME);
+    expect(normalized.description).toMatch(new RegExp(`^OIBID:[0-9A-F-]{36} - ${HYDRATION_MARKER}$`));
     expect(normalized.roleScopeTagIds).toEqual(["0"]);
     expect(normalized.appGroupType).toBe("allMicrosoftApps");
     expect(normalized.managedUniversalLinks).toBeDefined();
@@ -88,6 +94,34 @@ describe("appProtection create normalization", () => {
     );
   });
 
+  it.each([
+    ["Android BYOD L2+ v2.0", androidByodTemplate],
+    ["Android-App-Protection.json", androidTemplate],
+  ])("posts fingerprintAndBiometricEnabled for %s", async (_name, template) => {
+    const postNoRetry = vi.fn().mockResolvedValue({ id: "android-policy-id" });
+    const client = { postNoRetry } as unknown as GraphClient;
+
+    expect(template).toHaveProperty("fingerprintAndBiometricEnabled", true);
+    await createAppProtectionPolicy(client, template as AppProtectionPolicy);
+
+    expect(postNoRetry).toHaveBeenCalledWith(
+      "/deviceAppManagement/androidManagedAppProtections",
+      expect.objectContaining({ fingerprintAndBiometricEnabled: true })
+    );
+  });
+
+  it("does not post fingerprintAndBiometricEnabled for iOS", async () => {
+    const postNoRetry = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
+    const client = { postNoRetry } as unknown as GraphClient;
+
+    await createAppProtectionPolicy(client, {
+      ...(iosByodTemplate as AppProtectionPolicy),
+      fingerprintAndBiometricEnabled: true,
+    } as AppProtectionPolicy);
+
+    expect(postNoRetry.mock.calls[0][1]).not.toHaveProperty("fingerprintAndBiometricEnabled");
+  });
+
   it("posts the normalized iOS payload", async () => {
     const postNoRetry = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
     const client = { postNoRetry } as unknown as GraphClient;
@@ -112,7 +146,7 @@ describe("appProtection create normalization", () => {
       .mockResolvedValueOnce([
         {
           id: "recovered-android-id",
-          displayName: "Android - Baseline - BYOD - App Protection",
+          displayName: ANDROID_BYOD_NAME,
           description: HYDRATION_MARKER,
         },
       ]);

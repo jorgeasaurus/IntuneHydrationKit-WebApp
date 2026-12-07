@@ -1,0 +1,94 @@
+// @vitest-environment node
+/**
+ * The web app and the IntuneHydrationKit PowerShell module must offer the same things.
+ * templates/generated/moduleContract.json is the module side (written by `npm run sync:templates`).
+ * templates/moduleParity.json is the mapping and the list of intentional differences.
+ */
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { REQUIRED_SCOPES } from "@/lib/auth/msalConfig";
+import moduleContract from "@/templates/generated/moduleContract.json";
+import moduleParity from "@/templates/moduleParity.json";
+import { TASK_CATEGORIES } from "@/types/hydration";
+import { REQUIRED_GRAPH_SCOPES } from "@/types/prerequisites";
+
+const FIX = "Change the code, or record the difference with a reason in templates/moduleParity.json.";
+const differences = moduleParity.intentionalDifferences;
+const mapping: Record<string, string[]> = moduleParity.taskCategoryToImportKeys;
+const moduleOnlyImportKeys: string[] = differences.moduleOnlyImportKeys;
+const webAppOnlyTaskCategories: string[] = differences.webAppOnlyTaskCategories;
+const moduleOnlyGraphScopes: string[] = differences.moduleOnlyGraphScopes;
+const webAppOnlyGraphScopes: string[] = differences.webAppOnlyGraphScopes;
+
+function sorted(values: readonly string[]): string[] {
+  return [...values].sort();
+}
+
+describe("task categories and module import keys", () => {
+  it("maps every web app task category to a module import key", () => {
+    const unmapped = TASK_CATEGORIES.filter(
+      (category) => !mapping[category]?.length && !webAppOnlyTaskCategories.includes(category)
+    );
+
+    expect(unmapped, `Task categories with no module import key: ${unmapped.join(", ")}. ${FIX}`).toEqual([]);
+  });
+
+  it("maps every module import key to a web app task category", () => {
+    const mapped = new Set(Object.values(mapping).flat());
+    const unmapped = moduleContract.importKeys.filter(
+      (importKey) => !mapped.has(importKey) && !moduleOnlyImportKeys.includes(importKey)
+    );
+
+    expect(unmapped, `Module import keys that the web app does not offer: ${unmapped.join(", ")}. ${FIX}`).toEqual([]);
+  });
+
+  it("names only task categories and import keys that exist", () => {
+    const unknownCategories = [...Object.keys(mapping), ...webAppOnlyTaskCategories].filter(
+      (category) => !(TASK_CATEGORIES as readonly string[]).includes(category)
+    );
+    const unknownImportKeys = [...Object.values(mapping).flat(), ...moduleOnlyImportKeys].filter(
+      (importKey) => !moduleContract.importKeys.includes(importKey)
+    );
+
+    expect(unknownCategories, `Not in TASK_CATEGORIES: ${unknownCategories.join(", ")}. Remove them from templates/moduleParity.json.`).toEqual([]);
+    expect(unknownImportKeys, `Not a module import key at the pinned commit: ${unknownImportKeys.join(", ")}. Remove them from templates/moduleParity.json.`).toEqual([]);
+  });
+
+  it("maps each module import key to one task category only", () => {
+    const importKeys = Object.values(mapping).flat();
+    expect(new Set(importKeys).size).toBe(importKeys.length);
+  });
+});
+
+describe("Graph scopes", () => {
+  const expected = sorted([
+    ...moduleContract.graphScopes.filter((scope) => !moduleOnlyGraphScopes.includes(scope)),
+    ...webAppOnlyGraphScopes,
+  ]);
+
+  it.each([
+    ["REQUIRED_SCOPES (lib/auth/msalConfig.ts)", REQUIRED_SCOPES],
+    ["REQUIRED_GRAPH_SCOPES (types/prerequisites.ts)", REQUIRED_GRAPH_SCOPES],
+  ])("%s equal Get-HydrationGraphScopes in the module", (name, scopes) => {
+    expect(
+      sorted(scopes),
+      `${name} differs from the module (Get-HydrationGraphScopes at the pinned commit). ${FIX}`
+    ).toEqual(expected);
+  });
+});
+
+describe("intentional differences", () => {
+  it("give a reason for every entry", () => {
+    for (const feature of [...differences.moduleOnlyFeatures, ...differences.webAppOnlyFeatures]) {
+      expect(feature.reason.length, `"${feature.name}" has no reason`).toBeGreaterThan(10);
+    }
+  });
+
+  it("name web app features that still exist", () => {
+    const gone = differences.webAppOnlyFeatures.filter((feature) => !existsSync(path.join(process.cwd(), feature.path)));
+
+    expect(gone.map((feature) => feature.name), "Remove these entries from templates/moduleParity.json or correct their path").toEqual([]);
+  });
+});

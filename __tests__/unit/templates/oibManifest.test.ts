@@ -9,7 +9,7 @@ describe("OpenIntuneBaseline manifest parity", () => {
   it("matches the expected PowerShell inventory and BYOD metadata", () => {
     expect(manifest.totalFiles).toBe(102);
     expect(manifest.windowsVersion).toMatch(/^\d+\.\d+(\.\d+)?$/);
-    expect(manifest.sourceSha).toBe(readFileSync("public/IntuneTemplates/OpenIntuneBaseline/.upstream-sha", "utf8").trim());
+    expect(manifest.sourceSha).toBe(readFileSync("public/IntuneTemplates/.module-ref", "utf8").trim());
 
     expect(
       Object.fromEntries(manifest.platforms.map((platform) => [platform.id, platform.count]))

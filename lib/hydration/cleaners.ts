@@ -57,6 +57,14 @@ function cleanSettingInstance(obj: unknown): unknown {
 }
 
 /**
+ * A scope tag ID identifies a tag in one tenant only. An ID from the tenant where a template was
+ * exported shows as "Scope tag deleted" in a different tenant. The built-in Default scope tag
+ * ("0") exists in every tenant, so the cleaners in this file and the app protection create path
+ * replace a template value with it.
+ */
+export const DEFAULT_SCOPE_TAG_IDS: readonly string[] = ["0"];
+
+/**
  * Clean a Settings Catalog policy for creation
  * Removes metadata fields that shouldn't be sent when creating
  */
@@ -73,9 +81,8 @@ export function cleanSettingsCatalogPolicy(policy: Record<string, unknown>): Rec
     settings: [],
   };
 
-  // Add optional roleScopeTagIds if present
   if (policy.roleScopeTagIds && Array.isArray(policy.roleScopeTagIds)) {
-    cleaned.roleScopeTagIds = policy.roleScopeTagIds;
+    cleaned.roleScopeTagIds = [...DEFAULT_SCOPE_TAG_IDS];
   }
 
   // Add templateReference if present with a templateId (matches PowerShell)
@@ -155,6 +162,11 @@ export function cleanPolicyRecursively(obj: unknown): unknown {
 
       // Skip properties starting with # (OData actions)
       if (key.startsWith("#")) {
+        continue;
+      }
+
+      if (key === "roleScopeTagIds") {
+        cleaned[key] = [...DEFAULT_SCOPE_TAG_IDS];
         continue;
       }
 
