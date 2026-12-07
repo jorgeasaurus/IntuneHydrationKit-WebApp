@@ -4,7 +4,16 @@
 
 import { GraphClient } from "./client";
 import { CompliancePolicy } from "@/types/graph";
-import { HYDRATION_MARKER, hasHydrationMarker } from "@/lib/utils/hydrationMarker";
+import {
+  HYDRATION_MARKER,
+  addHydrationMarker,
+  addImportPrefix,
+  hasHydrationMarker,
+  isRunVisibleName,
+  isStrictPrefix,
+} from "@/lib/utils/hydrationMarker";
+
+export const COMPLIANCE_SCRIPTS_ENDPOINT = "/deviceManagement/deviceComplianceScripts";
 
 /**
  * Interface for device compliance script definition (stored in template)
@@ -30,27 +39,49 @@ interface DeviceComplianceScript {
 }
 
 /**
- * Get all device compliance scripts
+ * Display name of the compliance script that a Custom Compliance template creates, or
+ * undefined for a template without a script definition. In strict prefix mode the name
+ * has the run prefix.
  */
-async function getAllDeviceComplianceScripts(
-  client: GraphClient
-): Promise<DeviceComplianceScript[]> {
-  return client.getCollection<DeviceComplianceScript>(
-    "/deviceManagement/deviceComplianceScripts"
-  );
+export function getComplianceScriptDisplayName(policy: {
+  displayName?: string;
+  deviceCompliancePolicyScriptDefinition?: { displayName?: string };
+}): string | undefined {
+  const definition = policy.deviceCompliancePolicyScriptDefinition;
+  if (!definition) return undefined;
+  const displayName = definition.displayName || `${policy.displayName} Script`;
+  return isStrictPrefix() ? addImportPrefix(displayName) : displayName;
 }
 
 /**
- * Get a device compliance script by display name
+ * Get a device compliance script by display name. In strict prefix mode only a script
+ * with the run prefix and the hydration marker matches.
  */
 async function getDeviceComplianceScriptByName(
   client: GraphClient,
   displayName: string
 ): Promise<DeviceComplianceScript | null> {
-  const scripts = await getAllDeviceComplianceScripts(client);
+  const scripts = await client.getCollection<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT);
   return scripts.find(
-    (s) => s.displayName.toLowerCase() === displayName.toLowerCase()
+    (s) =>
+      s.displayName.toLowerCase() === displayName.toLowerCase() &&
+      (!isStrictPrefix() || (isRunVisibleName(s.displayName) && hasHydrationMarker(s.description)))
   ) || null;
+}
+
+/**
+ * Find the compliance script that a strict prefix run deletes: the script with this
+ * name and the run prefix, preferring one with the hydration marker. The caller checks the marker.
+ */
+export async function findComplianceScriptForDelete(
+  client: GraphClient,
+  displayName: string
+): Promise<DeviceComplianceScript | null> {
+  const scripts = await client.getCollection<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT);
+  const named = scripts.filter(
+    (s) => isRunVisibleName(s.displayName) && s.displayName.toLowerCase() === displayName.toLowerCase()
+  );
+  return named.find((s) => hasHydrationMarker(s.description)) ?? named[0] ?? null;
 }
 
 /**
@@ -59,11 +90,11 @@ async function getDeviceComplianceScriptByName(
 async function createDeviceComplianceScript(
   client: GraphClient,
   definition: DeviceComplianceScriptDefinition,
-  fallbackDisplayName: string
+  displayName: string
 ): Promise<DeviceComplianceScript> {
   const scriptBody = {
-    displayName: definition.displayName || `${fallbackDisplayName} Script`,
-    description: definition.description || "",
+    displayName,
+    description: isStrictPrefix() ? addHydrationMarker(definition.description) : definition.description || "",
     publisher: definition.publisher || "Publisher",
     runAs32Bit: Boolean(definition.runAs32Bit),
     runAsAccount: definition.runAsAccount || "system",
@@ -71,10 +102,7 @@ async function createDeviceComplianceScript(
     detectionScriptContent: definition.detectionScriptContentBase64,
   };
 
-  return client.post<DeviceComplianceScript>(
-    "/deviceManagement/deviceComplianceScripts",
-    scriptBody
-  );
+  return client.post<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT, scriptBody);
 }
 
 /**
@@ -95,7 +123,7 @@ async function getCompliancePolicyByName(
 ): Promise<CompliancePolicy | null> {
   const policies = await getAllCompliancePolicies(client);
   const found = policies.find(
-    (policy) => policy.displayName.toLowerCase() === displayName.toLowerCase()
+    (policy) => isRunVisibleName(policy.displayName) && policy.displayName.toLowerCase() === displayName.toLowerCase()
   );
   return found || null;
 }
@@ -141,7 +169,7 @@ export async function createCompliancePolicy(
     if (policyBody.deviceCompliancePolicyScriptDefinition) {
       // Case 1: We have the full definition - create the script
       const scriptDefinition = policyBody.deviceCompliancePolicyScriptDefinition;
-      const scriptDisplayName = scriptDefinition.displayName || `${policyBody.displayName} Script`;
+      const scriptDisplayName = getComplianceScriptDisplayName(policyBody) as string;
 
       // Step 1: Check if compliance script already exists or create it
       let scriptId: string;
@@ -151,11 +179,7 @@ export async function createCompliancePolicy(
         scriptId = existingScript.id;
       } else if (scriptDefinition.detectionScriptContentBase64) {
         // Create the compliance script
-        const newScript = await createDeviceComplianceScript(
-          client,
-          scriptDefinition,
-          policyBody.displayName
-        );
+        const newScript = await createDeviceComplianceScript(client, scriptDefinition, scriptDisplayName);
         scriptId = newScript.id;
       } else {
         throw new Error(

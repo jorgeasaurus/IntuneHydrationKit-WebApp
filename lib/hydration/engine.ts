@@ -31,10 +31,12 @@ import { getBatchConfig } from "@/lib/config/batchConfig";
 import { recordCreatedObject } from "./createdObject";
 import { getGraphErrorInfo, setTaskGraphError } from "./graphError";
 import { executeTasksInBatches, executeDeletesInParallel, isBatchableCategory } from "./batchExecutor";
+import { isComplianceScriptTask } from "./deleteResolver";
 import { getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
 import { ExecutionContext, ExecutionResult, ActivityMessage, TenantCacheKey } from "./types";
 import { pauseActiveExecution } from "./executionStateStore";
 import { RUN_CANCELLED_MESSAGE, isRunCancelledError } from "@/lib/utils/retry";
+import { getImportPrefix, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { executeGroupTask } from "./taskExecutors/groupTask";
 import { executeFilterTask } from "./taskExecutors/filterTask";
 import { executeComplianceTask } from "./taskExecutors/complianceTask";
@@ -411,12 +413,48 @@ async function executeSequentialTasks(
 }
 
 /**
+ * Fail before any request when the prefix configuration of the run is not the one that the
+ * caller expects, or, in strict mode, when a task name does not have the run prefix (the
+ * queue was built with another prefix).
+ */
+function assertRunPrefix(tasks: HydrationTask[], context: ExecutionContext): void {
+  const prefix = getImportPrefix();
+  const strict = isStrictPrefix();
+  if (
+    (context.importPrefix !== undefined && context.importPrefix !== prefix) ||
+    (context.strictPrefix !== undefined && context.strictPrefix !== strict)
+  ) {
+    throw new Error(
+      `The run uses import prefix "${prefix}" (strict: ${strict}), but the execution context expects ` +
+        `"${context.importPrefix ?? prefix}" (strict: ${context.strictPrefix ?? strict}). ` +
+        "Configure the prefix before the task queue is built."
+    );
+  }
+  if (!strict) return;
+  const unprefixed = tasks.filter((task) => !task.itemName.startsWith(prefix));
+  if (unprefixed.length > 0) {
+    throw new Error(
+      `${unprefixed.length} task(s) do not have the run prefix "${prefix}", for example "${unprefixed[0].itemName}". ` +
+        "Build the task queue again after the prefix is configured."
+    );
+  }
+}
+
+/** Name of a prefetched tenant object. Settings Catalog and V2 compliance policies use `name`. */
+function getTenantObjectName(item: unknown): string | undefined {
+  const { displayName, name } = (item ?? {}) as { displayName?: unknown; name?: unknown };
+  if (typeof displayName === "string") return displayName;
+  return typeof name === "string" ? name : undefined;
+}
+
+/**
  * Execute a queue of tasks sequentially with delays
  */
 export async function executeTasks(
   tasks: HydrationTask[],
   context: ExecutionContext
 ): Promise<ExecutionResult[]> {
+  assertRunPrefix(tasks, context);
   const detachRunControls = attachRunControls(tasks, context);
   try {
     return await runTasks(tasks, context);
@@ -462,7 +500,8 @@ async function runTasks(
     const label = TENANT_CACHE_LABELS[prefetch.key];
     emitStatus(context, `Querying existing ${label}...`, "progress", "prefetch");
     try {
-      const items = await prefetch.load(context.client);
+      // In strict prefix mode an object without the run prefix is never a match.
+      const items = (await prefetch.load(context.client)).filter((item) => isRunVisibleName(getTenantObjectName(item)));
       (context as Record<TenantCacheKey, unknown[] | undefined>)[prefetch.key] = items;
       emitStatus(context, `Found ${items.length} existing ${label}`, "success", "prefetch");
     } catch (error) {
@@ -548,13 +587,12 @@ async function runTasks(
     emitStatus(context, "Starting parallel deletion - checking assignments...", "info", "execute");
     console.log(`[Execute Tasks] Fast parallel DELETE execution enabled`);
 
-    // Separate batchable from non-batchable tasks
-    const batchableTasks = tasks.filter(
-      (task) => task.category !== "conditionalAccess" && isBatchableCategory(task.category)
-    );
-    const nonBatchableTasks = tasks.filter(
-      (task) => task.category === "conditionalAccess" || !isBatchableCategory(task.category)
-    );
+    // Separate batchable from non-batchable tasks. A compliance script is deleted after
+    // the parallel deletes, because the compliance policies use it.
+    const needsSequentialDelete = (task: HydrationTask) =>
+      task.category === "conditionalAccess" || isComplianceScriptTask(task) || !isBatchableCategory(task.category);
+    const batchableTasks = tasks.filter((task) => !needsSequentialDelete(task));
+    const nonBatchableTasks = tasks.filter(needsSequentialDelete);
 
     console.log(`[Execute Tasks] ${batchableTasks.length} parallel delete tasks, ${nonBatchableTasks.length} require sequential execution`);
 

@@ -5,7 +5,7 @@
  */
 
 import { GraphClient } from "./client";
-import { HYDRATION_MARKER, hasHydrationMarker } from "@/lib/utils/hydrationMarker";
+import { HYDRATION_MARKER, IMPORT_PREFIX, hasHydrationMarker, isRunVisibleName } from "@/lib/utils/hydrationMarker";
 
 const AUTOPILOT_PATH = "/deviceManagement/windowsAutopilotDeploymentProfiles";
 const ESP_PATH = "/deviceManagement/deviceEnrollmentConfigurations";
@@ -13,7 +13,7 @@ const CONFIG_POLICIES_PATH = "/deviceManagement/configurationPolicies";
 
 function normalizeEnrollmentDisplayName(displayName: string | undefined | null): string {
   return String(displayName || "")
-    .replace(/^\[IHD\]\s*-\s*/i, "[IHD] ")
+    .replace(/^\[IHD\]\s*-\s*/i, IMPORT_PREFIX)
     .trim()
     .toLowerCase();
 }
@@ -115,7 +115,8 @@ interface DevicePreparationPolicySummary {
 async function getAllAutopilotProfiles(
   client: GraphClient
 ): Promise<AutopilotDeploymentProfile[]> {
-  return client.getCollection<AutopilotDeploymentProfile>(AUTOPILOT_PATH);
+  const profiles = await client.getCollection<AutopilotDeploymentProfile>(AUTOPILOT_PATH);
+  return profiles.filter((profile) => isRunVisibleName(profile.displayName));
 }
 
 async function getAutopilotProfileByName(
@@ -165,7 +166,9 @@ async function getAllEnrollmentConfigurations(
 ): Promise<EnrollmentStatusPageConfiguration[]> {
   const configs = await client.getCollection<EnrollmentStatusPageConfiguration>(ESP_PATH);
   return configs.filter(
-    (c) => c["@odata.type"] === "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration"
+    (c) =>
+      c["@odata.type"] === "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration" &&
+      isRunVisibleName(c.displayName)
   );
 }
 
@@ -245,7 +248,7 @@ async function findDevicePreparationPolicyByName(
     );
     const normalizedName = normalizeEnrollmentDisplayName(name);
     return policies.find(
-      (policy) => normalizeEnrollmentDisplayName(policy.name) === normalizedName
+      (policy) => isRunVisibleName(policy.name) && normalizeEnrollmentDisplayName(policy.name) === normalizedName
     ) || null;
   } catch (error) {
     console.error(`[DevicePreparation] Error checking if policy exists: ${name}`, error);
@@ -349,6 +352,7 @@ async function findDevicePreparationForDelete(
   ).find(
     (policy) =>
       policy.technologies?.toLowerCase().includes("enrollment") &&
+      isRunVisibleName(policy.name) &&
       normalizeEnrollmentDisplayName(policy.name) === normalizedName
   );
   if (!devicePreparation?.id) return null;

@@ -5,7 +5,7 @@
 import { GraphClient } from "./client";
 import { AppProtectionPolicy, TenantAppProtectionPolicy } from "@/types/graph";
 import { DEFAULT_SCOPE_TAG_IDS } from "@/lib/hydration/cleaners";
-import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
+import { addHydrationMarker, isRunVisibleName } from "@/lib/utils/hydrationMarker";
 
 export type AppProtectionPlatform = "iOS" | "android";
 
@@ -235,7 +235,7 @@ async function getAppProtectionPolicyByName(
 ): Promise<TenantAppProtectionPolicy | null> {
   const policies = await getAllAppProtectionPolicies(client);
   const found = policies.find(
-    (policy) => policy.displayName.toLowerCase() === displayName.toLowerCase()
+    (policy) => isRunVisibleName(policy.displayName) && policy.displayName.toLowerCase() === displayName.toLowerCase()
   );
   return found || null;
 }

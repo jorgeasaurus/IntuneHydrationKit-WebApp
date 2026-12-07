@@ -48,6 +48,13 @@ export interface ExecutionContext {
   stopOnFirstError: boolean;
   /** Create runs only: update existing kit objects that differ from the template (updateResolver.ts). */
   updateExisting?: boolean;
+  /**
+   * The import prefix and strict matching that the caller expects. configureImportPrefix
+   * (hydrationMarker.ts) sets the configuration before the task queue is built; executeTasks
+   * fails before any request when a value given here is different.
+   */
+  importPrefix?: string;
+  strictPrefix?: boolean;
   onSequentialTask?: (task: HydrationTask) => void;
   onTaskStart?: (task: HydrationTask) => void;
   onTaskComplete?: (task: HydrationTask) => void;

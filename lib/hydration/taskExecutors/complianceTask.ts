@@ -16,6 +16,7 @@ import { requireTenantCache } from "../utils";
 import { namesMatchIgnoringImportPrefix } from "../existingObjects";
 import { getGraphErrorInfo } from "../graphError";
 import { getCachedTemplates, ComplianceTemplate } from "@/lib/templates/loader";
+import { isRunVisibleName } from "@/lib/utils/hydrationMarker";
 
 type V2ComplianceTemplate = ComplianceTemplate & {
   name?: string;
@@ -140,7 +141,7 @@ export async function executeComplianceTask(
             "/deviceManagement/deviceCompliancePolicies"
           );
           const createdPolicy = policies?.value?.find(
-            p => p.displayName?.toLowerCase() === template.displayName.toLowerCase()
+            p => isRunVisibleName(p.displayName) && p.displayName?.toLowerCase() === template.displayName.toLowerCase()
           );
           return {
             task,
