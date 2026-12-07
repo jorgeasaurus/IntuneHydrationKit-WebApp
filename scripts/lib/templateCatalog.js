@@ -44,14 +44,7 @@ const SYNCED_CATEGORIES = [
  * after the module is corrected.
  */
 const OVERRIDES_DIR = path.join(REPO_ROOT, "templates/overrides");
-const OVERRIDES = [
-  {
-    path: "IntuneTemplates/ConditionalAccess/Block all agent users from accessing resources.json",
-    override: "ConditionalAccess/Block all agent users from accessing resources.json",
-    reason:
-      "Microsoft Graph refuses the module template (error 1342: 'AllAgentIdUsers' in the users condition is no longer supported). The override uses conditions.agents.includeAgentUsers.",
-  },
-];
+const OVERRIDES = [];
 
 /**
  * Module template files that the web app does not offer. Each entry is a known difference
