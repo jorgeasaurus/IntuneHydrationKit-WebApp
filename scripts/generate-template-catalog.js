@@ -96,12 +96,6 @@ function fileDisplayName(relativePath) {
   return path.posix.basename(relativePath).replace(/\.json$/, "");
 }
 
-function readExistingDisplayNames(publicDir, dest) {
-  const manifestPath = path.join(publicDir, dest, "manifest.json");
-  if (!fs.existsSync(manifestPath)) return new Map();
-  return new Map(readJsonFile(manifestPath).files.map((file) => [file.path, file.displayName]));
-}
-
 function compareBy(...keys) {
   return (a, b) => {
     for (const key of keys) {
@@ -118,17 +112,13 @@ function countBy(items, key) {
   return counts;
 }
 
-function readOibSourceSha(publicDir) {
+function requireModuleRef(publicDir) {
   const moduleRef = readModuleRef(publicDir);
-  if (moduleRef) return moduleRef;
-
-  const sourceSha = fs.readFileSync(path.join(publicDir, OIB_DEST, ".upstream-sha"), "utf8").trim();
-  if (!/^[a-f0-9]{40}$/.test(sourceSha)) throw new Error("Invalid OpenIntuneBaseline source SHA");
-  return sourceSha;
+  if (!moduleRef) throw new Error(`public/${MODULE_REF_FILE} does not exist. Run \`npm run sync:templates -- --ref main\`.`);
+  return moduleRef;
 }
 
 function buildOibManifest(publicDir) {
-  const displayNames = readExistingDisplayNames(publicDir, OIB_DEST);
   const files = listSyncedFiles(category(OIB_DEST), publicDir)
     .filter((relativePath) => OIB_IMPORT_FOLDERS.includes(relativePath.split("/")[1]))
     .map((relativePath) => {
@@ -137,7 +127,7 @@ function buildOibManifest(publicDir) {
         path: relativePath,
         platform: parts[0],
         policyType: parts.slice(1, -1).find((part) => OIB_POLICY_TYPE_FOLDERS.includes(part)) ?? "",
-        displayName: displayNames.get(relativePath) ?? fileDisplayName(relativePath),
+        displayName: fileDisplayName(relativePath),
       };
     })
     .sort(compareBy("platform", "policyType", "displayName"));
@@ -148,7 +138,7 @@ function buildOibManifest(publicDir) {
   }
 
   return {
-    sourceSha: readOibSourceSha(publicDir),
+    sourceSha: requireModuleRef(publicDir),
     windowsVersion,
     totalFiles: files.length,
     platforms: [...countBy(files, "platform")].map(([id, count]) => ({
@@ -161,7 +151,6 @@ function buildOibManifest(publicDir) {
 }
 
 function buildCisManifest(publicDir) {
-  const displayNames = readExistingDisplayNames(publicDir, CIS_DEST);
   const files = listSyncedFiles(category(CIS_DEST), publicDir)
     .map((relativePath) => {
       const parts = relativePath.split("/");
@@ -169,7 +158,7 @@ function buildCisManifest(publicDir) {
         path: relativePath,
         category: parts[0],
         subcategory: parts[1] ?? "",
-        displayName: displayNames.get(relativePath) ?? fileDisplayName(relativePath),
+        displayName: fileDisplayName(relativePath),
       };
     })
     .sort(compareBy("category", "subcategory", "displayName"));

@@ -15,7 +15,10 @@ const path = require("path");
 
 const {
   MODULE_REF_FILE,
+  EXCLUDED_FILES,
   MODULE_REPO,
+  OVERRIDES,
+  OVERRIDES_DIR,
   REPO_ROOT,
   SYNCED_CATEGORIES,
   compareOrdinal,
@@ -109,7 +112,7 @@ function readModuleTemplates({ moduleDir, sha, manifest }) {
  * records `sha` as the pinned commit, and writes the generated lists.
  * Returns the added, removed, and changed files (paths relative to public/).
  */
-function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT }) {
+function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVERRIDES, overridesDir = OVERRIDES_DIR }) {
   const manifestPath = path.join(moduleDir, MODULE_MANIFEST);
   if (!fs.existsSync(manifestPath)) {
     throw new Error(
@@ -121,6 +124,17 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT }) {
   const moduleTemplates = readModuleTemplates({ moduleDir, sha, manifest });
   const windowsVersion = readOibWindowsVersion(moduleDir);
   const publicDir = path.join(repoRoot, "public");
+
+  const modulePaths = new Set(
+    moduleTemplates.flatMap(({ category, files }) => files.map((file) => `${category.dest}/${file.relativePath}`))
+  );
+  for (const override of overrides) {
+    if (!modulePaths.has(override.path)) {
+      throw new Error(
+        `The override for public/${override.path} has no module file at ${sha}. Remove it from OVERRIDES in scripts/lib/templateCatalog.js and from templates/overrides/.`
+      );
+    }
+  }
   const changes = { added: [], removed: [], changed: [] };
 
   for (const { category, files } of moduleTemplates) {
@@ -130,13 +144,14 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT }) {
     );
 
     fs.rmSync(destDir, { recursive: true, force: true });
-    for (const { relativePath, sourcePath, hash } of files) {
+    for (const { relativePath, sourcePath } of files) {
       const destPath = path.join(destDir, relativePath);
+      const override = overrides.find((entry) => entry.path === `${category.dest}/${relativePath}`);
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.copyFileSync(sourcePath, destPath);
+      fs.copyFileSync(override ? path.join(overridesDir, override.override) : sourcePath, destPath);
 
       if (!before.has(relativePath)) changes.added.push(`${category.dest}/${relativePath}`);
-      else if (before.get(relativePath) !== hash) changes.changed.push(`${category.dest}/${relativePath}`);
+      else if (before.get(relativePath) !== hashTemplateFile(destPath)) changes.changed.push(`${category.dest}/${relativePath}`);
       before.delete(relativePath);
     }
     changes.removed.push(...[...before.keys()].map((relativePath) => `${category.dest}/${relativePath}`));
@@ -202,6 +217,8 @@ function main() {
     for (const file of changes.added) console.log(`  + ${file}`);
     for (const file of changes.removed) console.log(`  - ${file}`);
     for (const file of changes.changed) console.log(`  ~ ${file}`);
+    for (const override of OVERRIDES) console.log(`  override kept: ${override.path} (${override.reason})`);
+    for (const excluded of EXCLUDED_FILES) console.log(`  not copied: ${excluded.path} (${excluded.reason})`);
   } finally {
     cleanup();
   }

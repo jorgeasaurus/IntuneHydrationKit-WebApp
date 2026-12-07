@@ -116,9 +116,7 @@
     "ConditionalAccess/Use application enforced restrictions for O365 apps.json"
   ],
   "appProtection": [
-    "AppProtection/Android - Baseline - BYOD - App Protection.json",
     "AppProtection/Android-App-Protection.json",
-    "AppProtection/iOS - Baseline - BYOD - App Protection.json",
     "AppProtection/iOS-App-Protection.json",
     "AppProtection/level-1-enterprise-basic-data-protection-Android.json",
     "AppProtection/level-1-enterprise-basic-data-protection-iOS.json",

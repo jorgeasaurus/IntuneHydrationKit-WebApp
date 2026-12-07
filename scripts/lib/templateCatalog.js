@@ -37,8 +37,40 @@ const SYNCED_CATEGORIES = [
   { module: "CISBaselines", dest: "CISIntuneBaselines", generated: ["manifest.json"] },
 ];
 
+/**
+ * Files in templates/overrides/ replace the module file with the same path below public/.
+ * Each entry is a known difference from the module and must name its reason. The parity
+ * check fails when an override is equal to the module file, so an override cannot stay
+ * after the module is corrected.
+ */
+const OVERRIDES_DIR = path.join(REPO_ROOT, "templates/overrides");
+const OVERRIDES = [
+  {
+    path: "IntuneTemplates/ConditionalAccess/Block all agent users from accessing resources.json",
+    override: "ConditionalAccess/Block all agent users from accessing resources.json",
+    reason:
+      "Microsoft Graph refuses the module template (error 1342: 'AllAgentIdUsers' in the users condition is no longer supported). The override uses conditions.agents.includeAgentUsers.",
+  },
+];
+
+/**
+ * Module template files that the web app does not offer. Each entry is a known difference
+ * from the module and must name its reason.
+ */
+const EXCLUDED_FILES = [
+  {
+    path: "IntuneTemplates/ConditionalAccess/Secure account recovery with identity verification (Preview).json",
+    reason:
+      "Needs tenant authorization for the AccountRecovery private preview. The module ships the file but always skips it at import; the web app removed it in 2.x (CHANGELOG, Removed).",
+  },
+];
+
 function isSyncedFile(category, relativePath) {
-  return relativePath.endsWith(".json") && (category.include?.(relativePath) ?? true);
+  return (
+    relativePath.endsWith(".json") &&
+    (category.include?.(relativePath) ?? true) &&
+    !EXCLUDED_FILES.some((entry) => entry.path === `${category.dest}/${relativePath}`)
+  );
 }
 
 function compareOrdinal(a, b) {
@@ -102,9 +134,12 @@ function readModuleRef(publicDir = PUBLIC_DIR) {
 }
 
 module.exports = {
+  EXCLUDED_FILES,
   MODULE_REF_FILE,
   MODULE_REPO,
   OIB_IMPORT_FOLDERS,
+  OVERRIDES,
+  OVERRIDES_DIR,
   PUBLIC_DIR,
   REPO_ROOT,
   SYNCED_CATEGORIES,

@@ -88,7 +88,7 @@ describe("syncFromModule", () => {
     write(repoRoot, "public/IntuneTemplates/ConditionalAccess/Stale policy.json", "{}");
     write(repoRoot, "public/IntuneTemplates/MobileApps/Windows/Kept.json", "{}");
 
-    const changes = syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot });
+    const changes = syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [] });
 
     expect(changes.removed).toEqual(["IntuneTemplates/ConditionalAccess/Stale policy.json"]);
     expect(changes.added).toContain("IntuneTemplates/ConditionalAccess/Block legacy authentication.json");
@@ -117,7 +117,7 @@ describe("syncFromModule", () => {
 
   it("reports generated files as stale when a template file is added by hand", () => {
     const repoRoot = tempDir();
-    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot });
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [] });
 
     write(repoRoot, "public/IntuneTemplates/ConditionalAccess/Added by hand.json", '{"displayName":"x"}');
 
@@ -129,25 +129,25 @@ describe("syncFromModule", () => {
     const moduleDir = createModule();
     write(moduleDir, "Templates/Compliance/Windows.json", '{"displayName":"changed after the manifest"}');
 
-    expect(() => syncFromModule({ moduleDir, sha: SHA, repoRoot: tempDir() })).toThrow(/does not match Templates\/catalog\.manifest\.json/);
+    expect(() => syncFromModule({ moduleDir, sha: SHA, repoRoot: tempDir(), overrides: [] })).toThrow(/does not match Templates\/catalog\.manifest\.json/);
   });
 
   it("leaves public/ unchanged when the module tree does not match its manifest", () => {
     const repoRoot = tempDir();
-    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot });
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [] });
     const kept = path.join(repoRoot, "public/IntuneTemplates/AppProtection/Android.json");
 
     const changed = createModule();
     write(changed, "Templates/StaticGroups/Static-Groups.json", '{"groups":[]}');
-    expect(() => syncFromModule({ moduleDir: changed, sha: "b".repeat(40), repoRoot })).toThrow(/does not match/);
+    expect(() => syncFromModule({ moduleDir: changed, sha: "b".repeat(40), repoRoot, overrides: [] })).toThrow(/does not match/);
 
     const missing = createModule();
     rmSync(path.join(missing, "Templates/Compliance/Windows.json"));
-    expect(() => syncFromModule({ moduleDir: missing, sha: "b".repeat(40), repoRoot })).toThrow(/is in Templates\/catalog\.manifest\.json but not in the module/);
+    expect(() => syncFromModule({ moduleDir: missing, sha: "b".repeat(40), repoRoot, overrides: [] })).toThrow(/is in Templates\/catalog\.manifest\.json but not in the module/);
 
     const unlisted = createModule();
     write(unlisted, "Templates/Compliance/Unlisted.json", "{}");
-    expect(() => syncFromModule({ moduleDir: unlisted, sha: "b".repeat(40), repoRoot })).toThrow(/is not in Templates\/catalog\.manifest\.json/);
+    expect(() => syncFromModule({ moduleDir: unlisted, sha: "b".repeat(40), repoRoot, overrides: [] })).toThrow(/is not in Templates\/catalog\.manifest\.json/);
 
     expect(existsSync(kept)).toBe(true);
     expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${SHA}\n`);
@@ -158,7 +158,48 @@ describe("syncFromModule", () => {
     const moduleDir = createModule();
     rmSync(path.join(moduleDir, "Templates/catalog.manifest.json"));
 
-    expect(() => syncFromModule({ moduleDir, sha: SHA, repoRoot: tempDir() })).toThrow(/npm run sync:templates -- --ref main/);
+    expect(() => syncFromModule({ moduleDir, sha: SHA, repoRoot: tempDir(), overrides: [] })).toThrow(/npm run sync:templates -- --ref main/);
+  });
+
+  it("keeps an override in place of the module file and stops when the module file is gone", () => {
+    const overridesDir = tempDir();
+    write(overridesDir, "ConditionalAccess/Block legacy authentication.json", '{"displayName":"override"}');
+    const overrides = [
+      {
+        path: "IntuneTemplates/ConditionalAccess/Block legacy authentication.json",
+        override: "ConditionalAccess/Block legacy authentication.json",
+        reason: "test",
+      },
+    ];
+    const repoRoot = tempDir();
+
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides, overridesDir });
+
+    expect(
+      readFileSync(path.join(repoRoot, "public/IntuneTemplates/ConditionalAccess/Block legacy authentication.json"), "utf8")
+    ).toBe('{"displayName":"override"}');
+
+    const { "ConditionalAccess/Block legacy authentication.json": _removed, ...rest } = MODULE_FILES;
+    const withoutFile = { ...rest, "ConditionalAccess/Other.json": '{"displayName":"Other"}' };
+    expect(() =>
+      syncFromModule({ moduleDir: createModule(withoutFile), sha: SHA, repoRoot: tempDir(), overrides, overridesDir })
+    ).toThrow(/Remove it from OVERRIDES/);
+  });
+
+  it("does not copy a module file that is in the exclusion list", () => {
+    const repoRoot = tempDir();
+    const files = {
+      ...MODULE_FILES,
+      "ConditionalAccess/Secure account recovery with identity verification (Preview).json": '{"displayName":"x"}',
+    };
+
+    syncFromModule({ moduleDir: createModule(files), sha: SHA, repoRoot, overrides: [] });
+
+    expect(
+      existsSync(
+        path.join(repoRoot, "public/IntuneTemplates/ConditionalAccess/Secure account recovery with identity verification (Preview).json")
+      )
+    ).toBe(false);
   });
 
   it("maps every synced module category to a different folder", () => {

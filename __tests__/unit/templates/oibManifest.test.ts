@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import cisManifest from "@/public/CISIntuneBaselines/manifest.json";
@@ -9,7 +9,7 @@ describe("OpenIntuneBaseline manifest parity", () => {
   it("matches the expected PowerShell inventory and BYOD metadata", () => {
     expect(manifest.totalFiles).toBe(102);
     expect(manifest.windowsVersion).toMatch(/^\d+\.\d+(\.\d+)?$/);
-    expect(manifest.sourceSha).toMatch(/^[a-f0-9]{40}$/);
+    expect(manifest.sourceSha).toBe(readFileSync("public/IntuneTemplates/.module-ref", "utf8").trim());
 
     expect(
       Object.fromEntries(manifest.platforms.map((platform) => [platform.id, platform.count]))
