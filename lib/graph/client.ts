@@ -37,6 +37,9 @@ export type FoundObject = { id: string } & Record<string, unknown>;
  */
 export type IsCreatedObject = (object: FoundObject) => boolean;
 
+/** Called with each object that a create made and that the client found after a lost response. */
+export type OnCreateRecovered = (endpoint: string, version: "v1.0" | "beta", object: FoundObject) => void;
+
 /**
  * How the client gets its access token: from MSAL for the account confirmed in the
  * wizard, or from a token provider (code that runs without MSAL, for example a script
@@ -95,7 +98,11 @@ export class GraphClient {
   private readonly options?: GraphClientOptions;
   private runControls?: GraphRunControls;
 
-  constructor(options?: GraphClientOptions, private readonly onBatchDispatch?: (requests: BatchRequest[]) => void) {
+  constructor(
+    options?: GraphClientOptions,
+    private readonly onBatchDispatch?: (requests: BatchRequest[]) => void,
+    private readonly onCreateRecovered?: OnCreateRecovered
+  ) {
     this.baseUrl = getGraphEndpoint();
     this.options = options;
   }
@@ -375,8 +382,9 @@ export class GraphClient {
    * by the name (name or displayName) in each body, case-insensitive, and by
    * `isCreatedObject`. By default, in strict prefix mode only objects with the run prefix match.
    * Waits before each read, because a new object can take time to appear.
-   * Returns one entry per body (undefined when not found). Throws when the collection
-   * cannot be read, or RunCancelledError when the run is cancelled.
+   * Returns one entry per body (undefined when not found), and reports each found object to
+   * the onCreateRecovered callback of the client. Throws when the collection cannot be read,
+   * or RunCancelledError when the run is cancelled.
    */
   async findCreatedObjects(
     endpoint: string,
@@ -406,6 +414,7 @@ export class GraphClient {
       if (names.every((name, index) => !name || found[index])) break;
     }
 
+    for (const object of found) if (object) this.onCreateRecovered?.(endpoint, version, object);
     return found;
   }
 
@@ -530,6 +539,10 @@ export class GraphClient {
 /**
  * Create a new Graph API client instance
  */
-export function createGraphClient(options?: GraphClientOptions, onBatchDispatch?: (requests: BatchRequest[]) => void): GraphClient {
-  return new GraphClient(options, onBatchDispatch);
+export function createGraphClient(
+  options?: GraphClientOptions,
+  onBatchDispatch?: (requests: BatchRequest[]) => void,
+  onCreateRecovered?: OnCreateRecovered
+): GraphClient {
+  return new GraphClient(options, onBatchDispatch, onCreateRecovered);
 }

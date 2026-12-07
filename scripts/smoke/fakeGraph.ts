@@ -1,40 +1,50 @@
 /**
- * An in-memory Microsoft Graph tenant for tests that run GraphClient and the engine for real.
- * It answers the collections that the hydration engine reads and writes, records every
- * request (each $batch sub-request as its own entry), and fails every request that it
- * does not know: the request is recorded in `unhandled` and the fetch rejects.
- * Win32 apps get the content version, file and commit sequence of Intune, and the Azure
- * Blob block uploads to the signed URLs that the fake hands out are accepted and kept.
+ * An in-memory Microsoft Graph tenant. The smoke runner uses it in offline mode, and tests use it
+ * to run GraphClient and the engine for real. It answers the collections that the hydration
+ * engine reads and writes, the organization and licence reads, and records every request (each
+ * $batch sub-request as its own entry). It fails every request that it does not know: the request
+ * is recorded in `unhandled` and the fetch rejects.
+ * Win32 apps get the content version, file and commit sequence of Intune, and the Azure Blob
+ * block uploads to the signed URLs that the fake hands out are accepted and kept.
+ * A Conditional Access policy that targets agents gets the 400 / 1267 answer of a tenant without
+ * a Microsoft Agent 365 or Microsoft 365 E7 licence.
  */
+import { readFile, writeFile } from "node:fs/promises";
+
+import { GRAPH_COLLECTIONS } from "./collections";
 
 const GRAPH_ORIGIN = "https://graph.microsoft.com";
 const MOBILE_APPS = "/deviceAppManagement/mobileApps";
+const CONDITIONAL_ACCESS = "/identity/conditionalAccess/policies";
 const CONTENT_PATH = /^\/deviceAppManagement\/mobileApps\/([^/]+)\/microsoft\.graph\.win32LobApp\/contentVersions(?:\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(commit))?)?)?)?$/;
 const BLOB_HOST = "fakestorage.blob.core.windows.net";
-
-const COLLECTIONS = [
-  "/groups",
-  "/deviceManagement/assignmentFilters",
-  "/deviceManagement/deviceCompliancePolicies",
-  "/deviceManagement/compliancePolicies",
-  "/deviceManagement/deviceComplianceScripts",
-  "/deviceManagement/configurationPolicies",
-  "/deviceManagement/deviceConfigurations",
-  "/deviceManagement/groupPolicyConfigurations",
-  "/deviceManagement/intents",
-  "/deviceManagement/windowsDriverUpdateProfiles",
-  "/deviceManagement/windowsAutopilotDeploymentProfiles",
-  "/deviceManagement/deviceEnrollmentConfigurations",
-  "/deviceManagement/notificationMessageTemplates",
-  "/deviceAppManagement/iosManagedAppProtections",
-  "/deviceAppManagement/androidManagedAppProtections",
-  "/identity/conditionalAccess/policies",
-  MOBILE_APPS,
-] as const;
 
 /** Child collections that a create may write under an object that the same run created. */
 const CHILD_COLLECTIONS = new Set(["localizedNotificationMessages"]);
 const EMPTY_LISTS = new Set(["assignments", "settings"]);
+
+/** Tenant ID of the fake organization. */
+export const FAKE_TENANT_ID = "5a0b1e00-0000-4000-8000-00000000f4ce";
+
+/**
+ * Microsoft 365 E3: Intune, Entra ID P1 and Windows Enterprise E3 (driver updates), no P2.
+ * The service plan names are the ones that types/prerequisites.ts checks.
+ */
+const DEFAULT_SUBSCRIBED_SKUS = [
+  {
+    skuId: "05e9a617-0261-4cee-bb44-138d3ef5d965",
+    skuPartNumber: "SPE_E3",
+    servicePlans: [{ servicePlanName: "INTUNE_A" }, { servicePlanName: "AAD_PREMIUM" }, { servicePlanName: "WIN10_PRO_ENT_SUB" }],
+  },
+];
+
+const AGENT_LICENSE_ERROR = {
+  error: {
+    code: "BadRequest",
+    message:
+      "1267: Cannot create or update Conditional Access policies that target agents. This capability requires a Microsoft Agent 365 or Microsoft 365 E7 license.",
+  },
+};
 
 export type TenantObject = { id: string } & Record<string, unknown>;
 
@@ -60,6 +70,21 @@ export interface FakeContentFile {
   azureStorageUri: string;
 }
 
+/**
+ * The part of a fake tenant that outlives one process: each smoke CLI call is one phase, so the
+ * create phase saves the tenant and the delete phases load it. Requests (with their
+ * Authorization headers), content files and blobs are not kept.
+ */
+export interface FakeTenantState {
+  schema: "smoke-fake-tenant.v1";
+  organizations: Array<{ id: string; displayName: string }>;
+  subscribedSkus: Array<Record<string, unknown>>;
+  objects: Record<string, TenantObject[]>;
+  seededIds: string[];
+  nextSeed: number;
+  nextNew: number;
+}
+
 interface FakeResponse {
   status: number;
   body?: unknown;
@@ -68,17 +93,23 @@ interface FakeResponse {
 export interface FakeGraphTenant {
   /** Objects per collection path, for example `objects["/groups"]`. */
   objects: Record<string, TenantObject[]>;
+  /** What GET /organization returns. The tenant guard expects exactly one with the tenant ID. */
+  organizations: FakeTenantState["organizations"];
+  /** What GET /subscribedSkus returns. */
+  subscribedSkus: FakeTenantState["subscribedSkus"];
   requests: RecordedRequest[];
   unhandled: string[];
   /** Win32 content files by id. */
   contentFiles: Map<string, FakeContentFile>;
   /** Committed Azure blobs by path, for example "/content/file-1". */
   blobs: Map<string, Uint8Array>;
-  /** Fetch for Graph URLs. Other URLs are unhandled. */
+  /** Fetch for Graph URLs and the signed upload URLs. Other URLs are unhandled. */
   fetch: typeof fetch;
   /** Add objects with ids "seed-<n>". Returns the added objects. */
   seed(collection: string, objects: Array<Record<string, unknown>>): TenantObject[];
   seededIds(): Set<string>;
+  /** The tenant as a JSON value that createFakeGraphTenant can load again. */
+  exportState(): FakeTenantState;
 }
 
 function notFound(): FakeResponse {
@@ -98,16 +129,27 @@ function applyStartsWithFilter(items: TenantObject[], filter: string | null): Te
   });
 }
 
-export function createFakeGraphTenant(): FakeGraphTenant {
-  const objects: Record<string, TenantObject[]> = Object.fromEntries(COLLECTIONS.map((path) => [path, []]));
+/** True for a Conditional Access policy that includes agent users or agent identities. */
+function targetsAgents(policy: unknown): boolean {
+  const conditions = (policy as { conditions?: { agents?: unknown; clientApplications?: unknown } } | null)?.conditions;
+  const clientApplications = conditions?.clientApplications as { includeAgentIdServicePrincipals?: unknown[] } | null | undefined;
+  return Boolean(conditions?.agents) || (clientApplications?.includeAgentIdServicePrincipals?.length ?? 0) > 0;
+}
+
+export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant {
+  const objects: Record<string, TenantObject[]> = Object.fromEntries(
+    GRAPH_COLLECTIONS.map((path) => [path, structuredClone(state?.objects[path] ?? [])])
+  );
+  const organizations = structuredClone(state?.organizations ?? [{ id: FAKE_TENANT_ID, displayName: "Smoke Fake Tenant" }]);
+  const subscribedSkus = structuredClone(state?.subscribedSkus ?? DEFAULT_SUBSCRIBED_SKUS);
   const requests: RecordedRequest[] = [];
   const unhandled: string[] = [];
-  const seeded = new Set<string>();
+  const seeded = new Set<string>(state?.seededIds);
   const contentFiles = new Map<string, FakeContentFile>();
   const blobs = new Map<string, Uint8Array>();
   const stagedBlocks = new Map<string, Uint8Array>();
-  let nextSeed = 1;
-  let nextNew = 1;
+  let nextSeed = state?.nextSeed ?? 1;
+  let nextNew = state?.nextNew ?? 1;
 
   function isScriptInUse(scriptId: string): boolean {
     return objects["/deviceManagement/deviceCompliancePolicies"].some(
@@ -176,10 +218,13 @@ export function createFakeGraphTenant(): FakeGraphTenant {
     const path = decodeURIComponent(parsed.pathname);
     requests.push({ method, path, url, version, body, viaBatch, authorization });
 
+    if (method === "GET" && path === "/organization") return { status: 200, body: { value: organizations } };
+    if (method === "GET" && path === "/subscribedSkus") return { status: 200, body: { value: subscribedSkus } };
+
     const content = CONTENT_PATH.exec(path);
     if (content) return handleContent(method, content, body);
 
-    const collection = COLLECTIONS.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
+    const collection = GRAPH_COLLECTIONS.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
     if (!collection) throw new Error(`no collection for ${path}`);
     const items = objects[collection];
     const [id, child, ...rest] = path.slice(collection.length).split("/").filter(Boolean);
@@ -198,6 +243,7 @@ export function createFakeGraphTenant(): FakeGraphTenant {
     if (method === "GET" && id && !child) return item ? { status: 200, body: item } : notFound();
     if (method === "GET" && child && EMPTY_LISTS.has(child)) return item ? { status: 200, body: { value: [] } } : notFound();
     if (method === "POST" && !id) {
+      if (collection === CONDITIONAL_ACCESS && targetsAgents(body)) return { status: 400, body: AGENT_LICENSE_ERROR };
       const created = { ...(body as Record<string, unknown>), id: `new-${nextNew++}` };
       items.push(created);
       return { status: 201, body: created };
@@ -264,6 +310,8 @@ export function createFakeGraphTenant(): FakeGraphTenant {
 
   return {
     objects,
+    organizations,
+    subscribedSkus,
     requests,
     unhandled,
     contentFiles,
@@ -276,5 +324,33 @@ export function createFakeGraphTenant(): FakeGraphTenant {
       return added;
     },
     seededIds: () => new Set(seeded),
+    exportState: () =>
+      structuredClone({
+        schema: "smoke-fake-tenant.v1",
+        organizations,
+        subscribedSkus,
+        objects,
+        seededIds: [...seeded],
+        nextSeed,
+        nextNew,
+      }),
   };
+}
+
+/** Load a fake tenant from a state file, or undefined when the file does not exist. */
+export async function readFakeTenantState(statePath: string): Promise<FakeTenantState | undefined> {
+  let text: string;
+  try {
+    text = await readFile(statePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  const state = JSON.parse(text) as FakeTenantState;
+  if (state.schema !== "smoke-fake-tenant.v1") throw new Error(`${statePath} is not a smoke-fake-tenant.v1 state file`);
+  return state;
+}
+
+export async function writeFakeTenantState(statePath: string, tenant: FakeGraphTenant): Promise<void> {
+  await writeFile(statePath, `${JSON.stringify(tenant.exportState(), null, 2)}\n`);
 }
