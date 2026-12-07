@@ -29,6 +29,7 @@ import { getAllNotificationTemplates } from "@/lib/graph/notifications";
 import { getCachedTemplates, BaselinePolicy } from "@/lib/templates/loader";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { recordCreatedObject } from "./createdObject";
+import { getGraphErrorInfo, setTaskGraphError } from "./graphError";
 import { executeTasksInBatches, executeDeletesInParallel, isBatchableCategory } from "./batchExecutor";
 import { getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
 import { ExecutionContext, ExecutionResult, ActivityMessage, TenantCacheKey } from "./types";
@@ -331,6 +332,7 @@ async function executeTask(
       recordCreatedObject(task, result.createdId, context);
     }
     task.error = result.error;
+    setTaskGraphError(task, result);
     task.warning = result.warning;
     task.endTime = new Date();
 
@@ -346,8 +348,10 @@ async function executeTask(
       return cancelledResult(task, context);
     }
     const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    const errorInfo = getGraphErrorInfo(error);
     task.status = "failed";
     task.error = errorMessage;
+    setTaskGraphError(task, errorInfo);
     task.endTime = new Date();
     context.onTaskError?.(task, error as Error);
 
@@ -356,6 +360,7 @@ async function executeTask(
       success: false,
       skipped: false,
       error: errorMessage,
+      ...errorInfo,
     };
   }
 }

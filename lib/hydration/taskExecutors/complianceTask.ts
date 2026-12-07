@@ -14,6 +14,7 @@ import {
 import { createV2CompliancePolicy } from "../policyCreators";
 import { requireTenantCache } from "../utils";
 import { namesMatchIgnoringImportPrefix } from "../existingObjects";
+import { getGraphErrorInfo } from "../graphError";
 import { getCachedTemplates, ComplianceTemplate } from "@/lib/templates/loader";
 
 type V2ComplianceTemplate = ComplianceTemplate & {
@@ -157,6 +158,7 @@ export async function executeComplianceTask(
         success: false,
         skipped: false,
         error: errorMessage,
+        ...getGraphErrorInfo(error),
       };
     }
   }

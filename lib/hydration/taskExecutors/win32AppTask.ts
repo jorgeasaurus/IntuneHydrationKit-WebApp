@@ -466,7 +466,7 @@ export async function executeWin32AppTask(
     const message = error instanceof Error ? error.message : String(error);
     return deleteResolutionResult(
       task,
-      { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}` },
+      { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}`, cause: error },
       context.isPreview
     );
   }
@@ -501,7 +501,7 @@ export async function executeWin32AppTask(
       const message = error instanceof Error ? error.message : String(error);
       return deleteResolutionResult(
         task,
-        { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}` },
+        { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}`, cause: error },
         context.isPreview
       );
     }

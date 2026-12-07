@@ -6,6 +6,7 @@
 import { HydrationTask } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
+import { getGraphErrorInfo } from "../graphError";
 import { findExistingByName, requireTenantCache } from "../utils";
 import { createNotificationTemplate, type NotificationTemplate } from "@/lib/graph/notifications";
 import { getCachedTemplates } from "@/lib/templates/loader";
@@ -72,6 +73,8 @@ export async function executeNotificationTask(
       success: false,
       skipped: false,
       createdId: created.id,
+      // The Graph status and code of the first localized message that failed.
+      ...getGraphErrorInfo(failedMessages[0].cause),
       error:
         `Notification template was created (ID: ${created.id}), but ${failedMessages.length} localized message(s) failed (${details}). ` +
         "The template is incomplete. Add the missing messages in the Intune admin center, or delete the template and run again.",
