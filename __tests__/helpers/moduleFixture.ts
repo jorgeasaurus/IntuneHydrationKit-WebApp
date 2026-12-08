@@ -41,13 +41,10 @@ export const MODULE_FILES: Record<string, string> = {
 /** The module's Win32 upload policy, as in its catalog manifest. */
 export const WIN32_UPLOAD = {
   terminalStateSuffixes: ["Failed", "TimedOut"],
-  retryableRenewalState: "azureStorageUriRenewalFailed",
   sameUrlAuthRetries: 1,
   sameUrlAuthRetryDelayMs: 2000,
-  renewalAttempts: 3,
-  renewalBackoffMs: [2000, 4000],
-  renewalSettleMs: 10000,
-  renewalCyclesPerFile: 2,
+  contentAttempts: 3,
+  renewalRefusedMessage: "SAS renewal can not be started",
 };
 
 export function createModule(files: Record<string, string | Buffer> = MODULE_FILES): string {

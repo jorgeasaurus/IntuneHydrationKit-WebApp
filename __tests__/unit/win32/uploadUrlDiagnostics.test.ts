@@ -15,6 +15,7 @@ describe("describeUploadUrl", () => {
       se: "2026-12-08T18:40:00Z",
       sp: "rw",
       sasExpiresInSeconds: 3480,
+      sasParams: "se,sig,sp,sr,st,sv",
     });
   });
 
@@ -35,8 +36,27 @@ describe("describeUploadUrl", () => {
     const text = JSON.stringify(describeUploadUrl(FAKE_URL, new Date("2026-12-08T17:42:00Z")));
 
     expect(text).not.toContain("FAKESIG");
-    expect(text).not.toContain("sig");
+    expect(text).not.toContain("sig=");
     expect(text).not.toContain("fakecontainer");
     expect(text).not.toContain("?");
+  });
+
+  it("lists the SAS parameter names sorted and without values", () => {
+    const url = "https://fakeacct01.blob.core.windows.net/fakecontainer/fake.bin?sv=2026-06-06&si=fakepolicy&sr=b&sig=FAKESIG&sv=again";
+
+    const diagnostics = describeUploadUrl(url);
+
+    expect(diagnostics.sasParams).toBe("si,sig,sr,sv");
+    expect(JSON.stringify(diagnostics)).not.toContain("fakepolicy");
+  });
+
+  it("drops a parameter name that is not a short lower-case word, so a valueless token cannot leak", () => {
+    const url = "https://fakeacct01.blob.core.windows.net/c/fake.bin?sv=2026-06-06&sig=FAKESIG&SECRETTOKENVALUE&x-ms-1=a";
+
+    expect(describeUploadUrl(url).sasParams).toBe("sig,sv");
+  });
+
+  it("gives no parameter names when the URL does not parse", () => {
+    expect(describeUploadUrl("not a url").sasParams).toBe("");
   });
 });

@@ -11,7 +11,7 @@ import { KIT_TEMPLATE_ID_NOTE, Win32AppTemplate } from "@/templates/win32Apps";
 import { getAccessToken } from "@/lib/auth/authUtils";
 import { utf8ToBase64 } from "@/lib/utils/base64";
 import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
-import { isTerminalUploadState, WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
+import { isRenewalRefusedError, isTerminalUploadState, WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 
 export interface Win32LobApp {
   "@odata.type"?: string;
@@ -65,9 +65,10 @@ class AzureUploadAuthorizationError extends Error {
 }
 
 /** Start and counts of the Win32 upload failure messages. The text is the same as in the PowerShell module. */
-function describeRejection(rejection: AzureUploadRejection): { rejected: string; retryCounts: string } {
+function describeRejection(rejection: AzureUploadRejection): { reason: string; rejected: string; retryCounts: string } {
   const reason = [rejection.azureStatus, rejection.azureErrorCode].filter(Boolean).join(" ");
   return {
+    reason,
     rejected: `Win32 content upload failed: Azure Storage rejected the upload URL (${reason})`,
     retryCounts: `same-URL retries ${rejection.sameUrlRetries} of ${WIN32_UPLOAD_POLICY.sameUrlAuthRetries}`,
   };
@@ -82,16 +83,33 @@ export class Win32UploadStateError extends Error {
   }
 }
 
-/** Intune did not give a usable renewed upload URL after all renewal attempts of one cycle. */
-export class Win32UploadRenewalError extends Error {
-  override readonly name = "Win32UploadRenewalError";
+/**
+ * Azure rejected the upload URL of one content version, and Intune did not give a URL that Azure accepts.
+ * `reason` is the upload state after renewUpload, `renewalRefused`, `unchangedUri`, or `renewedUrlRejected`.
+ * A new content version can still get a working URL.
+ */
+class Win32ContentAttemptError extends Error {
+  override readonly name = "Win32ContentAttemptError";
 
-  constructor(
-    message: string,
-    readonly uploadState: string,
-    readonly renewalAttempts: number
-  ) {
-    super(message);
+  constructor(readonly reason: string, readonly rejection: AzureUploadRejection) {
+    super(
+      `Azure Storage rejected the upload URL (${describeRejection(rejection).reason}) during ${rejection.operation}. ` +
+        `Renewal outcome '${reason}'.`
+    );
+  }
+}
+
+/** Every content attempt failed with a Win32ContentAttemptError. The text is the same as in the PowerShell module. */
+export class Win32ContentAttemptsExhaustedError extends Error {
+  override readonly name = "Win32ContentAttemptsExhaustedError";
+
+  constructor(readonly attempts: readonly string[], lastRejection: AzureUploadRejection) {
+    const { rejected, retryCounts } = describeRejection(lastRejection);
+    super(
+      `${rejected} in ${attempts.length} of ${WIN32_UPLOAD_POLICY.contentAttempts} content attempts. ` +
+        `Attempts: ${attempts.map((reason, index) => `${index + 1}=${reason}`).join(", ")} ` +
+        `(${retryCounts}, one renewUpload per attempt).`
+    );
   }
 }
 
@@ -233,89 +251,119 @@ async function uploadToAzureStorage(
 }
 
 /**
- * Waits until the file differs from its state before renewUpload, for at most `renewalSettleMs`. Without this,
- * the wait after a second renewUpload can read the azureStorageUriRenewalFailed of the attempt before it.
- */
-async function waitForRenewalToStart(client: GraphClient, endpoint: string, before: ContentFile): Promise<boolean> {
-  const deadline = Date.now() + WIN32_UPLOAD_POLICY.renewalSettleMs;
-  while (true) {
-    const contentFile = await client.get<ContentFile>(endpoint, "beta");
-    const changed =
-      contentFile.uploadState !== before.uploadState || contentFile.azureStorageUri !== before.azureStorageUri;
-    if (changed || Date.now() >= deadline) return changed;
-    await sleep(POLL_INTERVAL_MS);
-  }
-}
-
-/**
- * Asks Intune for a new upload URL after Azure rejected `rejectedUri`. An attempt that ends in
- * `retryableRenewalState`, or that gives the rejected URL again, is retried up to `renewalAttempts` times.
- * Other terminal states, a wait timeout, and Graph errors end the upload.
+ * Asks Intune once for a new upload URL after Azure rejected `rejectedUri`. A refused renewUpload, a terminal
+ * state, or the rejected URL again fails the content attempt. A wait timeout and other Graph errors end the upload.
  */
 async function renewUploadUri(
   client: GraphClient,
   endpoint: string,
   rejectedUri: string,
-  rejection: AzureUploadRejection,
-  renewalCycle: number
+  rejection: AzureUploadRejection
 ): Promise<string> {
-  const policy = WIN32_UPLOAD_POLICY;
-  let lastState = "";
-  for (let attempt = 1; attempt <= policy.renewalAttempts; attempt += 1) {
-    if (attempt > 1) await sleep(policy.renewalBackoffMs[attempt - 2]);
-
-    const before = await client.get<ContentFile>(endpoint, "beta");
+  let renewed: ContentFile;
+  try {
     await client.postAction(`${endpoint}/renewUpload`, {}, "beta");
-    const stateChanged = await waitForRenewalToStart(client, endpoint, before);
-    try {
-      const renewed = await waitForUploadState(client, endpoint, "azureStorageUriRenewalSuccess");
-      if (!renewed.azureStorageUri) {
-        throw new Error("Intune did not provide a renewed Azure Storage upload URI.");
-      }
-      if (renewed.azureStorageUri !== rejectedUri) return renewed.azureStorageUri;
-      lastState = renewed.uploadState ?? "";
-      console.warn(`[Win32] Upload renewal: attempt=${attempt}/${policy.renewalAttempts} state=${lastState} stateChanged=${stateChanged} reason=unchangedUri`);
-    } catch (error) {
-      if (!(error instanceof Win32UploadStateError) || error.uploadState !== policy.retryableRenewalState) {
-        throw error;
-      }
-      lastState = error.uploadState;
-      console.warn(
-        `[Win32] Upload renewal: attempt=${attempt}/${policy.renewalAttempts} state=${lastState} stateChanged=${stateChanged}`
-      );
-    }
+    renewed = await waitForUploadState(client, endpoint, "azureStorageUriRenewalSuccess");
+  } catch (error) {
+    if (isRenewalRefusedError(error)) throw new Win32ContentAttemptError("renewalRefused", rejection);
+    if (error instanceof Win32UploadStateError) throw new Win32ContentAttemptError(error.uploadState, rejection);
+    throw error;
   }
-  const { rejected, retryCounts } = describeRejection(rejection);
-  throw new Win32UploadRenewalError(
-    `${rejected} and Intune did not renew it. Last upload state '${lastState}' after ${policy.renewalAttempts} of ` +
-      `${policy.renewalAttempts} renewal attempts (${retryCounts}, renewal cycle ${renewalCycle} of ${policy.renewalCyclesPerFile}).`,
-    lastState,
-    policy.renewalAttempts
-  );
+  if (!renewed.azureStorageUri) {
+    throw new Error("Intune did not provide a renewed Azure Storage upload URI.");
+  }
+  if (renewed.azureStorageUri === rejectedUri) throw new Win32ContentAttemptError("unchangedUri", rejection);
+  return renewed.azureStorageUri;
 }
 
-/** Sends the package, and after an Azure authorization failure renews the URL and sends the whole package again. */
+/** Sends the package, and after an Azure authorization failure renews the URL once and sends the whole package again. */
 async function uploadWithRenewal(
   client: GraphClient,
   contentFileEndpoint: string,
   uploadUri: string,
   content: Blob
 ): Promise<void> {
-  let currentUploadUri = uploadUri;
-  for (let renewalCycle = 1; ; renewalCycle += 1) {
+  try {
+    await uploadToAzureStorage(client, uploadUri, contentFileEndpoint, content);
+    return;
+  } catch (error) {
+    if (!(error instanceof AzureUploadAuthorizationError)) throw error;
+    uploadUri = await renewUploadUri(client, contentFileEndpoint, uploadUri, error.rejection);
+  }
+  try {
+    await uploadToAzureStorage(client, uploadUri, contentFileEndpoint, content);
+  } catch (error) {
+    if (error instanceof AzureUploadAuthorizationError) {
+      throw new Win32ContentAttemptError("renewedUrlRejected", error.rejection);
+    }
+    throw error;
+  }
+}
+
+/** Makes the content file of a new content version, uploads the package to it, and gives the file endpoint. */
+async function uploadContentFile(
+  client: GraphClient,
+  versionEndpoint: string,
+  packageFile: IntuneWinPackage
+): Promise<string> {
+  // The content version is new and belongs to the app this run created, so every file in it is the run's own.
+  const contentFile = await client.postNoRetry<ContentFile>(
+    `${versionEndpoint}/files`,
+    {
+      "@odata.type": "#microsoft.graph.mobileAppContentFile",
+      name: packageFile.encryptedContentName,
+      size: packageFile.unencryptedContentSize,
+      sizeEncrypted: packageFile.encryptedContent.size,
+      manifest: null,
+      isDependency: false,
+    },
+    "beta",
+    () => true
+  );
+  const contentFileEndpoint = `${versionEndpoint}/files/${contentFile.id}`;
+  const uploadTarget = await waitForUploadState(client, contentFileEndpoint, "azureStorageUriRequestSuccess");
+  if (!uploadTarget.azureStorageUri) {
+    throw new Error("Intune did not provide an Azure Storage upload URI.");
+  }
+  await uploadWithRenewal(client, contentFileEndpoint, uploadTarget.azureStorageUri, packageFile.encryptedContent);
+  return contentFileEndpoint;
+}
+
+/**
+ * Uploads the package to a new content version of the app, up to `contentAttempts` times. Only a
+ * Win32ContentAttemptError starts a new attempt. The abandoned version is deleted when an attempt remains.
+ * The last failed version stays: the app delete of the caller removes it.
+ */
+async function uploadWithContentAttempts(
+  client: GraphClient,
+  contentEndpoint: string,
+  packageFile: IntuneWinPackage
+): Promise<{ contentVersionId: string; contentFileEndpoint: string }> {
+  const attempts = WIN32_UPLOAD_POLICY.contentAttempts;
+  const reasons: string[] = [];
+  for (let attempt = 1; ; attempt += 1) {
+    const contentVersion = await client.postNoRetry<ContentVersion>(contentEndpoint, {}, "beta");
+    const versionEndpoint = `${contentEndpoint}/${contentVersion.id}`;
     try {
-      await uploadToAzureStorage(client, currentUploadUri, contentFileEndpoint, content);
-      return;
+      const contentFileEndpoint = await uploadContentFile(client, versionEndpoint, packageFile);
+      return { contentVersionId: contentVersion.id, contentFileEndpoint };
     } catch (error) {
-      if (!(error instanceof AzureUploadAuthorizationError)) throw error;
-      const cycles = WIN32_UPLOAD_POLICY.renewalCyclesPerFile;
-      if (renewalCycle > cycles) {
-        const { rejected, retryCounts } = describeRejection(error.rejection);
-        throw new Error(
-          `${rejected} during ${error.rejection.operation} after ${cycles} of ${cycles} renewal cycles (${retryCounts}).`
-        );
-      }
-      currentUploadUri = await renewUploadUri(client, contentFileEndpoint, currentUploadUri, error.rejection, renewalCycle);
+      if (!(error instanceof Win32ContentAttemptError)) throw error;
+      reasons.push(error.reason);
+      const cleanup =
+        attempt < attempts
+          ? await client.delete(versionEndpoint, "beta").then(
+              () => "deleted",
+              (deleteError: unknown) => {
+                if (isRunCancelledError(deleteError) || isAuthSessionError(deleteError)) throw deleteError;
+                return "failed";
+              }
+            )
+          : "skipped";
+      console.warn(
+        `[Win32] Upload content attempt: attempt=${attempt}/${attempts} reason=${error.reason} contentVersionCleanup=${cleanup}`
+      );
+      if (attempt >= attempts) throw new Win32ContentAttemptsExhaustedError(reasons, error.rejection);
     }
   }
 }
@@ -393,39 +441,16 @@ export async function createWin32AppFromPackage(
         isOwnedWin32App(found as unknown as Win32LobApp))
   );
   try {
-    const contentEndpoint = `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`;
-    const contentVersion = await client.postNoRetry<ContentVersion>(contentEndpoint, {}, "beta");
-    // The content version is new and belongs to the app this run created, so every file in it is the run's own.
-    const contentFile = await client.postNoRetry<ContentFile>(
-      `${contentEndpoint}/${contentVersion.id}/files`,
-      {
-        "@odata.type": "#microsoft.graph.mobileAppContentFile",
-        name: packageFile.encryptedContentName,
-        size: packageFile.unencryptedContentSize,
-        sizeEncrypted: packageFile.encryptedContent.size,
-        manifest: null,
-        isDependency: false,
-      },
-      "beta",
-      () => true
-    );
-    const contentFileEndpoint = `${contentEndpoint}/${contentVersion.id}/files/${contentFile.id}`;
-    const uploadTarget = await waitForUploadState(client, contentFileEndpoint, "azureStorageUriRequestSuccess");
-    if (!uploadTarget.azureStorageUri) {
-      throw new Error("Intune did not provide an Azure Storage upload URI.");
-    }
-
-    await uploadWithRenewal(
+    const { contentVersionId, contentFileEndpoint } = await uploadWithContentAttempts(
       client,
-      contentFileEndpoint,
-      uploadTarget.azureStorageUri,
-      packageFile.encryptedContent
+      `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`,
+      packageFile
     );
     await commitContentFile(client, contentFileEndpoint, packageFile.encryptionInfo);
     await waitForUploadState(client, contentFileEndpoint, "commitFileSuccess");
     await client.patch(
       `${APPS_ENDPOINT}/${app.id}`,
-      { "@odata.type": "#microsoft.graph.win32LobApp", committedContentVersion: contentVersion.id },
+      { "@odata.type": "#microsoft.graph.win32LobApp", committedContentVersion: contentVersionId },
       "beta"
     );
     return app;

@@ -404,7 +404,7 @@ describe("POST /api/win32-upload", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("logs host, se and sasExpiresInSeconds and never the signature or the URL", async () => {
+  it("logs host, se, sasExpiresInSeconds and the SAS parameter names and never the signature or the URL", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-08T17:42:00Z"));
     const sasUrl =
@@ -433,6 +433,7 @@ describe("POST /api/win32-upload", () => {
       st: "2026-12-08T17:40:00Z",
       se: "2026-12-08T18:40:00Z",
       sp: "rw",
+      sasParams: "se,sig,sp,sr,st,sv",
     };
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining("[win32-upload]"),
