@@ -15,6 +15,7 @@ import {
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
+  WIN32_LOB_APP_TYPE,
 } from "@/lib/graph/win32Apps";
 import { isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
 import { SEVEN_ZIP_WIN32_APP } from "@/templates/win32Apps";
@@ -314,7 +315,7 @@ describe("createWin32AppFromPackage", () => {
             if (state.lists >= (script(index + 1).listedAfterDelete ?? 0)) return [];
             state.lists += 1;
           }
-          return [{ id: `app-${index + 1}`, displayName: SEVEN_ZIP_WIN32_APP.displayName }];
+          return [{ "@odata.type": WIN32_LOB_APP_TYPE, id: `app-${index + 1}`, displayName: SEVEN_ZIP_WIN32_APP.displayName }];
         });
       }),
       postAction: vi.fn(async (endpoint: string) => {
