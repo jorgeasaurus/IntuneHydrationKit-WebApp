@@ -119,6 +119,9 @@ interface ExecutionResultBase {
   task: HydrationTask;
   success: boolean;
   error?: string;
+  /** HTTP status and Graph error code, when a Graph response caused the failure or the skip. */
+  errorStatus?: number;
+  errorCode?: string;
   warning?: string;
   createdId?: string;
 }

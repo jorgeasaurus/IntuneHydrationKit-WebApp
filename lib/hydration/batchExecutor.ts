@@ -70,6 +70,7 @@ import {
 } from "./conditionalAccessBatch";
 import { DeviceGroup, DeviceFilter } from "@/types/graph";
 import { markTaskSkipped } from "./taskTransitions";
+import { getGraphErrorInfo, setTaskGraphError, type GraphErrorInfo } from "./graphError";
 import { recordCreatedObject } from "./createdObject";
 import { getTaskCategoryLabel } from "./categoryLabels";
 
@@ -902,8 +903,9 @@ async function executeBatchGroup(
           const message = notProcessed
             ? `${errorMessage} (Graph did not accept the batch request after ${MAX_RETRIES} retries. The items were not created.)`
             : errorMessage;
+          const errorInfo = getGraphErrorInfo(error);
           for (const item of currentItems) {
-            failPreparedTask(item, message, results, context);
+            failPreparedTask(item, message, results, context, errorInfo);
           }
         }
         currentItems = [];
@@ -961,7 +963,9 @@ async function executeBatchGroup(
           if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
             logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
           }
-          unknownOutcomes.push({ item, error: new Error(error.message) });
+          // The same shape as a GraphClient error, so the task keeps the status and the code.
+          const graphError = Object.assign(new Error(error.message), { status: error.status, code: error.code });
+          unknownOutcomes.push({ item, error: graphError });
         } else {
           const error = extractBatchError(response);
           if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
@@ -973,14 +977,16 @@ async function executeBatchGroup(
             : task.category === "conditionalAccess"
               ? getConditionalAccessBlockReason(error)
               : null;
+          const errorInfo = getGraphErrorInfo(error);
           if (skipReason) {
             markTaskSkipped(task, "blocked", skipReason);
+            setTaskGraphError(task, errorInfo);
             task.endTime = new Date();
-            results.push({ task, success: false, skipped: true, skipKind: "blocked", error: skipReason });
+            results.push({ task, success: false, skipped: true, skipKind: "blocked", error: skipReason, ...errorInfo });
             context.onTaskComplete?.(task);
             continue;
           }
-          failPreparedTask(item, error.message, results, context);
+          failPreparedTask(item, error.message, results, context, errorInfo);
           // Count throttle failures that exhausted retries
           if (response.status === 429 || isThrottleErrorMessage(error.message)) {
             batchThrottleCount++;
@@ -1076,12 +1082,14 @@ function failPreparedTask(
   { task }: PreparedBatchTask,
   message: string,
   results: ExecutionResult[],
-  context: ExecutionContext
+  context: ExecutionContext,
+  errorInfo: GraphErrorInfo
 ): void {
   task.status = "failed";
   task.error = message;
+  setTaskGraphError(task, errorInfo);
   task.endTime = new Date();
-  results.push({ task, success: false, skipped: false, error: message });
+  results.push({ task, success: false, skipped: false, error: message, ...errorInfo });
   context.onTaskError?.(task, new Error(message));
 }
 
@@ -1139,7 +1147,7 @@ async function resolveUnknownCreateOutcomes(
         return;
       }
       const note = found ? OUTCOME_UNKNOWN_NOT_FOUND : OUTCOME_UNKNOWN_UNVERIFIED;
-      failPreparedTask(item, addErrorNote(error, note).message, results, context);
+      failPreparedTask(item, addErrorNote(error, note).message, results, context, getGraphErrorInfo(error));
     });
   }
   return "completed";
@@ -1406,6 +1414,7 @@ export async function executeDeletesInParallel(
     const { task } = result;
     task.startTime = checkTime;
     task.endTime = checkTime;
+    setTaskGraphError(task, result);
     if (result.skipped) {
       markTaskSkipped(task, result.skipKind, result.error);
       context.onTaskComplete?.(task);
@@ -1462,17 +1471,23 @@ export async function executeDeletesInParallel(
             task.endTime = new Date();
             context.onTaskComplete?.(task);
             return { task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" };
-          case "inUse":
+          case "inUse": {
+            const errorInfo = getGraphErrorInfo(outcome.error);
             markTaskSkipped(task, "blocked", outcome.reason);
+            setTaskGraphError(task, errorInfo);
             task.endTime = new Date();
             context.onTaskComplete?.(task);
-            return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason };
-          case "failed":
+            return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason, ...errorInfo };
+          }
+          case "failed": {
+            const errorInfo = getGraphErrorInfo(outcome.error);
             task.status = "failed";
             task.error = outcome.error.message;
+            setTaskGraphError(task, errorInfo);
             task.endTime = new Date();
             context.onTaskError?.(task, outcome.error);
-            return { task, success: false, skipped: false, error: outcome.error.message };
+            return { task, success: false, skipped: false, error: outcome.error.message, ...errorInfo };
+          }
         }
       })
     );

@@ -302,7 +302,7 @@ export async function createWin32AppFromPackage(
     if (removed) throw error;
     // A later create skips the app as "Already exists", so the error must say that it is there.
     const message = error instanceof Error ? error.message : String(error);
-    const status = (error as { status?: unknown } | null)?.status;
+    const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
     throw Object.assign(
       new Error(
         `${message} The incomplete app "${app.displayName ?? template.displayName}" could not be removed. ` +
@@ -310,8 +310,9 @@ export async function createWin32AppFromPackage(
         { cause: error }
       ),
       incomplete,
-      // Callers classify the failure by the status of the first error.
-      typeof status === "number" ? { status } : {}
+      // Callers classify the failure by the status of the first error. The run report keeps its status and code.
+      typeof status === "number" ? { status } : {},
+      typeof code === "string" ? { code } : {}
     );
   }
 }

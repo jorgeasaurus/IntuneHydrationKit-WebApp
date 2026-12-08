@@ -37,6 +37,7 @@ import { getCachedTemplates } from "@/lib/templates/loader";
 import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { HydrationTask } from "@/types/hydration";
+import { getGraphErrorInfo } from "./graphError";
 import { detectCISPolicyType } from "./policyDetection";
 import { ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import {
@@ -81,7 +82,8 @@ export interface DeleteChecks {
 export type DeleteResolution =
   | { action: "delete"; target: DeleteTarget; checks: DeleteChecks }
   | { action: "skip"; skipKind: "noOp" | "blocked"; reason: string; target?: DeleteTarget; checks?: DeleteChecks }
-  | { action: "fail"; reason: string; target?: DeleteTarget };
+  /** `cause` is the error that stopped the checks. The result keeps its Graph status and code. */
+  | { action: "fail"; reason: string; target?: DeleteTarget; cause?: unknown };
 
 export const DELETE_REASONS = {
   notFound: "Not found in tenant",
@@ -599,7 +601,7 @@ export async function resolveDeleteTarget(task: HydrationTask, context: Executio
     if (isRunCancelledError(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[Delete] Safety checks failed for "${task.itemName}" - not deleted:`, message);
-    return { action: "fail", reason: `Safety checks did not complete, so the object was not deleted: ${message}` };
+    return { action: "fail", reason: `Safety checks did not complete, so the object was not deleted: ${message}`, cause: error };
   }
 }
 
@@ -613,7 +615,7 @@ export function deleteResolutionResult(
   isPreview: boolean
 ): ExecutionResult {
   if (resolution.action === "fail") {
-    return { task, success: false, skipped: false, error: resolution.reason };
+    return { task, success: false, skipped: false, error: resolution.reason, ...getGraphErrorInfo(resolution.cause) };
   }
   const reason = isPreview && resolution.skipKind === "blocked" ? `Would skip: ${resolution.reason}` : resolution.reason;
   return { task, success: false, skipped: true, skipKind: resolution.skipKind, error: reason };
@@ -635,7 +637,7 @@ export type DeleteRequestOutcome =
   | { status: "deleted" }
   | { status: "cancelled" }
   /** The tenant refused the delete because other objects use the object. Nothing changed. */
-  | { status: "inUse"; reason: string }
+  | { status: "inUse"; reason: string; error: Error }
   | { status: "failed"; error: Error };
 
 /**
@@ -674,7 +676,7 @@ export async function sendDeleteRequest(
       return { status: "deleted" };
     }
     if (isFilterInUseError(target, lastError)) {
-      return { status: "inUse", reason: DELETE_REASONS.filterInUse };
+      return { status: "inUse", reason: DELETE_REASONS.filterInUse, error: lastError };
     }
     return { status: "failed", error: lastError };
   }
@@ -705,8 +707,8 @@ export async function executeDeleteTask(task: HydrationTask, context: ExecutionC
     case "cancelled":
       return { task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" };
     case "inUse":
-      return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason };
+      return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason, ...getGraphErrorInfo(outcome.error) };
     case "failed":
-      return { task, success: false, skipped: false, error: outcome.error.message };
+      return { task, success: false, skipped: false, error: outcome.error.message, ...getGraphErrorInfo(outcome.error) };
   }
 }
