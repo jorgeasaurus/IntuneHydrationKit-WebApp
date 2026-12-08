@@ -256,7 +256,8 @@ describe("group that needs the Intune Provisioning Client service principal as a
 
   it.each([
     ["the lookup is refused", { servicePrincipals: refused(403) }, 1],
-    ["the service principal is missing and its creation is refused", { servicePrincipals: () => HttpResponse.json({ value: [] }), createServicePrincipal: refused(403) }, 2],
+    // The lookup is sent again after the failed create: GET, POST, GET.
+    ["the service principal is missing and its creation is refused", { servicePrincipals: () => HttpResponse.json({ value: [] }), createServicePrincipal: refused(403) }, 3],
   ])("creates the groups without an owner and with a warning when %s", async (_name, tenant, expectedRequests) => {
     const sent = serveTenant(tenant);
     const tasks = [task(PREPARATION), task(`${PREPARATION} 2`)];
@@ -276,6 +277,87 @@ describe("group that needs the Intune Provisioning Client service principal as a
     }
     expect(reportOf(tasks).summary.warnings.map((warning) => warning.task)).toEqual([PREPARATION, `${PREPARATION} 2`]);
     expect(deriveExecutionOutcome(tasks)).toBe("completedWithIssues");
+  });
+
+  describe("service principal create that fails", () => {
+    const LOOKUP = { method: "GET", url: `/v1.0/servicePrincipals?$filter=appId eq '${APP_ID}'&$select=id`, body: undefined };
+    const CREATE = { method: "POST", url: "/v1.0/servicePrincipals", body: { appId: APP_ID } };
+    /** The first lookup finds no service principal. Each later lookup finds it. */
+    const foundOnSecondLookup = () => {
+      let lookups = 0;
+      return () => HttpResponse.json({ value: lookups++ === 0 ? [] : [{ id: SP_ID }] });
+    };
+
+    it.each([
+      ["a 409 conflict", () => graphError(409, "Another object with the same value for property appId already exists.")],
+      ["a 400 conflict", () => graphError(400, "The service principal already exists.")],
+      ["a 500 error", () => graphError(500, "Internal error")],
+      ["a response with no ID", () => HttpResponse.json({}, { status: 201 })],
+    ])("reads the service principal again after %s and sets it as the owner", async (_name, createServicePrincipal) => {
+      const sent = serveTenant({ servicePrincipals: foundOnSecondLookup(), createServicePrincipal });
+      const tasks = [task(PREPARATION), task(`${PREPARATION} 2`)];
+
+      await execute(tasks, context());
+
+      // The found ID is kept for the run: the second group sends no service principal request.
+      expect(servicePrincipalRequests(sent)).toEqual([LOOKUP, CREATE, LOOKUP]);
+      expect(groupCreates(sent).map((request) => request.body?.[OWNER_BIND])).toEqual([[OWNER_URL], [OWNER_URL]]);
+      expect(ownerAdds(sent)).toEqual([]);
+      expect(tasks.map((item) => item.status)).toEqual(["success", "success"]);
+      expect(tasks.map((item) => item.warning)).toEqual([undefined, undefined]);
+    });
+
+    it.each([
+      ["a 500 error", () => graphError(500, "Internal error"), "Internal error"],
+      ["a response with no ID", () => HttpResponse.json({}, { status: 201 }), "Graph returned no ID for the new service principal."],
+    ])("creates the group without an owner and gives the create error when the second lookup after %s finds nothing", async (_name, createServicePrincipal, message) => {
+      const sent = serveTenant({ servicePrincipals: () => HttpResponse.json({ value: [] }), createServicePrincipal });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(servicePrincipalRequests(sent)).toEqual([LOOKUP, CREATE, LOOKUP]);
+      expect(groupCreates(sent)).toHaveLength(1);
+      expect(groupCreates(sent)[0].body).not.toHaveProperty(OWNER_BIND);
+      expect(tasks[0].status).toBe("success");
+      expect(tasks[0].warning).toMatch(/^Created without the service principal owner\. /);
+      expect(tasks[0].warning).toContain(message);
+    });
+
+    it("gives the create error when the second lookup also fails", async () => {
+      let lookups = 0;
+      const sent = serveTenant({
+        servicePrincipals: () => (lookups++ === 0 ? HttpResponse.json({ value: [] }) : graphError(403, "Lookup refused")),
+        createServicePrincipal: () => graphError(409, "The service principal already exists."),
+      });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(servicePrincipalRequests(sent)).toEqual([LOOKUP, CREATE, LOOKUP]);
+      expect(groupCreates(sent)[0].body).not.toHaveProperty(OWNER_BIND);
+      expect(tasks[0].warning).toContain("The service principal already exists.");
+      expect(tasks[0].warning).not.toContain("Lookup refused");
+    });
+
+    it("guard: stops a cancelled run during the create and does not read the service principal again", async () => {
+      let cancelled = false;
+      const sent = serveTenant({
+        servicePrincipals: () => HttpResponse.json({ value: [] }),
+        createServicePrincipal: () => {
+          cancelled = true;
+          return graphError(429, "Too many requests");
+        },
+      });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context({ shouldCancel: () => cancelled }));
+
+      expect(servicePrincipalRequests(sent)).toEqual([LOOKUP, CREATE]);
+      expect(groupCreates(sent)).toEqual([]);
+      expect(tasks[0].status).not.toBe("success");
+      expect(tasks[0].createdObject).toBeUndefined();
+    });
   });
 
   describe.each([400, 403, 404])("create with owner refused with %i", (status) => {

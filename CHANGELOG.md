@@ -39,5 +39,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Owner of the Autopilot device preparation group** - The `Windows Autopilot device preparation` group now gets the Intune Provisioning Client service principal as an owner. The app sets the owner in the request that creates the group. When Microsoft Graph refuses that request, the app creates the group without the owner and adds the owner afterwards. When the owner cannot be added, the group is reported as created with a warning.
+- **Owner of the Autopilot device preparation group** - The `Windows Autopilot device preparation` group now gets the Intune Provisioning Client service principal as an owner. The app sets the owner in the request that creates the group. When the app cannot create the service principal, it reads the service principal again before it continues without the owner. When Microsoft Graph refuses that request, the app creates the group without the owner and adds the owner afterwards. When the owner cannot be added, the group is reported as created with a warning.
 - **Landing page hydration error with reduced motion** - When the browser requests reduced motion, the home page no longer shows React error #418. The animated counter now renders the server value in the first client render. It shows the final value after mount.

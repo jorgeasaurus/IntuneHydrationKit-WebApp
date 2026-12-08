@@ -6,7 +6,7 @@ import { GraphClient } from "./client";
 import { getGraphEndpoint } from "./endpoints";
 import { DeviceGroup } from "@/types/graph";
 import { HYDRATION_MARKER, IMPORT_PREFIX, getImportPrefix, hasHydrationMarker, isStrictPrefix } from "@/lib/utils/hydrationMarker";
-import { isRetryableError } from "@/lib/utils/retry";
+import { isRetryableError, isRunCancelledError } from "@/lib/utils/retry";
 
 /** App ID of the Intune Provisioning Client. Its service principal must own the Autopilot device preparation group. */
 export const INTUNE_PROVISIONING_CLIENT_APP_ID = "f1346770-5b25-470b-88bd-d5744ab7952c";
@@ -60,16 +60,35 @@ export async function createGroup(
 
 /**
  * Object ID of the Intune Provisioning Client service principal. When the tenant does not
- * have the service principal, it is created, as the PowerShell module does.
+ * have the service principal, it is created, as the PowerShell module does. When the create
+ * fails or gives no ID, the service principal is read one more time, because it can exist
+ * already (for example, a first read that did not show a new service principal). When that
+ * read also does not find it, the create error is thrown.
  */
 export async function getProvisioningClientServicePrincipalId(client: GraphClient): Promise<string> {
   const filter = encodeURIComponent(`appId eq '${INTUNE_PROVISIONING_CLIENT_APP_ID}'`);
-  const [existing] = await client.getCollection<{ id: string }>(`/servicePrincipals?$filter=${filter}&$select=id`, "v1.0");
-  if (existing?.id) return existing.id;
+  const readId = async () =>
+    (await client.getCollection<{ id: string }>(`/servicePrincipals?$filter=${filter}&$select=id`, "v1.0"))[0]?.id;
 
-  const created = await client.post<{ id?: string }>("/servicePrincipals", { appId: INTUNE_PROVISIONING_CLIENT_APP_ID }, "v1.0");
-  if (!created.id) throw new Error("Graph returned no ID for the new service principal.");
-  return created.id;
+  const existingId = await readId();
+  if (existingId) return existingId;
+
+  let createError: unknown;
+  try {
+    const created = await client.post<{ id?: string }>("/servicePrincipals", { appId: INTUNE_PROVISIONING_CLIENT_APP_ID }, "v1.0");
+    if (created.id) return created.id;
+    createError = new Error("Graph returned no ID for the new service principal.");
+  } catch (error) {
+    if (isRunCancelledError(error)) throw error;
+    createError = error;
+  }
+
+  const foundId = await readId().catch((readError: unknown) => {
+    if (isRunCancelledError(readError)) throw readError;
+    return undefined;
+  });
+  if (foundId) return foundId;
+  throw createError;
 }
 
 /**

@@ -12,9 +12,10 @@ import { collectKeys, findUnreadKeys, listFiles, readJson } from "../../helpers/
 
 const ROOT = process.cwd();
 const TEMPLATE_ROOTS = ["public/IntuneTemplates", "public/CISIntuneBaselines"];
-const LIB_SOURCE = listFiles(path.join(ROOT, "lib"), [".ts", ".tsx"])
-  .map((file) => readFileSync(file, "utf8"))
-  .join("\n");
+const LIB_SOURCES = listFiles(path.join(ROOT, "lib"), [".ts", ".tsx"]).map((fileName) => ({
+  fileName,
+  text: readFileSync(fileName, "utf8"),
+}));
 const FIX = "Read the property in lib/, or add it to the allow-list in this file with a reason.";
 
 /**
@@ -60,7 +61,7 @@ describe("template properties that the code must read", () => {
     const keys = folderKeys(folder);
     expect(keys).toContain("displayName");
 
-    const unread = findUnreadKeys(keys, LIB_SOURCE, UNREAD_KEYS_BY_FOLDER[folder]);
+    const unread = findUnreadKeys(keys, LIB_SOURCES, UNREAD_KEYS_BY_FOLDER[folder]);
 
     expect(unread, `No code in lib/ reads these ${folder} properties: ${unread.join(", ")}. ${FIX}`).toEqual([]);
   });
@@ -73,7 +74,7 @@ describe("template properties that the code must read", () => {
   it("reads every require* property of every template, or lists it as a Graph property", () => {
     expect(requireKeys).toContain("requiresServicePrincipalOwner");
 
-    const unread = findUnreadKeys(requireKeys, LIB_SOURCE, GRAPH_REQUIRE_PROPERTIES);
+    const unread = findUnreadKeys(requireKeys, LIB_SOURCES, GRAPH_REQUIRE_PROPERTIES);
 
     expect(unread, `No code in lib/ reads: ${unread.join(", ")}. ${FIX}`).toEqual([]);
   });
@@ -92,11 +93,16 @@ describe("template properties that the code must read", () => {
 
 describe("the checker", () => {
   it("passes for the code as it is and reports the flag when the code does not read it", () => {
-    expect(findUnreadKeys(["requiresServicePrincipalOwner"], LIB_SOURCE)).toEqual([]);
+    expect(findUnreadKeys(["requiresServicePrincipalOwner"], LIB_SOURCES)).toEqual([]);
 
-    // The same code with each read of the flag removed. The type declaration stays.
-    const withoutRead = LIB_SOURCE.replace(/\.requiresServicePrincipalOwner\b/g, "");
-    expect(withoutRead).toContain("requiresServicePrincipalOwner?: boolean");
+    // The same code with each read of the flag put in a comment. The type declaration stays.
+    const withoutRead = LIB_SOURCES.map(({ fileName, text }) => ({
+      fileName,
+      text: text.replace(/\.requiresServicePrincipalOwner\b|"requiresServicePrincipalOwner" in\b/g, "/* $& */"),
+    }));
+    expect(withoutRead.some(({ text }) => text.includes("requiresServicePrincipalOwner?: boolean"))).toBe(true);
+    expect(withoutRead.some(({ text }) => text.includes("/* .requiresServicePrincipalOwner */"))).toBe(true);
+    expect(withoutRead.some(({ text }) => text.includes('/* "requiresServicePrincipalOwner" in */'))).toBe(true);
     expect(findUnreadKeys(["requiresServicePrincipalOwner"], withoutRead)).toEqual(["requiresServicePrincipalOwner"]);
   });
 
@@ -110,6 +116,26 @@ describe("the checker", () => {
 
     expect(findUnreadKeys(keys, source)).toEqual(["prefix", "quoted", "typed"]);
     expect(findUnreadKeys(keys, source, { typed: "reason", quoted: "reason" })).toEqual(["prefix"]);
+  });
+
+  it.each([
+    ["a line comment", "// if (template.flag) run();\nrun(template.other);"],
+    ["a block comment", "/* template.flag and template[\"flag\"] */ run(template.other);"],
+    ["a string", "const text = \"template.flag\"; run(template.other, text);"],
+    ["the text of a template literal", "run(template.other, `template.flag ${template.other} template.flag`);"],
+  ])("does not count a mention in %s as a read", (_name, source) => {
+    expect(findUnreadKeys(["flag", "other"], source)).toEqual(["flag"]);
+  });
+
+  it.each([
+    ["a property access", "run(template.flag);"],
+    ["an optional property access", "run(template?.flag);"],
+    ["an element access with a string literal", "run(template[\"flag\"], template[`flag`]);"],
+    ["a destructuring", "const { flag } = template;"],
+    ["a destructuring with a new name", "function f({ flag: renamed }: Template) { return renamed; }"],
+    ["an in check", "if (\"flag\" in template) run();"],
+  ])("counts %s as a read", (_name, source) => {
+    expect(findUnreadKeys(["flag"], source)).toEqual([]);
   });
 
   it("collects the property names at every depth", () => {
