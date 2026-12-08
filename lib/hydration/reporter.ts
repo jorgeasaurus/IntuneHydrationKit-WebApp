@@ -80,6 +80,7 @@ function getTaskMarkdown(task: HydrationTask, isPreview: boolean, portalLink: Po
   ];
   if (task.error) lines.push(`   - ${task.status === "failed" ? "Error" : "Reason"}: ${task.error}`);
   if (task.warning) lines.push(`   - Warning: ${task.warning}`);
+  if (task.attempts) lines.push(`   - App attempts: ${task.attempts}`);
   if (task.match) {
     lines.push(`   - Matched object: ${task.match.name} (${task.match.id})`, `   - Match: ${task.match.matchType}`);
     if (task.match.portalUrl) lines.push(`   - Portal: ${task.match.portalUrl}`);
@@ -198,6 +199,7 @@ export function generateJSONReport(
       errorStatus: task.errorStatus,
       errorCode: task.errorCode,
       warning: task.warning,
+      attempts: task.attempts,
       createdObject: task.createdObject,
       match: task.match,
       drift: task.drift,

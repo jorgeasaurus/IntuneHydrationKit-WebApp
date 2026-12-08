@@ -459,8 +459,12 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
     const posts = appPosts(fake);
     expect(posts).toHaveLength(2);
     expect(posts[1].body).toEqual(posts[0].body);
-    expect(createdApps(fake).map((app) => app.id)).toEqual([created.createdObject?.id]);
-    expect(writes(fake.requests).filter((request) => request.method === "DELETE").map(appIdOf)).toEqual([appIdOf(posts[0])]);
+    const [finalApp] = createdApps(fake);
+    expect(createdApps(fake)).toHaveLength(1);
+    const deletedIds = writes(fake.requests).filter((request) => request.method === "DELETE").map(appIdOf);
+    expect(deletedIds).toHaveLength(1);
+    expect(deletedIds).not.toContain(finalApp.id);
+    expect(finalApp.committedContentVersion).toEqual(expect.any(String));
     expect(fake.requests.filter((request) => request.method === "DELETE" && request.path.includes("/contentVersions"))).toEqual([]);
 
     const [deleted] = await run("delete", { baseNames: ["7-Zip"] });

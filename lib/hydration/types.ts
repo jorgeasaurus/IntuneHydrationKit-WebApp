@@ -136,6 +136,8 @@ interface ExecutionResultBase {
   errorCode?: string;
   warning?: string;
   createdId?: string;
+  /** Win32 app creates only: the apps that the create made, the published one included. */
+  attempts?: number;
 }
 
 export type ExecutionResult =

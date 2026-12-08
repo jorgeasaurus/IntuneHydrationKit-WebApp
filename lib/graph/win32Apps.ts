@@ -1,4 +1,4 @@
-import { GraphClient } from "./client";
+import { GraphClient, isNotFoundError } from "./client";
 import {
   addHydrationMarker,
   HYDRATION_MARKER,
@@ -11,7 +11,7 @@ import { KIT_TEMPLATE_ID_NOTE, Win32AppTemplate } from "@/templates/win32Apps";
 import { getAccessToken } from "@/lib/auth/authUtils";
 import { utf8ToBase64 } from "@/lib/utils/base64";
 import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
-import { isRenewalRefusedError, isTerminalUploadState, WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
+import { classifyWin32UploadRefusal, isTerminalUploadState, WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 
 export interface Win32LobApp {
   "@odata.type"?: string;
@@ -53,8 +53,6 @@ interface AzureUploadRejection {
   operation: string;
   azureStatus: number | null;
   azureErrorCode: string;
-  /** Same-URL retries that the relay used before it gave up. */
-  sameUrlRetries: number;
 }
 
 /** Azure Storage rejected the signed upload URL. Intune can issue a renewed URL. */
@@ -62,16 +60,6 @@ class AzureUploadAuthorizationError extends Error {
   constructor(message: string, readonly rejection: AzureUploadRejection) {
     super(message);
   }
-}
-
-/** Start and counts of the Win32 upload failure messages. The text is the same as in the PowerShell module. */
-function describeRejection(rejection: AzureUploadRejection): { reason: string; rejected: string; retryCounts: string } {
-  const reason = [rejection.azureStatus, rejection.azureErrorCode].filter(Boolean).join(" ");
-  return {
-    reason,
-    rejected: `Win32 content upload failed: Azure Storage rejected the upload URL (${reason})`,
-    retryCounts: `same-URL retries ${rejection.sameUrlRetries} of ${WIN32_UPLOAD_POLICY.sameUrlAuthRetries}`,
-  };
 }
 
 /** Intune reported a terminal upload state (see `isTerminalUploadState`) while the upload waited for another state. */
@@ -84,31 +72,52 @@ export class Win32UploadStateError extends Error {
 }
 
 /**
- * Azure rejected the upload URL of one content version, and Intune did not give a URL that Azure accepts.
- * `reason` is the upload state after renewUpload, `renewalRefused`, `unchangedUri`, or `renewedUrlRejected`.
- * A new content version can still get a working URL.
+ * One app cannot get its content: Azure rejected the upload URL and Intune did not give a URL that Azure accepts,
+ * or Intune refused the content version. `reason` is the upload state after renewUpload, `renewalRefused`,
+ * `unchangedUri`, `renewedUrlRejected`, or `contentNotCommitted`. A new app can still get its content.
  */
 class Win32ContentAttemptError extends Error {
   override readonly name = "Win32ContentAttemptError";
+  /** True when the app was read just before its delete. Only then do a 404 and the app list prove that it is gone. */
+  removalProvable = false;
 
-  constructor(readonly reason: string, readonly rejection: AzureUploadRejection) {
+  constructor(readonly reason: string, message: string, options?: ErrorOptions) {
+    super(message, options);
+  }
+}
+
+function azureAttemptError(reason: string, rejection: AzureUploadRejection): Win32ContentAttemptError {
+  const azureReason = [rejection.azureStatus, rejection.azureErrorCode].filter(Boolean).join(" ");
+  return new Win32ContentAttemptError(
+    reason,
+    `Azure Storage rejected the upload URL (${azureReason}) during ${rejection.operation}. Renewal outcome '${reason}'.`
+  );
+}
+
+const formatAttempts = (attempts: readonly string[]) =>
+  attempts.map((reason, index) => `${index + 1}=${reason}`).join(", ");
+
+/** Every app attempt failed with a Win32ContentAttemptError. The text is the same as in the PowerShell module. */
+export class Win32AppAttemptsExhaustedError extends Error {
+  override readonly name = "Win32AppAttemptsExhaustedError";
+
+  constructor(readonly attempts: readonly string[], readonly incompleteAppId: string) {
     super(
-      `Azure Storage rejected the upload URL (${describeRejection(rejection).reason}) during ${rejection.operation}. ` +
-        `Renewal outcome '${reason}'.`
+      `Win32 content upload failed in ${attempts.length} of ${WIN32_UPLOAD_POLICY.appAttempts} app attempts. ` +
+        `Attempts: ${formatAttempts(attempts)} ` +
+        `(same-URL retries ${WIN32_UPLOAD_POLICY.sameUrlAuthRetries} per request, one renewUpload per attempt).`
     );
   }
 }
 
-/** Every content attempt failed with a Win32ContentAttemptError. The text is the same as in the PowerShell module. */
-export class Win32ContentAttemptsExhaustedError extends Error {
-  override readonly name = "Win32ContentAttemptsExhaustedError";
+/** An app attempt failed, and no new app was made because the removal of the app is not proven. Same text as the module. */
+export class Win32AppRemovalError extends Error {
+  override readonly name = "Win32AppRemovalError";
 
-  constructor(readonly attempts: readonly string[], lastRejection: AzureUploadRejection) {
-    const { rejected, retryCounts } = describeRejection(lastRejection);
+  constructor(readonly attempts: readonly string[], readonly incompleteAppId: string, problem: string) {
     super(
-      `${rejected} in ${attempts.length} of ${WIN32_UPLOAD_POLICY.contentAttempts} content attempts. ` +
-        `Attempts: ${attempts.map((reason, index) => `${index + 1}=${reason}`).join(", ")} ` +
-        `(${retryCounts}, one renewUpload per attempt).`
+      `Win32 content upload failed in app attempt ${attempts.length} of ${WIN32_UPLOAD_POLICY.appAttempts} ` +
+        `(${attempts.at(-1)}). ${problem} Attempts: ${formatAttempts(attempts)}.`
     );
   }
 }
@@ -243,7 +252,6 @@ async function uploadToAzureStorage(
         operation: details.operation ?? "",
         azureStatus: details.azureStatus ?? null,
         azureErrorCode: details.azureErrorCode ?? "",
-        sameUrlRetries: details.sameUrlRetries ?? 0,
       });
     }
     throw new Error(message);
@@ -252,7 +260,7 @@ async function uploadToAzureStorage(
 
 /**
  * Asks Intune once for a new upload URL after Azure rejected `rejectedUri`. A refused renewUpload, a terminal
- * state, or the rejected URL again fails the content attempt. A wait timeout and other Graph errors end the upload.
+ * state, or the rejected URL again fails the app attempt. A wait timeout and other Graph errors end the upload.
  */
 async function renewUploadUri(
   client: GraphClient,
@@ -265,14 +273,14 @@ async function renewUploadUri(
     await client.postAction(`${endpoint}/renewUpload`, {}, "beta");
     renewed = await waitForUploadState(client, endpoint, "azureStorageUriRenewalSuccess");
   } catch (error) {
-    if (isRenewalRefusedError(error)) throw new Win32ContentAttemptError("renewalRefused", rejection);
-    if (error instanceof Win32UploadStateError) throw new Win32ContentAttemptError(error.uploadState, rejection);
+    if (classifyWin32UploadRefusal(error) === "renewalRefused") throw azureAttemptError("renewalRefused", rejection);
+    if (error instanceof Win32UploadStateError) throw azureAttemptError(error.uploadState, rejection);
     throw error;
   }
   if (!renewed.azureStorageUri) {
     throw new Error("Intune did not provide a renewed Azure Storage upload URI.");
   }
-  if (renewed.azureStorageUri === rejectedUri) throw new Win32ContentAttemptError("unchangedUri", rejection);
+  if (renewed.azureStorageUri === rejectedUri) throw azureAttemptError("unchangedUri", rejection);
   return renewed.azureStorageUri;
 }
 
@@ -294,7 +302,7 @@ async function uploadWithRenewal(
     await uploadToAzureStorage(client, uploadUri, contentFileEndpoint, content);
   } catch (error) {
     if (error instanceof AzureUploadAuthorizationError) {
-      throw new Win32ContentAttemptError("renewedUrlRejected", error.rejection);
+      throw azureAttemptError("renewedUrlRejected", error.rejection);
     }
     throw error;
   }
@@ -327,45 +335,6 @@ async function uploadContentFile(
   }
   await uploadWithRenewal(client, contentFileEndpoint, uploadTarget.azureStorageUri, packageFile.encryptedContent);
   return contentFileEndpoint;
-}
-
-/**
- * Uploads the package to a new content version of the app, up to `contentAttempts` times. Only a
- * Win32ContentAttemptError starts a new attempt. The abandoned version is deleted when an attempt remains.
- * The last failed version stays: the app delete of the caller removes it.
- */
-async function uploadWithContentAttempts(
-  client: GraphClient,
-  contentEndpoint: string,
-  packageFile: IntuneWinPackage
-): Promise<{ contentVersionId: string; contentFileEndpoint: string }> {
-  const attempts = WIN32_UPLOAD_POLICY.contentAttempts;
-  const reasons: string[] = [];
-  for (let attempt = 1; ; attempt += 1) {
-    const contentVersion = await client.postNoRetry<ContentVersion>(contentEndpoint, {}, "beta");
-    const versionEndpoint = `${contentEndpoint}/${contentVersion.id}`;
-    try {
-      const contentFileEndpoint = await uploadContentFile(client, versionEndpoint, packageFile);
-      return { contentVersionId: contentVersion.id, contentFileEndpoint };
-    } catch (error) {
-      if (!(error instanceof Win32ContentAttemptError)) throw error;
-      reasons.push(error.reason);
-      const cleanup =
-        attempt < attempts
-          ? await client.delete(versionEndpoint, "beta").then(
-              () => "deleted",
-              (deleteError: unknown) => {
-                if (isRunCancelledError(deleteError) || isAuthSessionError(deleteError)) throw deleteError;
-                return "failed";
-              }
-            )
-          : "skipped";
-      console.warn(
-        `[Win32] Upload content attempt: attempt=${attempt}/${attempts} reason=${error.reason} contentVersionCleanup=${cleanup}`
-      );
-      if (attempt >= attempts) throw new Win32ContentAttemptsExhaustedError(reasons, error.rejection);
-    }
-  }
 }
 
 /** Upload states that show that Intune accepted a commit request for the file. */
@@ -422,7 +391,88 @@ export function getIncompleteWin32AppId(error: unknown): string | null {
   return typeof id === "string" && id.length > 0 ? id : null;
 }
 
+/**
+ * True when the deleted app is gone: a read by ID gives not-found and the app list does not have it.
+ * The list check also keeps the next create from finding the old app by name after a lost response.
+ */
+async function waitForAppRemoval(client: GraphClient, appId: string): Promise<boolean> {
+  for (const delay of WIN32_UPLOAD_POLICY.appRemovalWaitDelaysMs) {
+    await sleep(delay);
+    const readable = await client.get(`${APPS_ENDPOINT}/${appId}`, "beta").then(
+      () => true,
+      (error: unknown) => {
+        if (isNotFoundError(error)) return false;
+        throw error;
+      }
+    );
+    if (!readable && !(await getWin32LobApps(client)).some((app) => app.id === appId)) return true;
+  }
+  return false;
+}
+
+/**
+ * Creates the app and publishes the package. When the upload of an app fails with a Win32ContentAttemptError,
+ * the app is deleted, and when it is gone a new app with the same payload is created, up to `appAttempts` apps.
+ * Gives the published app and the number of apps that the create made.
+ */
 export async function createWin32AppFromPackage(
+  client: GraphClient,
+  template: Win32AppTemplate,
+  packageFile: IntuneWinPackage,
+  detectionScript: string,
+  iconBase64?: string
+): Promise<{ app: Win32LobApp; attempts: number }> {
+  const { appAttempts, appRemovalWaitDelaysMs } = WIN32_UPLOAD_POLICY;
+  const reasons: string[] = [];
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const app = await createWin32AppOnce(client, template, packageFile, detectionScript, iconBase64);
+      return { app, attempts: attempt };
+    } catch (error) {
+      // When the app could not be deleted, the attempt error is the cause of the "could not be removed" error.
+      const attemptError =
+        error instanceof Win32ContentAttemptError
+          ? error
+          : error instanceof Error && error.cause instanceof Win32ContentAttemptError
+            ? error.cause
+            : null;
+      if (!attemptError) throw error;
+      const cleanupFailed = attemptError !== error;
+      reasons.push(attemptError.reason);
+      console.warn(
+        `[Win32] App attempt: attempt=${attempt}/${appAttempts} reason=${attemptError.reason} ` +
+          `appCleanup=${cleanupFailed ? "failed" : "deleted"}`
+      );
+      if (cleanupFailed) throw Object.assign(error as Error, { attempts: reasons });
+      const appId = getIncompleteWin32AppId(error) ?? "";
+      if (attempt >= appAttempts) throw new Win32AppAttemptsExhaustedError(reasons, appId);
+      if (!attemptError.removalProvable) {
+        throw new Win32AppRemovalError(
+          reasons,
+          appId,
+          `The app ${appId} could not be read before its delete, so its removal cannot be proven and no new app was created.`
+        );
+      }
+      if (!(await waitForAppRemoval(client, appId))) {
+        const waitSeconds = appRemovalWaitDelaysMs.reduce((total, delay) => total + delay, 0) / 1000;
+        throw new Win32AppRemovalError(
+          reasons,
+          appId,
+          `The deleted app ${appId} was still in the tenant after ${waitSeconds} s, so no new app was created.`
+        );
+      }
+    }
+  }
+}
+
+/** Number of app attempts of a failed createWin32AppFromPackage, or null when the failure was not an app attempt. */
+export function getWin32AppAttempts(error: unknown): number | null {
+  const attempts = (error as { attempts?: unknown } | null)?.attempts;
+  return Array.isArray(attempts) ? attempts.length : null;
+}
+
+/** One app: create it, upload and commit the package, and publish the content version. Deletes the app on failure. */
+async function createWin32AppOnce(
   client: GraphClient,
   template: Win32AppTemplate,
   packageFile: IntuneWinPackage,
@@ -441,20 +491,36 @@ export async function createWin32AppFromPackage(
         isOwnedWin32App(found as unknown as Win32LobApp))
   );
   try {
-    const { contentVersionId, contentFileEndpoint } = await uploadWithContentAttempts(
-      client,
-      `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`,
-      packageFile
-    );
+    const contentEndpoint = `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`;
+    const contentVersion = await client.postNoRetry<ContentVersion>(contentEndpoint, {}, "beta").catch((error: unknown) => {
+      if (classifyWin32UploadRefusal(error) !== "contentNotCommitted") throw error;
+      throw new Win32ContentAttemptError("contentNotCommitted", `Intune refused the content version: ${(error as Error).message}`, {
+        cause: error,
+      });
+    });
+    const contentFileEndpoint = await uploadContentFile(client, `${contentEndpoint}/${contentVersion.id}`, packageFile);
     await commitContentFile(client, contentFileEndpoint, packageFile.encryptionInfo);
     await waitForUploadState(client, contentFileEndpoint, "commitFileSuccess");
     await client.patch(
       `${APPS_ENDPOINT}/${app.id}`,
-      { "@odata.type": "#microsoft.graph.win32LobApp", committedContentVersion: contentVersionId },
+      { "@odata.type": "#microsoft.graph.win32LobApp", committedContentVersion: contentVersion.id },
       "beta"
     );
     return app;
-  } catch (error) {
+  } catch (caught) {
+    let error = caught;
+    // The Graph client reports a DELETE 404 as success, and a new app can answer 404 before it is visible.
+    // A read before the delete shows that the app is visible, so a later 404 proves that it is gone.
+    if (error instanceof Win32ContentAttemptError) {
+      const attemptError = error;
+      attemptError.removalProvable = await client.get(`${APPS_ENDPOINT}/${app.id}`, "beta").then(
+        () => true,
+        (readError: unknown) => {
+          if (isRunCancelledError(readError) || isAuthSessionError(readError)) error = readError;
+          return false;
+        }
+      );
+    }
     const removed = await client.delete(`${APPS_ENDPOINT}/${app.id}`, "beta").then(
       () => true,
       () => false

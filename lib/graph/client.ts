@@ -85,7 +85,8 @@ export function addErrorNote(error: unknown, note: string): Error {
   return result;
 }
 
-function isNotFoundError(error: unknown): boolean {
+/** True for a Graph 404, or a 400 that says ResourceNotFound. */
+export function isNotFoundError(error: unknown): boolean {
   const { status, message } = (error ?? {}) as { status?: number; message?: string };
   return status === 404 || (status === 400 && /resourcenotfound/i.test(message ?? ""));
 }

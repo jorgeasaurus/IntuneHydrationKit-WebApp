@@ -130,6 +130,8 @@ interface HydrationTaskBase {
   /** Graph error code of that response. */
   errorCode?: string;
   warning?: string;
+  /** Win32 app creates only: the apps that the create made, the published one included. */
+  attempts?: number;
   startTime?: Date;
   endTime?: Date;
 }

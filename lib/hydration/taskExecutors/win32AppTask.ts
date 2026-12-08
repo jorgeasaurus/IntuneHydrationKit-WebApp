@@ -3,6 +3,7 @@ import { ExecutionContext, ExecutionResult } from "../types";
 import {
   createWin32AppFromPackage,
   getIncompleteWin32AppId,
+  getWin32AppAttempts,
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
@@ -418,9 +419,9 @@ export async function executeWin32AppTask(
     }
     const detectionScript = createPackage.detectionScript;
     const iconBase64 = await fetchOptionalIcon(template.iconUrl);
-    let app: Win32LobApp;
+    let created: { app: Win32LobApp; attempts: number };
     try {
-      app = await createWin32AppFromPackage(
+      created = await createWin32AppFromPackage(
         context.client,
         createTemplate,
         packageFile,
@@ -432,13 +433,19 @@ export async function executeWin32AppTask(
       // for it by ID and does not make a second app before the collection lists the first.
       const incompleteAppId = getIncompleteWin32AppId(error);
       if (incompleteAppId) rememberRecentWin32App({ id: incompleteAppId, displayName: template.displayName });
+      // The engine builds the result of a thrown error without the attempts, so a failed app attempt returns it.
+      const attempts = getWin32AppAttempts(error);
+      if (attempts !== null && error instanceof Error) {
+        return { task, success: false, skipped: false, error: error.message, attempts };
+      }
       throw error;
     }
+    const { app, attempts } = created;
     if (context.cachedWin32LobApps && app.displayName) {
       context.cachedWin32LobApps.push(app);
     }
     rememberRecentWin32App({ id: app.id, displayName: template.displayName });
-    return { task, success: true, skipped: false, createdId: app.id };
+    return { task, success: true, skipped: false, createdId: app.id, attempts };
   }
 
   if (existingApps.length === 0) {

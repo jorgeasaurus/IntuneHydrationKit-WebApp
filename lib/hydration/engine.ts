@@ -336,6 +336,7 @@ async function executeTask(
     task.error = result.error;
     setTaskGraphError(task, result);
     task.warning = result.warning;
+    task.attempts = result.attempts;
     task.endTime = new Date();
 
     if (result.success || result.skipped) {

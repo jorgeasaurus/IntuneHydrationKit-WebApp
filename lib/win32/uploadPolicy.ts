@@ -11,10 +11,14 @@ export interface Win32UploadPolicy {
   /** Retries of one Azure PUT on the same URL after 403 AuthenticationFailed. */
   sameUrlAuthRetries: number;
   sameUrlAuthRetryDelayMs: number;
-  /** Content versions that one app create tries before it fails. Each version gets one renewUpload. */
-  contentAttempts: number;
+  /** Apps that one create tries. A failed upload deletes the app, waits until it is gone, and creates a new app. */
+  appAttempts: number;
+  /** Waits before each check that a deleted app is gone. The new app is not created when it is still there after the last one. */
+  appRemovalWaitDelaysMs: readonly number[];
   /** Text of the Graph 400 that refuses renewUpload. Matched without case. */
   renewalRefusedMessage: string;
+  /** Text of the Graph 400 that refuses a second content version before the first one is committed. Matched without case. */
+  contentNotCommittedMessage: string;
 }
 
 export const WIN32_UPLOAD_POLICY: Win32UploadPolicy = moduleContract.win32Upload;
@@ -24,12 +28,15 @@ export function isTerminalUploadState(uploadState: string | undefined): boolean 
   return uploadState !== undefined && WIN32_UPLOAD_POLICY.terminalStateSuffixes.some((suffix) => uploadState.endsWith(suffix));
 }
 
-/** True for the Graph 400 that refuses renewUpload until the file state is a success state. */
-export function isRenewalRefusedError(error: unknown): boolean {
+/** A Graph 400 that refuses an upload step and that the same request would get again. */
+export type Win32UploadRefusal = "renewalRefused" | "contentNotCommitted";
+
+/** Which Graph 400 refused the upload step, or null for any other error. */
+export function classifyWin32UploadRefusal(error: unknown): Win32UploadRefusal | null {
   const { status, message } = (error ?? {}) as { status?: unknown; message?: unknown };
-  return (
-    status === 400 &&
-    typeof message === "string" &&
-    message.toLowerCase().includes(WIN32_UPLOAD_POLICY.renewalRefusedMessage.toLowerCase())
-  );
+  if (status !== 400 || typeof message !== "string") return null;
+  const lower = message.toLowerCase();
+  if (lower.includes(WIN32_UPLOAD_POLICY.renewalRefusedMessage.toLowerCase())) return "renewalRefused";
+  if (lower.includes(WIN32_UPLOAD_POLICY.contentNotCommittedMessage.toLowerCase())) return "contentNotCommitted";
+  return null;
 }
