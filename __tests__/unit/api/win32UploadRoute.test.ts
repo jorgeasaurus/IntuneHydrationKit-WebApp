@@ -38,6 +38,7 @@ function createUploadRequest(
 describe("POST /api/win32-upload", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -279,23 +280,181 @@ describe("POST /api/win32-upload", () => {
     expect(logged).not.toContain("graph-access-token");
   });
 
-  it("marks an Azure authorization failure so the client can renew the upload URL", async () => {
+  function azureAuthenticationFailed(detail = "Signature did not match. String to sign used was secret-string-to-sign"): Response {
+    return new Response(
+      `<?xml version="1.0" encoding="utf-8"?><Error><Code>AuthenticationFailed</Code><Message>Server failed to authenticate the request.</Message><AuthenticationErrorDetail>${detail}</AuthenticationErrorDetail></Error>`,
+      { status: 403, headers: { "x-ms-error-code": "AuthenticationFailed" } }
+    );
+  }
+
+  it("retries the same upload URL once after 403 AuthenticationFailed", async () => {
+    vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(createGraphTargetResponse())
-      .mockResolvedValueOnce(new Response(null, {
-        status: 403,
-        headers: { "x-ms-error-code": "AuthenticationFailed" },
-      }));
+      .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+
+    await expect(responsePromise).resolves.toMatchObject({ status: 204 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const blockUrl = `${uploadUrl}&comp=block&blockid=MDAwMDAwMDA%3D`;
+    expect(fetchMock.mock.calls[1][0]).toBe(blockUrl);
+    expect(fetchMock.mock.calls[2][0]).toBe(blockUrl);
+  });
+
+  it("applies the same-URL retry to the block-list commit", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+
+    await expect(responsePromise).resolves.toMatchObject({ status: 204 });
+    expect(fetchMock.mock.calls[2][0]).toBe(`${uploadUrl}&comp=blocklist`);
+    expect(fetchMock.mock.calls[3][0]).toBe(`${uploadUrl}&comp=blocklist`);
+  });
+
+  it("asks for renewal when the same-URL retry also gets 403", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(azureAuthenticationFailed());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
 
     expect(response.status).toBe(502);
     await expect(response.json()).resolves.toEqual({
       error: "Azure Storage rejected the upload signature.",
       code: "azureStorageAuthorizationFailed",
+      operation: "block upload",
+      azureStatus: 403,
+      azureErrorCode: "AuthenticationFailed",
+      sameUrlRetries: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads the Azure error code from the response body when the header is missing", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(new Response("<Error><Code>AuthenticationFailed</Code></Error>", { status: 403 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+
+    await expect(responsePromise).resolves.toMatchObject({ status: 204 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not return Azure response text as the error code", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(new Response("<Error><Code>Denied for account fakeacct01</Code></Error>", { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+
+    await expect(response.json()).resolves.toMatchObject({ azureErrorCode: "", sameUrlRetries: 0 });
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("fakeacct01");
+  });
+
+  it("does not retry the same URL on a 403 without AuthenticationFailed", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(new Response(null, {
+        status: 403,
+        headers: { "x-ms-error-code": "AuthorizationPermissionMismatch" },
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toEqual({
+      error: "Azure Storage rejected the upload signature.",
+      code: "azureStorageAuthorizationFailed",
+      operation: "block upload",
+      azureStatus: 403,
+      azureErrorCode: "AuthorizationPermissionMismatch",
+      sameUrlRetries: 0,
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs host, se and sasExpiresInSeconds and never the signature or the URL", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T17:42:00Z"));
+    const sasUrl =
+      "https://fakeacct01.blob.core.windows.net/fakecontainer/fake.intunewin.bin" +
+      "?sv=2023-11-03&st=2026-12-08T17:40:00Z&se=2026-12-08T18:40:00Z&sr=b&sp=rw&sig=secret-signature";
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse({ azureStorageUri: sasUrl }))
+      .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(azureAuthenticationFailed());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3]), {
+      ...authenticatedHeaders,
+      "x-intune-upload-url": sasUrl,
+    }));
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+
+    const expectedFields = {
+      operation: "block upload",
+      status: 403,
+      azureErrorCode: "AuthenticationFailed",
+      azureAuthDetail: "signatureMismatch",
+      host: "fakeacct01.blob.core.windows.net",
+      sv: "2023-11-03",
+      st: "2026-12-08T17:40:00Z",
+      se: "2026-12-08T18:40:00Z",
+      sp: "rw",
+    };
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("[win32-upload]"),
+      expect.objectContaining({ ...expectedFields, phase: "initial", sasExpiresInSeconds: 3480 })
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "[win32-upload] Azure Storage request failed",
+      expect.objectContaining({ ...expectedFields, phase: "sameUrlRetry", sasExpiresInSeconds: 3478 })
+    );
+
+    const logged = JSON.stringify([vi.mocked(console.warn).mock.calls, vi.mocked(console.error).mock.calls]);
+    for (const secret of ["secret-signature", "sig=", "?sv=", "fakecontainer", "secret-string-to-sign", "graph-access-token"]) {
+      expect(logged).not.toContain(secret);
+    }
+    await expect(response.json()).resolves.toEqual({
+      error: "Azure Storage rejected the upload signature.",
+      code: "azureStorageAuthorizationFailed",
+      operation: "block upload",
+      azureStatus: 403,
+      azureErrorCode: "AuthenticationFailed",
+      sameUrlRetries: 1,
+    });
   });
 
   it("rejects an upload request without Microsoft Graph authentication", async () => {

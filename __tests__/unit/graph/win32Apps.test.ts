@@ -20,10 +20,13 @@ import { SEVEN_ZIP_WIN32_APP } from "@/templates/win32Apps";
 describe("createWin32AppFromPackage", () => {
   beforeEach(() => {
     mockGetAccessToken.mockResolvedValue("graph-access-token");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("creates, uploads, commits, and publishes the supplied Win32 content", async () => {
@@ -204,81 +207,222 @@ describe("createWin32AppFromPackage", () => {
     )).toBe(false);
   });
 
-  it("renews an expired Azure upload URL before committing content", async () => {
-    const postNoRetry = vi
-      .fn()
-      .mockResolvedValueOnce({ id: "app-id" })
-      .mockResolvedValueOnce({ id: "content-id" })
-      .mockResolvedValueOnce({ id: "file-id" });
-    const postAction = vi.fn().mockResolvedValue({});
-    const get = vi
-      .fn()
-      .mockResolvedValueOnce({
-        uploadState: "azureStorageUriRequestSuccess",
-        azureStorageUri: "https://upload.example/expired",
-      })
-      .mockResolvedValueOnce({
-        uploadState: "azureStorageUriRenewalSuccess",
-        azureStorageUri: "https://upload.example/renewed",
-      })
-      .mockResolvedValueOnce({ uploadState: "commitFileSuccess" });
+  const RENEWAL_FAILED = "azureStorageUriRenewalFailed";
+  const RENEWAL_PENDING = "azureStorageUriRenewalPending";
+  const RENEWAL_SUCCESS = "azureStorageUriRenewalSuccess";
+  const FILE_ENDPOINT =
+    "/deviceAppManagement/mobileApps/app-id/microsoft.graph.win32LobApp/contentVersions/content-id/files/file-id";
+  const INITIAL_URI = "https://fakeacct01.blob.core.windows.net/c/initial?sig=FAKESIG";
+  const renewedUri = (renewal: number) => `https://fakeacct01.blob.core.windows.net/c/renewed-${renewal}?sig=FAKESIG`;
+
+  /**
+   * A fake Intune content file behind client.get and client.postAction. Each renewUpload POST takes the next
+   * entry of renewalOutcomes: the states that the next reads give, the last one repeated. A read in
+   * azureStorageUriRenewalSuccess gives a new URI unless keepUri is set. The relay answers in relayResults
+   * order, then "ok".
+   */
+  function fakeContentFile({
+    initialState = "azureStorageUriRequestSuccess",
+    renewalOutcomes = [] as string[][],
+    relayResults = [] as Array<"ok" | "authFailed">,
+    keepUri = false,
+  } = {}) {
+    let reads = [initialState];
+    let uri = INITIAL_URI;
+    let renewals = 0;
+    const read = () => {
+      const uploadState = reads.length > 1 ? reads.shift()! : reads[0];
+      if (uploadState === RENEWAL_SUCCESS && !keepUri) uri = renewedUri(renewals);
+      return { id: "file-id", uploadState, azureStorageUri: uri };
+    };
     const client = {
-      postNoRetry,
-      postAction,
-      get,
+      postNoRetry: vi
+        .fn()
+        .mockResolvedValueOnce({ id: "app-id" })
+        .mockResolvedValueOnce({ id: "content-id" })
+        .mockResolvedValueOnce({ id: "file-id" }),
+      get: vi.fn(async () => read()),
+      postAction: vi.fn(async (endpoint: string) => {
+        if (endpoint === `${FILE_ENDPOINT}/renewUpload`) {
+          const outcome = renewalOutcomes[renewals];
+          if (!outcome) throw new Error("No renewal outcome left in the fake content file.");
+          renewals += 1;
+          reads = [...outcome];
+        } else if (endpoint === `${FILE_ENDPOINT}/commit`) {
+          reads = ["commitFileSuccess"];
+        }
+        return {};
+      }),
       patch: vi.fn().mockResolvedValue({}),
       delete: vi.fn().mockResolvedValue(undefined),
     };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(
-        JSON.stringify({
-          error: "Azure Storage rejected the upload signature.",
-          code: "azureStorageAuthorizationFailed",
-        }),
-        { status: 502, headers: { "Content-Type": "application/json" } }
-      ))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await createWin32AppFromPackage(
-      client as never,
-      SEVEN_ZIP_WIN32_APP,
-      {
-        encryptedContent: new Blob(["encrypted-content"]),
-        encryptedContentName: "IntunePackage.intunewin",
-        setupFile: "Install-WinGetPackage.ps1",
-        unencryptedContentSize: 42,
-        encryptionInfo: {
-          encryptionKey: "key",
-          macKey: "mac-key",
-          initializationVector: "iv",
-          mac: "mac",
-          profileIdentifier: "ProfileVersion1",
-          fileDigest: "digest",
-          fileDigestAlgorithm: "SHA256",
-        },
-      },
-      "detected"
+    const relay = vi.fn(async () =>
+      relayResults.shift() === "authFailed"
+        ? Response.json(
+            {
+              error: "Azure Storage rejected the upload signature.",
+              code: "azureStorageAuthorizationFailed",
+              operation: "block upload",
+              azureStatus: 403,
+              azureErrorCode: "AuthenticationFailed",
+              sameUrlRetries: 1,
+            },
+            { status: 502 }
+          )
+        : new Response(null, { status: 204 })
     );
+    vi.stubGlobal("fetch", relay);
+    const renewCalls = () =>
+      client.postAction.mock.calls.filter(([endpoint]) => endpoint === `${FILE_ENDPOINT}/renewUpload`).length;
+    const relayUrls = () =>
+      relay.mock.calls.map((call) => ((call as unknown[])[1] as RequestInit & { headers: Record<string, string> }).headers["x-intune-upload-url"]);
+    return { client, relay, renewCalls, relayUrls };
+  }
 
-    expect(postAction).toHaveBeenCalledWith(
-      expect.stringContaining("/files/file-id/renewUpload"),
-      {},
-      "beta"
+  /** Runs the create on fake timers and gives its settled result. */
+  async function createOnFakeTimers(client: unknown) {
+    vi.useFakeTimers();
+    const settled = createWin32AppFromPackage(client as never, SEVEN_ZIP_WIN32_APP, packageFile(), "detected").then(
+      (app) => ({ app, error: undefined as unknown }),
+      (error: unknown) => ({ app: undefined, error })
     );
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    await vi.runAllTimersAsync();
+    return settled;
+  }
+
+  it.each([
+    "azureStorageUriRequestFailed",
+    "azureStorageUriRequestTimedOut",
+    "azureStorageUriRenewalFailed",
+    "azureStorageUriRenewalTimedOut",
+    "commitFileTimedOut",
+  ])("fails at once with the typed upload state error on %s", async (state) => {
+    const { client } = fakeContentFile({ initialState: state });
+
+    const { error } = await createOnFakeTimers(client);
+
+    expect(error).toMatchObject({ name: "Win32UploadStateError", uploadState: state });
+    expect((error as Error).message).toBe(`Intune reported Win32 content upload state ${state}.`);
+    expect(client.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("renews an expired Azure upload URL before committing content", async () => {
+    const fake = fakeContentFile({ renewalOutcomes: [[RENEWAL_PENDING, RENEWAL_SUCCESS]], relayResults: ["authFailed"] });
+
+    const { app, error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toBeUndefined();
+    expect(app?.id).toBe("app-id");
+    expect(fake.renewCalls()).toBe(1);
+    expect(fake.relayUrls()).toEqual([INITIAL_URI, renewedUri(1)]);
+    expect(fake.relay).toHaveBeenLastCalledWith(
       "/api/win32-upload",
       expect.objectContaining({
         headers: {
           Authorization: "Bearer graph-access-token",
           "Content-Type": "application/octet-stream",
-          "x-intune-content-file-endpoint": "/deviceAppManagement/mobileApps/app-id/microsoft.graph.win32LobApp/contentVersions/content-id/files/file-id",
-          "x-intune-upload-url": "https://upload.example/renewed",
+          "x-intune-content-file-endpoint": FILE_ENDPOINT,
+          "x-intune-upload-url": renewedUri(1),
         },
       })
     );
+  });
+
+  it("retries renewUpload after azureStorageUriRenewalFailed and sends the package on the renewed URL", async () => {
+    const fake = fakeContentFile({
+      renewalOutcomes: [[RENEWAL_PENDING, RENEWAL_FAILED], [RENEWAL_PENDING, RENEWAL_SUCCESS]],
+      relayResults: ["authFailed"],
+    });
+
+    const { app, error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toBeUndefined();
+    expect(app?.id).toBe("app-id");
+    expect(fake.renewCalls()).toBe(2);
+    expect(fake.relayUrls()).toEqual([INITIAL_URI, renewedUri(2)]);
+  });
+
+  it("ignores a stale azureStorageUriRenewalFailed read after the second renewUpload", async () => {
+    const fake = fakeContentFile({
+      renewalOutcomes: [[RENEWAL_FAILED], [RENEWAL_FAILED, RENEWAL_PENDING, RENEWAL_SUCCESS]],
+      relayResults: ["authFailed"],
+    });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toBeUndefined();
+    expect(fake.renewCalls()).toBe(2);
+    expect(fake.relayUrls()).toEqual([INITIAL_URI, renewedUri(2)]);
+  });
+
+  it("counts a renewed URI equal to the rejected URI as a failed attempt", async () => {
+    const fake = fakeContentFile({
+      renewalOutcomes: [[RENEWAL_SUCCESS], [RENEWAL_SUCCESS], [RENEWAL_SUCCESS]],
+      relayResults: ["authFailed"],
+      keepUri: true,
+    });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toMatchObject({ name: "Win32UploadRenewalError", renewalAttempts: 3 });
+    expect(fake.renewCalls()).toBe(3);
+    expect(fake.relayUrls()).toEqual([INITIAL_URI]);
+  });
+
+  it("fails after 3 renewal attempts and names the state and counts", async () => {
+    const fake = fakeContentFile({
+      renewalOutcomes: [[RENEWAL_FAILED], [RENEWAL_FAILED], [RENEWAL_FAILED]],
+      relayResults: ["authFailed"],
+    });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toMatchObject({
+      name: "Win32UploadRenewalError",
+      uploadState: RENEWAL_FAILED,
+      renewalAttempts: 3,
+      incompleteAppId: "app-id",
+    });
+    expect((error as Error).message).toBe(
+      "Win32 content upload failed: Azure Storage rejected the upload URL (403 AuthenticationFailed) and Intune did not renew it. " +
+        "Last upload state 'azureStorageUriRenewalFailed' after 3 of 3 renewal attempts (same-URL retries 1 of 1, renewal cycle 1 of 2)."
+    );
+    expect(fake.renewCalls()).toBe(3);
+    expect(vi.mocked(console.warn).mock.calls.map(([line]) => line)).toEqual([
+      "[Win32] Upload renewal: attempt=1/3 state=azureStorageUriRenewalFailed stateChanged=true",
+      "[Win32] Upload renewal: attempt=2/3 state=azureStorageUriRenewalFailed stateChanged=false",
+      "[Win32] Upload renewal: attempt=3/3 state=azureStorageUriRenewalFailed stateChanged=false",
+    ]);
+    expect(fake.relayUrls()).toEqual([INITIAL_URI]);
+    expect(fake.client.delete).toHaveBeenCalledWith("/deviceAppManagement/mobileApps/app-id", "beta");
+  });
+
+  it("does not retry azureStorageUriRenewalTimedOut", async () => {
+    const fake = fakeContentFile({
+      renewalOutcomes: [["azureStorageUriRenewalTimedOut"], [RENEWAL_SUCCESS]],
+      relayResults: ["authFailed"],
+    });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toMatchObject({ name: "Win32UploadStateError", uploadState: "azureStorageUriRenewalTimedOut" });
+    expect(fake.renewCalls()).toBe(1);
+  });
+
+  it("stops after 2 renewal cycles when Azure still rejects the renewed URL", async () => {
+    const fake = fakeContentFile({
+      renewalOutcomes: [[RENEWAL_SUCCESS], [RENEWAL_SUCCESS]],
+      relayResults: ["authFailed", "authFailed", "authFailed"],
+    });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect((error as Error).message).toBe(
+      "Win32 content upload failed: Azure Storage rejected the upload URL (403 AuthenticationFailed) during block upload " +
+        "after 2 of 2 renewal cycles (same-URL retries 1 of 1)."
+    );
+    expect(fake.renewCalls()).toBe(2);
+    expect(fake.relayUrls()).toEqual([INITIAL_URI, renewedUri(1), renewedUri(2)]);
   });
 
   it("does not renew the upload URL for a generic relay failure", async () => {

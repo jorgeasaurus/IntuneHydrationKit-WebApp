@@ -38,6 +38,18 @@ export const MODULE_FILES: Record<string, string> = {
   "MobileApps/Windows/App.json": '{"displayName":"App"}',
 };
 
+/** The module's Win32 upload policy, as in its catalog manifest. */
+export const WIN32_UPLOAD = {
+  terminalStateSuffixes: ["Failed", "TimedOut"],
+  retryableRenewalState: "azureStorageUriRenewalFailed",
+  sameUrlAuthRetries: 1,
+  sameUrlAuthRetryDelayMs: 2000,
+  renewalAttempts: 3,
+  renewalBackoffMs: [2000, 4000],
+  renewalSettleMs: 10000,
+  renewalCyclesPerFile: 2,
+};
+
 export function createModule(files: Record<string, string | Buffer> = MODULE_FILES): string {
   const moduleDir = tempDir();
   const categories: Record<string, { count: number; files: Record<string, string> }> = {};
@@ -53,7 +65,13 @@ export function createModule(files: Record<string, string | Buffer> = MODULE_FIL
   write(
     moduleDir,
     "Templates/catalog.manifest.json",
-    JSON.stringify({ moduleVersion: "9.9.9", importKeys: ["cisBaselines"], graphScopes: ["Group.ReadWrite.All"], categories })
+    JSON.stringify({
+      moduleVersion: "9.9.9",
+      importKeys: ["cisBaselines"],
+      graphScopes: ["Group.ReadWrite.All"],
+      win32Upload: WIN32_UPLOAD,
+      categories,
+    })
   );
   return moduleDir;
 }

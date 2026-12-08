@@ -175,7 +175,12 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVER
   fs.writeFileSync(
     contractPath,
     `${JSON.stringify(
-      { moduleVersion: manifest.moduleVersion, importKeys: manifest.importKeys, graphScopes: manifest.graphScopes },
+      {
+        moduleVersion: manifest.moduleVersion,
+        importKeys: manifest.importKeys,
+        graphScopes: manifest.graphScopes,
+        win32Upload: manifest.win32Upload,
+      },
       null,
       2
     )}\n`

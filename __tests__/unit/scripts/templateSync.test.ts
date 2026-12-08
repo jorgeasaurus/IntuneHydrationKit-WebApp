@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { createModule, MODULE_FILES, SHA, tempDir, write } from "@/__tests__/helpers/moduleFixture";
+import { createModule, MODULE_FILES, SHA, tempDir, WIN32_UPLOAD, write } from "@/__tests__/helpers/moduleFixture";
 
 import { findStaleFiles, staleMessage } from "@/scripts/generate-template-catalog";
 import { hashTemplateFile, SYNCED_CATEGORIES } from "@/scripts/lib/templateCatalog";
@@ -54,6 +54,7 @@ describe("syncFromModule", () => {
       moduleVersion: "9.9.9",
       importKeys: ["cisBaselines"],
       graphScopes: ["Group.ReadWrite.All"],
+      win32Upload: WIN32_UPLOAD,
     });
     expect(findStaleFiles(repoRoot)).toEqual([]);
   });
