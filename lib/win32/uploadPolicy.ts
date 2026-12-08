@@ -8,9 +8,8 @@ import moduleContract from "@/templates/generated/moduleContract.json";
 export interface Win32UploadPolicy {
   /** An upload state that ends with one of these suffixes (case-sensitive) is terminal. */
   terminalStateSuffixes: readonly string[];
-  /** Retries of one Azure PUT on the same URL after 403 AuthenticationFailed. */
-  sameUrlAuthRetries: number;
-  sameUrlAuthRetryDelayMs: number;
+  /** Waits before each retry of one Azure PUT on the same URL after 403 AuthenticationFailed. The length is the retry count. */
+  sameUrlAuthRetryDelaysMs: readonly number[];
   /** Apps that one create tries. A failed upload deletes the app, waits until it is gone, and creates a new app. */
   appAttempts: number;
   /** Waits before each check that a deleted app is gone. The new app is not created when it is still there after the last one. */
