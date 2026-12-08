@@ -121,7 +121,8 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-function buildWin32LobAppPayload(
+/** The app that a create posts. */
+export function buildWin32LobAppPayload(
   template: Win32AppTemplate,
   packageFileName: string,
   detectionScript: string,
@@ -445,10 +446,7 @@ export async function createWin32AppFromPackage(
     buildWin32LobAppPayload(template, template.packageFileName, detectionScript, iconBase64),
     "beta",
     (found) =>
-      !isStrictPrefix() ||
-      (typeof found.displayName === "string" &&
-        isWin32AppNameMatch(found.displayName, template.displayName) &&
-        isOwnedWin32App(found as unknown as Win32LobApp))
+      !isStrictPrefix() || matchWin32Apps([found as unknown as Win32LobApp], template.displayName).owned.length > 0
   );
   try {
     const { contentVersionId, contentFileEndpoint } = await uploadWithContentAttempts(
@@ -515,12 +513,30 @@ export function isOwnedWin32App(app: Win32LobApp): boolean {
   return hasFullHydrationMarker && hasKitAppMarker;
 }
 
+export interface Win32AppMatches {
+  /** Apps with the template name. A create must not make a duplicate of these. */
+  nameMatches: Win32LobApp[];
+  /** Name matches with the kit markers. Only these can be deleted without the legacy check. */
+  owned: Win32LobApp[];
+}
+
 /**
- * True when a tenant app has the name of a template, for the create and delete lookups. With the
- * default prefix the template name and its [IHD] variants match in any case. In strict prefix
- * mode only the exact template name matches, which has the run suffix ("7-Zip - [smokeweb]").
+ * The apps that have the name of a template, and the ones of those with the kit markers. Create,
+ * delete and the smoke delete plan match tenant apps only through this function.
  */
-export function isWin32AppNameMatch(appDisplayName: string, templateDisplayName: string): boolean {
+export function matchWin32Apps(apps: readonly Win32LobApp[], templateDisplayName: string): Win32AppMatches {
+  const nameMatches = apps.filter(
+    (app) => typeof app.displayName === "string" && isWin32AppNameMatch(app.displayName, templateDisplayName)
+  );
+  return { nameMatches, owned: nameMatches.filter((app) => isOwnedWin32App(app)) };
+}
+
+/**
+ * True when a tenant app has the name of a template. With the default prefix the template name
+ * and its [IHD] variants match in any case. In strict prefix mode only the exact template name
+ * matches, which has the run suffix ("7-Zip - [smokeweb]").
+ */
+function isWin32AppNameMatch(appDisplayName: string, templateDisplayName: string): boolean {
   if (isStrictPrefix()) {
     return isRunVisibleName(appDisplayName, "suffix") && appDisplayName === templateDisplayName;
   }

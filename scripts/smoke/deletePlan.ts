@@ -4,7 +4,7 @@
  * is resolved again, after the preview, with the engine's own GET-only lookups on the same
  * execution context, and the check looks at the names of the objects it resolves to.
  */
-import { getWin32LobApps, isOwnedWin32App, isWin32AppNameMatch } from "@/lib/graph/win32Apps";
+import { getWin32LobApps, matchWin32Apps } from "@/lib/graph/win32Apps";
 import { resolveDeleteTarget } from "@/lib/hydration/deleteResolver";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import { getWin32AppTemplateByName } from "@/templates/win32Apps";
@@ -31,7 +31,7 @@ export async function resolveWouldDeleteTargets(
       const template = getWin32AppTemplateByName(task.itemName);
       if (!template) throw new Error(`No Win32 app template for "${task.itemName}".`);
       win32Apps ??= await getWin32LobApps(context.client);
-      const apps = win32Apps.filter((app) => isWin32AppNameMatch(app.displayName, template.displayName) && isOwnedWin32App(app));
+      const apps = matchWin32Apps(win32Apps, template.displayName).owned;
       targets.set(
         task.id,
         apps.map((app) => ({ id: app.id, name: app.displayName, url: `${GRAPH_BASE}/beta/deviceAppManagement/mobileApps/${app.id}` }))

@@ -6,9 +6,9 @@ import {
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
-  isWin32AppNameMatch,
+  matchWin32Apps,
 } from "@/lib/graph/win32Apps";
-import type { Win32LobApp } from "@/lib/graph/win32Apps";
+import type { Win32AppMatches, Win32LobApp } from "@/lib/graph/win32Apps";
 import { AUTOPILOT_BRANDING_WIN32_APP, getWin32AppTemplateByName } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { readIntuneWinPackage } from "@/lib/win32/intuneWinPackage";
@@ -135,7 +135,7 @@ async function getRecentOwnedApp(
       `/deviceAppManagement/mobileApps/${recent.id}`,
       "beta"
     );
-    if (isWin32AppNameMatch(app.displayName, displayName) && isOwnedWin32App(app)) {
+    if (matchWin32Apps([app], displayName).owned.length > 0) {
       return { app, notVisible: false };
     }
   } catch (error) {
@@ -286,7 +286,7 @@ function fetchTemplateDetectionScript(url: string): Promise<string> {
 }
 
 interface MatchingAppsResult {
-  apps: Win32LobApp[];
+  matches: Win32AppMatches;
   /** True when an app that this session created is in no Graph answer yet. */
   recentAppNotVisible: boolean;
 }
@@ -299,15 +299,14 @@ async function getMatchingApps(
   if (!context.cachedWin32LobApps) {
     context.cachedWin32LobApps = await getWin32LobApps(context.client);
   }
-  const matchingApps = context.cachedWin32LobApps.filter((app) =>
-    isWin32AppNameMatch(app.displayName, template.displayName)
-  );
+  const listed = matchWin32Apps(context.cachedWin32LobApps, template.displayName);
 
+  // The recent app is a name match with the kit markers (getRecentOwnedApp checked it).
   const recentApp = recent.app;
-  if (recentApp && !matchingApps.some((app) => app.id === recentApp.id)) {
-    matchingApps.unshift(recentApp);
-  }
-  return { apps: matchingApps, recentAppNotVisible: recent.notVisible && matchingApps.length === 0 };
+  const matches = recentApp && !listed.nameMatches.some((app) => app.id === recentApp.id)
+    ? { nameMatches: [recentApp, ...listed.nameMatches], owned: [recentApp, ...listed.owned] }
+    : listed;
+  return { matches, recentAppNotVisible: recent.notVisible && matches.nameMatches.length === 0 };
 }
 
 /**
@@ -328,16 +327,16 @@ async function getCreateConflicts(
     context.cachedWin32LobApps = undefined;
     result = await getMatchingApps(template, context);
   }
-  return result.apps;
+  return result.matches.nameMatches;
 }
 
 async function getOwnedMatchingApps(
   template: Win32AppTemplate,
   context: ExecutionContext
 ): Promise<OwnedMatchingAppsResult> {
-  const { apps: matchingApps } = await getMatchingApps(template, context);
-  const ownershipResults = await Promise.all(matchingApps.map(async (app) => {
-    if (isOwnedWin32App(app)) return app;
+  const { matches } = await getMatchingApps(template, context);
+  const ownershipResults = await Promise.all(matches.nameMatches.map(async (app) => {
+    if (matches.owned.includes(app)) return app;
     if (!template.legacyOwnership) return null;
 
     try {
@@ -353,7 +352,7 @@ async function getOwnedMatchingApps(
   }));
   return {
     apps: ownershipResults.filter((app) => app !== null),
-    hasNameMatch: matchingApps.length > 0,
+    hasNameMatch: matches.nameMatches.length > 0,
   };
 }
 
