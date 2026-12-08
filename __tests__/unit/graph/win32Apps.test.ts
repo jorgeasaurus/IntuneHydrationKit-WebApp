@@ -360,7 +360,7 @@ describe("createWin32AppFromPackage", () => {
             operation: "block upload",
             azureStatus: 403,
             azureErrorCode: "AuthenticationFailed",
-            sameUrlRetries: 1,
+            sameUrlRetries: 5,
           },
           { status: 502 }
         );
@@ -495,7 +495,7 @@ describe("createWin32AppFromPackage", () => {
     expect((error as Error).message).toBe(
       "Win32 content upload failed in 3 of 3 app attempts. " +
         "Attempts: 1=azureStorageUriRenewalFailed, 2=renewalRefused, 3=azureStorageUriRenewalFailed " +
-        "(same-URL retries 1 per request, one renewUpload per attempt)."
+        "(same-URL retries 5 per request, one renewUpload per attempt)."
     );
     expect((error as { status?: unknown }).status).toBeUndefined();
     expect((error as { code?: unknown }).code).toBeUndefined();

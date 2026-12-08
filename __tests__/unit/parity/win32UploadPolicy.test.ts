@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { WIN32_UPLOAD } from "@/__tests__/helpers/moduleFixture";
 import { WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 import moduleContract from "@/templates/generated/moduleContract.json";
 
@@ -19,20 +20,22 @@ describe("WIN32_UPLOAD_POLICY", () => {
       "appRemovalWaitDelaysMs",
       "contentNotCommittedMessage",
       "renewalRefusedMessage",
-      "sameUrlAuthRetries",
-      "sameUrlAuthRetryDelayMs",
+      "sameUrlAuthRetryDelaysMs",
       "terminalStateSuffixes",
     ]);
     expect(policy.terminalStateSuffixes.length).toBeGreaterThan(0);
     expect(policy.terminalStateSuffixes.every((suffix) => typeof suffix === "string" && suffix.length > 0)).toBe(true);
-    for (const key of ["sameUrlAuthRetries", "sameUrlAuthRetryDelayMs"] as const) {
-      expect(Number.isSafeInteger(policy[key]) && policy[key] >= 0, key).toBe(true);
-    }
+    expect(policy.sameUrlAuthRetryDelaysMs.length).toBeGreaterThan(0);
+    expect(policy.sameUrlAuthRetryDelaysMs.every((delay) => Number.isSafeInteger(delay) && delay > 0)).toBe(true);
     expect(Number.isSafeInteger(policy.appAttempts) && policy.appAttempts >= 1).toBe(true);
     expect(policy.appRemovalWaitDelaysMs.length).toBeGreaterThan(0);
     expect(policy.appRemovalWaitDelaysMs.every((delay) => Number.isSafeInteger(delay) && delay >= 0)).toBe(true);
     for (const key of ["renewalRefusedMessage", "contentNotCommittedMessage"] as const) {
       expect(policy[key].trim().length, key).toBeGreaterThan(0);
     }
+  });
+
+  it("has the same keys and values as the module fixture", () => {
+    expect(WIN32_UPLOAD_POLICY).toEqual(WIN32_UPLOAD);
   });
 });
