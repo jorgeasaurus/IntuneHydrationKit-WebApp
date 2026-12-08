@@ -499,4 +499,28 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
       ALL_BASE_NAMES.map((name) => `${name}${DEFAULT_SUFFIX}`)
     );
   });
+  it("recreates an app after a rejected upload, and delete finds the recreated app", async () => {
+    resets.push(configureImportPrefix({ prefix: SMOKE, strict: true }));
+    fake.rejectUploadsPerAppName = 1;
+
+    const [created] = await run("create", { baseNames: ["7-Zip"] });
+
+    expect(created, created.error).toMatchObject({ status: "success", attempts: 2 });
+    const posts = appPosts(fake);
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).toEqual(posts[0].body);
+    const [finalApp] = createdApps(fake);
+    expect(createdApps(fake)).toHaveLength(1);
+    const deletedIds = writes(fake.requests).filter((request) => request.method === "DELETE").map(appIdOf);
+    expect(deletedIds).toHaveLength(1);
+    expect(deletedIds).not.toContain(finalApp.id);
+    expect(finalApp.committedContentVersion).toEqual(expect.any(String));
+    expect(fake.requests.filter((request) => request.method === "DELETE" && request.path.includes("/contentVersions"))).toEqual([]);
+
+    const [deleted] = await run("delete", { baseNames: ["7-Zip"] });
+
+    expect(deleted, deleted.error).toMatchObject({ status: "success" });
+    expect(createdApps(fake)).toEqual([]);
+    expect(requestsOnSeeds(fake)).toEqual([]);
+  });
 });

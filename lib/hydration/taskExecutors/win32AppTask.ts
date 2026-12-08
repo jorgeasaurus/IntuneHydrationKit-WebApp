@@ -3,6 +3,7 @@ import { ExecutionContext, ExecutionResult } from "../types";
 import {
   createWin32AppFromPackage,
   getIncompleteWin32AppId,
+  getWin32AppAttempts,
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
@@ -27,7 +28,8 @@ import {
 } from "@/lib/winget/versionCatalog";
 import { bytesToBase64 } from "@/lib/utils/base64";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
-import { isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { getGraphErrorInfo } from "@/lib/hydration/graphError";
 
 const DELETE_VISIBILITY_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
 const RECENT_WIN32_APPS_STORAGE_KEY = "intune-hydration-recent-win32-apps";
@@ -460,9 +462,9 @@ export async function executeWin32AppTask(
     }
     const detectionScript = createPackage.detectionScript;
     const iconBase64 = await fetchOptionalIcon(template.iconUrl);
-    let app: Win32LobApp;
+    let created: { app: Win32LobApp; attempts: number };
     try {
-      app = await createWin32AppFromPackage(
+      created = await createWin32AppFromPackage(
         context.client,
         createTemplate,
         packageFile,
@@ -474,13 +476,21 @@ export async function executeWin32AppTask(
       // for it by ID and does not make a second app before the collection lists the first.
       const incompleteAppId = getIncompleteWin32AppId(error);
       if (incompleteAppId) rememberRecentWin32App({ id: incompleteAppId, displayName: template.displayName });
+      // The engine builds the result of a thrown error without the attempts, so a failed app attempt returns it.
+      // A cancelled run and a lost sign-in stay errors: the engine reads their type.
+      const attempts = getWin32AppAttempts(error);
+      const interrupted = isRunCancelledError(error) || isAuthSessionError(error);
+      if (attempts !== null && !interrupted && error instanceof Error) {
+        return { task, success: false, skipped: false, error: error.message, attempts, ...getGraphErrorInfo(error) };
+      }
       throw error;
     }
+    const { app, attempts } = created;
     if (context.cachedWin32LobApps && app.displayName) {
       context.cachedWin32LobApps.push(app);
     }
     rememberRecentWin32App({ id: app.id, displayName: template.displayName });
-    return { task, success: true, skipped: false, createdId: app.id };
+    return { task, success: true, skipped: false, createdId: app.id, attempts };
   }
 
   if (existingApps.length === 0) {

@@ -142,11 +142,12 @@ describe("smoke runner", () => {
   /** A state file with the hostile tenant. Returns its path and the seeded objects. */
   async function seedStateFile(
     dir: string,
-    options: { staleIsofIndex?: boolean } = {}
+    options: { rejectUploadsPerAppName?: number; staleIsofIndex?: boolean } = {}
   ): Promise<{ statePath: string; seed: FakeTenantState }> {
     const statePath = path.join(dir, "fake-tenant.json");
     const tenant = createFakeGraphTenant();
     seedHostileTenant(tenant, PREFIX);
+    if (options.rejectUploadsPerAppName) tenant.rejectUploadsPerAppName = options.rejectUploadsPerAppName;
     tenant.staleIsofIndex = options.staleIsofIndex ?? false;
     await writeFakeTenantState(statePath, tenant);
     return { statePath, seed: tenant.exportState() };
@@ -156,7 +157,7 @@ describe("smoke runner", () => {
   async function runPhases(
     slice: SmokeRunRequest["slice"],
     categorySelections?: CategorySelections,
-    options: { staleIsofIndex?: boolean } = {}
+    options: { rejectUploadsPerAppName?: number; staleIsofIndex?: boolean } = {}
   ) {
     const dir = await newDir(slice);
     const { statePath, seed } = await seedStateFile(dir, options);
@@ -294,6 +295,29 @@ describe("smoke runner", () => {
     }
     expect(created.map((item) => item.name)).toEqual(expect.arrayContaining(["7-Zip", "Autopilot Branding (Cleanup)"]));
     expect(run.phases["delete-plan"].results.items.every((item) => item.outcome === "would-delete")).toBe(true);
+    expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
+  }, 180_000);
+
+  it("apps: recreates each app once when the first upload URL is rejected", async () => {
+    const names = ["7-Zip", "Autopilot Branding (Cleanup)"];
+    const selectedItems = names.map((name) => `${name} - ${TAG}`);
+    const run = await runPhases("apps", { win32Apps: { selectedItems } }, { rejectUploadsPerAppName: 1 });
+    expectIsolation(run);
+
+    expect(run.phases.create.results.items.map((item) => [item.name, item.outcome])).toEqual(names.map((name) => [name, "created"]));
+    const createRequests = run.phases.create.requests;
+    const appPosts = createRequests.filter((request) => request.method === "POST" && request.path === "/deviceAppManagement/mobileApps");
+    expect(appPosts).toHaveLength(4);
+    const appDeletes = createRequests.filter((request) => request.method === "DELETE");
+    expect(appDeletes.map((request) => request.path)).toHaveLength(2);
+    expect(appDeletes.filter((request) => request.path.includes("/contentVersions"))).toEqual([]);
+    // The created ids are the second app of each name, not the deleted first ones.
+    const deletedIds = new Set(appDeletes.map((request) => request.path.split("/").at(-1)));
+    expect(run.phases.create.createdIds.filter((entry) => deletedIds.has(entry.id))).toEqual([]);
+    expect(consoleLines.filter((line) => line.includes("[Win32] App attempt:"))).toEqual([
+      "[Win32] App attempt: attempt=1/3 reason=azureStorageUriRenewalFailed appCleanup=deleted",
+      "[Win32] App attempt: attempt=1/3 reason=azureStorageUriRenewalFailed appCleanup=deleted",
+    ]);
     expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
   }, 180_000);
 

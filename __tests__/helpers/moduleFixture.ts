@@ -43,8 +43,10 @@ export const WIN32_UPLOAD = {
   terminalStateSuffixes: ["Failed", "TimedOut"],
   sameUrlAuthRetries: 1,
   sameUrlAuthRetryDelayMs: 2000,
-  contentAttempts: 3,
+  appAttempts: 3,
+  appRemovalWaitDelaysMs: [2000, 4000, 8000, 16000, 30000],
   renewalRefusedMessage: "SAS renewal can not be started",
+  contentNotCommittedMessage: "cannot be updated before the first content version is committed",
 };
 
 export function createModule(files: Record<string, string | Buffer> = MODULE_FILES): string {

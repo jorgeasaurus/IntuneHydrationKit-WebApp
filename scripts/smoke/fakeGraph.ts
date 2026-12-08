@@ -4,8 +4,10 @@
  * engine reads and writes, the organization, licence and service principal reads, and records every request (each
  * $batch sub-request as its own entry). It fails every request that it does not know: the request
  * is recorded in `unhandled` and the fetch rejects.
- * Win32 apps get the content version, file and commit sequence of Intune, and the Azure Blob
- * block uploads to the signed URLs that the fake hands out are accepted and kept.
+ * Win32 apps get the content version, file, renewUpload and commit sequence of Intune, and the Azure Blob
+ * block uploads to the signed URLs that the fake hands out are accepted and kept. Like Intune, the fake
+ * refuses a second content version of an app that has no committed version, refuses a second
+ * renewUpload, and does not support a DELETE of a content version.
  * A Conditional Access policy that targets agents gets the 400 / 1267 answer of a tenant without
  * a Microsoft Agent 365 or Microsoft 365 E7 licence.
  * With `staleIsofIndex` on, a list with an isof() filter shows only the seeded objects, as the live
@@ -18,7 +20,7 @@ import { GRAPH_COLLECTIONS } from "./collections";
 const GRAPH_ORIGIN = "https://graph.microsoft.com";
 const MOBILE_APPS = "/deviceAppManagement/mobileApps";
 const CONDITIONAL_ACCESS = "/identity/conditionalAccess/policies";
-const CONTENT_PATH = /^\/deviceAppManagement\/mobileApps\/([^/]+)\/microsoft\.graph\.win32LobApp\/contentVersions(?:\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(commit))?)?)?)?$/;
+const CONTENT_PATH = /^\/deviceAppManagement\/mobileApps\/([^/]+)\/microsoft\.graph\.win32LobApp\/contentVersions(?:\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(commit|renewUpload))?)?)?)?$/;
 const BLOB_HOST = "fakestorage.blob.core.windows.net";
 
 /** Child collections that a create may write under an object that the same run created. */
@@ -73,6 +75,9 @@ export interface FakeContentFile {
   sizeEncrypted: number;
   uploadState: string;
   azureStorageUri: string;
+  /** Azure Storage answers 403 AuthenticationFailed to every upload to this file's URL. */
+  rejectUpload: boolean;
+  renewals: number;
 }
 
 /**
@@ -88,12 +93,15 @@ export interface FakeTenantState {
   seededIds: string[];
   nextSeed: number;
   nextNew: number;
+  /** See FakeGraphTenant.rejectUploadsPerAppName. */
+  rejectUploadsPerAppName?: number;
   staleIsofIndex?: boolean;
 }
 
 interface FakeResponse {
   status: number;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 export interface FakeGraphTenant {
@@ -109,6 +117,11 @@ export interface FakeGraphTenant {
   contentFiles: Map<string, FakeContentFile>;
   /** Committed Azure blobs by path, for example "/content/file-1". */
   blobs: Map<string, Uint8Array>;
+  /**
+   * For each app display name, Azure Storage rejects the uploads of the first K apps with 403 AuthenticationFailed,
+   * and their renewUpload ends in azureStorageUriRenewalFailed. 0 or absent: no upload is rejected.
+   */
+  rejectUploadsPerAppName?: number;
   /** True: a list with an isof() filter does not show the objects that were added after the seed. */
   staleIsofIndex: boolean;
   /** Fetch for Graph URLs and the signed upload URLs. Other URLs are unhandled. */
@@ -118,6 +131,18 @@ export interface FakeGraphTenant {
   seededIds(): Set<string>;
   /** The tenant as a JSON value that createFakeGraphTenant can load again. */
   exportState(): FakeTenantState;
+}
+
+/** The Intune 400 that refuses a second content version of an app without a committed version. */
+const CONTENT_NOT_COMMITTED_MESSAGE = "The mobile app content cannot be updated before the first content version is committed.";
+/** The Intune 400 that refuses a renewUpload after a failed renewal. */
+const RENEWAL_REFUSED_MESSAGE =
+  "SAS renewal can not be started until status for SAS request or prior a renewal has transitioned to 'Success'.";
+
+/** A 400 in the shape that Intune sends: the message is a JSON text with the zero operation ID. */
+function intuneBadRequest(message: string): FakeResponse {
+  const intuneMessage = `${message} - Operation ID (for customer support): 00000000-0000-0000-0000-000000000000`;
+  return { status: 400, body: { error: { code: "BadRequest", message: JSON.stringify({ _version: 3, Message: intuneMessage }) } } };
 }
 
 function notFound(): FakeResponse {
@@ -166,6 +191,8 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
   const contentFiles = new Map<string, FakeContentFile>();
   const blobs = new Map<string, Uint8Array>();
   const stagedBlocks = new Map<string, Uint8Array>();
+  const contentVersionsByApp = new Map<string, number>();
+  const uploadsByAppName = new Map<string, number>();
   let nextSeed = state?.nextSeed ?? 1;
   let nextNew = state?.nextNew ?? 1;
 
@@ -179,17 +206,29 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
 
   /** contentVersions, files, a file read and commit, on an app that exists. */
   function handleContent(method: string, [, appId, versionId, fileId, action]: string[], body: unknown): FakeResponse {
-    if (!objects[MOBILE_APPS].some((app) => app.id === appId)) return notFound();
-    if (method === "POST" && !versionId) return { status: 201, body: { id: `new-${nextNew++}` } };
+    const app = objects[MOBILE_APPS].find((candidate) => candidate.id === appId);
+    if (!app) return notFound();
+    if (method === "DELETE") return { status: 501, body: { error: { code: "NotImplemented", message: "Not implemented" } } };
+    if (method === "POST" && !versionId) {
+      const versions = contentVersionsByApp.get(appId) ?? 0;
+      if (versions > 0 && !app.committedContentVersion) return intuneBadRequest(CONTENT_NOT_COMMITTED_MESSAGE);
+      contentVersionsByApp.set(appId, versions + 1);
+      return { status: 201, body: { id: `new-${nextNew++}` } };
+    }
     if (method === "POST" && versionId && !fileId) {
       const id = `new-${nextNew++}`;
       const { sizeEncrypted } = body as { sizeEncrypted: number };
+      const appName = String(app.displayName);
+      const uploads = uploadsByAppName.get(appName) ?? 0;
+      uploadsByAppName.set(appName, uploads + 1);
       const file = {
         id,
         appId,
         sizeEncrypted,
         uploadState: "azureStorageUriRequestSuccess",
         azureStorageUri: `https://${BLOB_HOST}/content/${id}?sv=fake&sig=fake-signature`,
+        rejectUpload: uploads < (tenant.rejectUploadsPerAppName ?? 0),
+        renewals: 0,
       };
       contentFiles.set(id, file);
       return { status: 201, body: { id } };
@@ -197,6 +236,12 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
     const file = fileId ? contentFiles.get(fileId) : undefined;
     if (!file || file.appId !== appId) return notFound();
     if (method === "GET" && !action) return { status: 200, body: file };
+    if (method === "POST" && action === "renewUpload") {
+      file.renewals += 1;
+      if (file.renewals > 1) return intuneBadRequest(RENEWAL_REFUSED_MESSAGE);
+      file.uploadState = "azureStorageUriRenewalFailed";
+      return { status: 204 };
+    }
     if (method === "POST" && action === "commit") {
       const blob = blobs.get(new URL(file.azureStorageUri).pathname);
       file.uploadState = blob?.byteLength === file.sizeEncrypted ? "commitFileSuccess" : "commitFileFailed";
@@ -207,8 +252,9 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
 
   /** Put Block and Put Block List on a signed URL that a content file has. */
   function handleBlob(method: string, url: URL, body: unknown): FakeResponse {
-    const signed = [...contentFiles.values()].some((file) => file.azureStorageUri.split("?")[0] === `${url.origin}${url.pathname}`);
-    if (method !== "PUT" || !signed) throw new Error("not a signed upload URL");
+    const file = [...contentFiles.values()].find((candidate) => candidate.azureStorageUri.split("?")[0] === `${url.origin}${url.pathname}`);
+    if (method !== "PUT" || !file) throw new Error("not a signed upload URL");
+    if (file.rejectUpload) return { status: 403, body: "", headers: { "x-ms-error-code": "AuthenticationFailed" } };
     const comp = url.searchParams.get("comp");
     if (comp === "block") {
       stagedBlocks.set(`${url.pathname}|${url.searchParams.get("blockid")}`, new Uint8Array(body as Uint8Array));
@@ -289,10 +335,10 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
     throw new Error(`unsupported ${method} ${path}`);
   }
 
-  function respond({ status, body }: FakeResponse): Response {
+  function respond({ status, body, headers }: FakeResponse): Response {
     return status === 204
-      ? new Response(null, { status })
-      : new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+      ? new Response(null, { status, headers })
+      : new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
   }
 
   const fakeFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -331,6 +377,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
   }) as typeof fetch;
 
   const tenant: FakeGraphTenant = {
+    rejectUploadsPerAppName: state?.rejectUploadsPerAppName,
     objects,
     organizations,
     subscribedSkus,
@@ -356,6 +403,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
         seededIds: [...seeded],
         nextSeed,
         nextNew,
+        rejectUploadsPerAppName: tenant.rejectUploadsPerAppName,
         staleIsofIndex: tenant.staleIsofIndex,
       }),
   };

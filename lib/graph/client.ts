@@ -85,7 +85,8 @@ export function addErrorNote(error: unknown, note: string): Error {
   return result;
 }
 
-function isNotFoundError(error: unknown): boolean {
+/** True for a Graph 404, or a 400 that says ResourceNotFound. */
+export function isNotFoundError(error: unknown): boolean {
   const { status, message } = (error ?? {}) as { status?: number; message?: string };
   return status === 404 || (status === 400 && /resourcenotfound/i.test(message ?? ""));
 }
@@ -114,7 +115,8 @@ export class GraphClient {
     this.runControls = controls;
   }
 
-  private wait(ms: number): Promise<"completed" | "cancelled"> {
+  /** Waits through the run controls when they are attached, so cancel and pause apply. "cancelled" when the run was cancelled. */
+  wait(ms: number): Promise<"completed" | "cancelled"> {
     if (this.runControls) return this.runControls.wait(ms);
     return new Promise((resolve) => setTimeout(() => resolve("completed"), ms));
   }
