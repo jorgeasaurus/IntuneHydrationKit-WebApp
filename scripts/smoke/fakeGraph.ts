@@ -10,6 +10,8 @@
  * renewUpload, and does not support a DELETE of a content version.
  * A Conditional Access policy that targets agents gets the 400 / 1267 answer of a tenant without
  * a Microsoft Agent 365 or Microsoft 365 E7 licence.
+ * With `staleIsofIndex` on, a list with an isof() filter shows only the seeded objects, as the live
+ * tenant did when the isof() list did not show the apps that the run created.
  */
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -93,6 +95,7 @@ export interface FakeTenantState {
   nextNew: number;
   /** See FakeGraphTenant.rejectUploadsPerAppName. */
   rejectUploadsPerAppName?: number;
+  staleIsofIndex?: boolean;
 }
 
 interface FakeResponse {
@@ -119,6 +122,8 @@ export interface FakeGraphTenant {
    * and their renewUpload ends in azureStorageUriRenewalFailed. 0 or absent: no upload is rejected.
    */
   rejectUploadsPerAppName?: number;
+  /** True: a list with an isof() filter does not show the objects that were added after the seed. */
+  staleIsofIndex: boolean;
   /** Fetch for Graph URLs and the signed upload URLs. Other URLs are unhandled. */
   fetch: typeof fetch;
   /** Add objects with ids "seed-<n>". Returns the added objects. */
@@ -144,11 +149,21 @@ function notFound(): FakeResponse {
   return { status: 404, body: { error: { code: "ResourceNotFound", message: "Resource not found" } } };
 }
 
-/** The "startswith(displayName,'X') or ..." filter of the groups prefetch, or the isof() filter of the Win32 app list. */
-function applyStartsWithFilter(items: TenantObject[], filter: string | null): TenantObject[] {
+/**
+ * The "startswith(displayName,'X') or ..." filter of the groups prefetch, or an isof() filter.
+ * With a stale isof() index, an isof() filter shows only the seeded objects.
+ */
+function applyStartsWithFilter(
+  items: TenantObject[],
+  filter: string | null,
+  staleIsof: { stale: boolean; seeded: ReadonlySet<string> }
+): TenantObject[] {
   if (!filter) return items;
   const isOf = /^isof\('microsoft\.graph\.(\w+)'\)$/.exec(filter);
-  if (isOf) return items.filter((item) => item["@odata.type"] === `#microsoft.graph.${isOf[1]}`);
+  if (isOf) {
+    const indexed = staleIsof.stale ? items.filter((item) => staleIsof.seeded.has(item.id)) : items;
+    return indexed.filter((item) => item["@odata.type"] === `#microsoft.graph.${isOf[1]}`);
+  }
   const prefixes = [...filter.matchAll(/startswith\(displayName,'([^']*)'\)/g)].map((match) => match[1].toLowerCase());
   if (prefixes.length === 0) throw new Error(`fakeGraphTenant: unsupported $filter ${filter}`);
   return items.filter((item) => {
@@ -285,7 +300,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
     const item = id ? items.find((candidate) => candidate.id === id) : undefined;
 
     if (method === "GET" && !id) {
-      const listed = applyStartsWithFilter(items, parsed.searchParams.get("$filter"));
+      const listed = applyStartsWithFilter(items, parsed.searchParams.get("$filter"), { stale: tenant.staleIsofIndex, seeded });
       // The notification reference check expands the noncompliance actions of each policy.
       const expandsActions = parsed.searchParams.get("$expand")?.startsWith("scheduledActionsForRule");
       return {
@@ -370,6 +385,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
     unhandled,
     contentFiles,
     blobs,
+    staleIsofIndex: state?.staleIsofIndex ?? false,
     fetch: fakeFetch,
     seed(collection, entries) {
       const added = entries.map((entry) => ({ ...entry, id: `seed-${nextSeed++}` }));
@@ -388,6 +404,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
         nextSeed,
         nextNew,
         rejectUploadsPerAppName: tenant.rejectUploadsPerAppName,
+        staleIsofIndex: tenant.staleIsofIndex,
       }),
   };
   return tenant;

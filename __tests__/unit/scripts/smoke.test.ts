@@ -142,12 +142,13 @@ describe("smoke runner", () => {
   /** A state file with the hostile tenant. Returns its path and the seeded objects. */
   async function seedStateFile(
     dir: string,
-    options: { rejectUploadsPerAppName?: number } = {}
+    options: { rejectUploadsPerAppName?: number; staleIsofIndex?: boolean } = {}
   ): Promise<{ statePath: string; seed: FakeTenantState }> {
     const statePath = path.join(dir, "fake-tenant.json");
     const tenant = createFakeGraphTenant();
     seedHostileTenant(tenant, PREFIX);
     if (options.rejectUploadsPerAppName) tenant.rejectUploadsPerAppName = options.rejectUploadsPerAppName;
+    tenant.staleIsofIndex = options.staleIsofIndex ?? false;
     await writeFakeTenantState(statePath, tenant);
     return { statePath, seed: tenant.exportState() };
   }
@@ -156,7 +157,7 @@ describe("smoke runner", () => {
   async function runPhases(
     slice: SmokeRunRequest["slice"],
     categorySelections?: CategorySelections,
-    options: { rejectUploadsPerAppName?: number } = {}
+    options: { rejectUploadsPerAppName?: number; staleIsofIndex?: boolean } = {}
   ) {
     const dir = await newDir(slice);
     const { statePath, seed } = await seedStateFile(dir, options);
@@ -317,6 +318,15 @@ describe("smoke runner", () => {
       "[Win32] App attempt: attempt=1/3 reason=azureStorageUriRenewalFailed appCleanup=deleted",
       "[Win32] App attempt: attempt=1/3 reason=azureStorageUriRenewalFailed appCleanup=deleted",
     ]);
+    expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
+  }, 180_000);
+
+  it("apps: plans and deletes its apps when the isof() list does not show new apps", async () => {
+    const run = await runPhases("apps", undefined, { staleIsofIndex: true });
+    expectIsolation(run);
+
+    expect(run.phases.create.results.items.filter((item) => item.outcome === "created")).toHaveLength(20);
+    expect(run.phases["delete-plan"].results.items.every((item) => item.outcome === "would-delete")).toBe(true);
     expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
   }, 180_000);
 
