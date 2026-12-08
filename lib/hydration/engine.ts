@@ -415,7 +415,7 @@ async function executeSequentialTasks(
 /**
  * Fail before any request when the prefix configuration of the run is not the one that the
  * caller expects, or, in strict mode, when a task name does not have the run prefix (the
- * queue was built with another prefix).
+ * queue was built with another prefix). A Win32 app name has the run suffix instead.
  */
 function assertRunPrefix(tasks: HydrationTask[], context: ExecutionContext): void {
   const prefix = getImportPrefix();
@@ -431,12 +431,24 @@ function assertRunPrefix(tasks: HydrationTask[], context: ExecutionContext): voi
     );
   }
   if (!strict) return;
-  const unprefixed = tasks.filter((task) => !task.itemName.startsWith(prefix));
+  const unprefixed = tasks.filter(
+    (task) => !isRunVisibleName(task.itemName, task.category === "win32Apps" ? "suffix" : "prefix")
+  );
   if (unprefixed.length > 0) {
     throw new Error(
       `${unprefixed.length} task(s) do not have the run prefix "${prefix}", for example "${unprefixed[0].itemName}". ` +
         "Build the task queue again after the prefix is configured."
     );
+  }
+  // The prefetch filters the tenant lists that it reads, but uses a list that the caller supplies as it is.
+  for (const { key } of TENANT_CACHE_PREFETCHES) {
+    const foreign = context[key]?.find((item) => !isRunVisibleName(getTenantObjectName(item)));
+    if (foreign) {
+      throw new Error(
+        `The supplied tenant list ${key} holds "${getTenantObjectName(foreign)}", which does not have the run prefix "${prefix}". ` +
+          "Leave the list unset in strict prefix mode, so that the run reads it."
+      );
+    }
   }
 }
 

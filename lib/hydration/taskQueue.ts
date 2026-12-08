@@ -48,7 +48,8 @@ function attachAutopilotBrandingCustomization(
   const customization = options?.categorySelections?.win32Apps?.autopilotBranding;
   if (operationMode !== "create" || !customization) return tasks;
   return tasks.map((task) =>
-    task.category === "win32Apps" && task.itemName === Templates.AUTOPILOT_BRANDING_WIN32_APP.displayName
+    task.category === "win32Apps" &&
+    Templates.getWin32AppTemplateByName(task.itemName)?.id === Templates.AUTOPILOT_BRANDING_WIN32_APP.id
       ? { ...task, autopilotBranding: customization }
       : task,
   );

@@ -3,6 +3,8 @@ import {
   addHydrationMarker,
   HYDRATION_MARKER,
   HYDRATION_MARKER_LEGACY,
+  isRunVisibleName,
+  isStrictPrefix,
 } from "@/lib/utils/hydrationMarker";
 import { IntuneWinPackage } from "@/lib/win32/intuneWinPackage";
 import { KIT_TEMPLATE_ID_NOTE, Win32AppTemplate } from "@/templates/win32Apps";
@@ -127,13 +129,38 @@ async function waitForUploadState(
   throw new Error(`Timed out waiting for Win32 content state ${desiredState}.`);
 }
 
+/**
+ * Sends one upload request of the /api/win32-upload relay (a POST with the encrypted package
+ * and the relay headers) and returns the relay response.
+ */
+export type Win32UploadRelay = (request: RequestInit) => Promise<Response>;
+
+/** The browser posts to the relay route of this site. */
+const fetchUploadRelay: Win32UploadRelay = (request) => fetch("/api/win32-upload", request);
+let uploadRelay = fetchUploadRelay;
+
+/**
+ * Send the Win32 package uploads of the following runs through another relay, for example
+ * the route handler called in the same process by a script. Returns a function that restores
+ * the previous relay.
+ */
+export function configureWin32UploadRelay(relay: Win32UploadRelay): () => void {
+  const previous = uploadRelay;
+  uploadRelay = relay;
+  return () => {
+    uploadRelay = previous;
+  };
+}
+
 async function uploadToAzureStorage(
+  client: GraphClient,
   uploadUri: string,
   contentFileEndpoint: string,
   content: Blob
 ): Promise<void> {
-  const accessToken = await getAccessToken();
-  const response = await fetch("/api/win32-upload", {
+  // The relay confirms the upload target with this token, so it must be the token of the client's requests.
+  const accessToken = client.hasTokenProvider ? await client.getAccessToken() : await getAccessToken();
+  const response = await uploadRelay({
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -162,7 +189,7 @@ async function uploadWithRenewal(
   let currentUploadUri = uploadUri;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      await uploadToAzureStorage(currentUploadUri, contentFileEndpoint, content);
+      await uploadToAzureStorage(client, currentUploadUri, contentFileEndpoint, content);
       return;
     } catch (error) {
       if (!(error instanceof AzureUploadAuthorizationError) || attempt === 3) {
@@ -245,14 +272,21 @@ export async function createWin32AppFromPackage(
   detectionScript: string,
   iconBase64?: string
 ): Promise<Win32LobApp> {
+  // After a lost response, a strict run takes only an app with the exact template name and the kit markers.
   const app = await client.postNoRetry<Win32LobApp>(
     APPS_ENDPOINT,
     buildWin32LobAppPayload(template, template.packageFileName, detectionScript, iconBase64),
-    "beta"
+    "beta",
+    (found) =>
+      !isStrictPrefix() ||
+      (typeof found.displayName === "string" &&
+        isWin32AppNameMatch(found.displayName, template.displayName) &&
+        isOwnedWin32App(found as unknown as Win32LobApp))
   );
   try {
     const contentEndpoint = `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`;
     const contentVersion = await client.postNoRetry<ContentVersion>(contentEndpoint, {}, "beta");
+    // The content version is new and belongs to the app this run created, so every file in it is the run's own.
     const contentFile = await client.postNoRetry<ContentFile>(
       `${contentEndpoint}/${contentVersion.id}/files`,
       {
@@ -263,7 +297,8 @@ export async function createWin32AppFromPackage(
         manifest: null,
         isDependency: false,
       },
-      "beta"
+      "beta",
+      () => true
     );
     const contentFileEndpoint = `${contentEndpoint}/${contentVersion.id}/files/${contentFile.id}`;
     const uploadTarget = await waitForUploadState(client, contentFileEndpoint, "azureStorageUriRequestSuccess");
@@ -336,7 +371,20 @@ export function isOwnedWin32App(app: Win32LobApp): boolean {
   return hasFullHydrationMarker && hasKitAppMarker;
 }
 
-export function getWin32AppDisplayNameVariants(displayName: string): string[] {
+/**
+ * True when a tenant app has the name of a template, for the create and delete lookups. With the
+ * default prefix the template name and its [IHD] variants match in any case. In strict prefix
+ * mode only the exact template name matches, which has the run suffix ("7-Zip - [smoke-web]").
+ */
+export function isWin32AppNameMatch(appDisplayName: string, templateDisplayName: string): boolean {
+  if (isStrictPrefix()) {
+    return isRunVisibleName(appDisplayName, "suffix") && appDisplayName === templateDisplayName;
+  }
+  return getWin32AppDisplayNameVariants(templateDisplayName).includes(appDisplayName.toLowerCase());
+}
+
+/** The [IHD] name variants of the default prefix, lower case. */
+function getWin32AppDisplayNameVariants(displayName: string): string[] {
   const suffix = " - [IHD]";
   const trimmedName = displayName.trim();
   const baseName = trimmedName.toLowerCase().endsWith(suffix.toLowerCase())
@@ -347,12 +395,13 @@ export function getWin32AppDisplayNameVariants(displayName: string): string[] {
     .map((name) => name.toLowerCase());
 }
 
+/** An app of an older kit version, known by its exact properties. Never in strict prefix mode. */
 export function isLegacyOwnedWin32App(
   app: Win32LobApp,
   template: Win32AppTemplate
 ): boolean {
   const fingerprint = template.legacyOwnership;
-  if (!fingerprint) return false;
+  if (!fingerprint || isStrictPrefix()) return false;
 
   return (
     app["@odata.type"] === "#microsoft.graph.win32LobApp" &&

@@ -48,7 +48,11 @@ export async function readIntuneWinPackage(file: Blob | ArrayBuffer): Promise<In
     throw new Error("Detection.xml was not found in the supplied .intunewin package.");
   }
 
-  const document = new DOMParser().parseFromString(textDecoder.decode(detectionEntry.content), "application/xml");
+  const XmlParser = globalThis.DOMParser as typeof DOMParser | undefined;
+  if (!XmlParser) {
+    throw new Error("Reading a .intunewin package needs DOMParser. Outside a browser, set globalThis.DOMParser first.");
+  }
+  const document = new XmlParser().parseFromString(textDecoder.decode(detectionEntry.content), "application/xml");
   if (document.querySelector("parsererror")) {
     throw new Error("The supplied .intunewin package contains invalid Detection.xml metadata.");
   }
