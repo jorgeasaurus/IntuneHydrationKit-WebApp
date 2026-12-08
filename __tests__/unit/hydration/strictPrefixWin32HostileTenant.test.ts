@@ -449,4 +449,24 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
       ALL_BASE_NAMES.map((name) => `${name}${DEFAULT_SUFFIX}`)
     );
   });
+  it("recreates an app after a rejected upload, and delete finds the recreated app", async () => {
+    resets.push(configureImportPrefix({ prefix: SMOKE, strict: true }));
+    fake.rejectUploadsPerAppName = 1;
+
+    const [created] = await run("create", { baseNames: ["7-Zip"] });
+
+    expect(created, created.error).toMatchObject({ status: "success", attempts: 2 });
+    const posts = appPosts(fake);
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).toEqual(posts[0].body);
+    expect(createdApps(fake).map((app) => app.id)).toEqual([created.createdObject?.id]);
+    expect(writes(fake.requests).filter((request) => request.method === "DELETE").map(appIdOf)).toEqual([appIdOf(posts[0])]);
+    expect(fake.requests.filter((request) => request.method === "DELETE" && request.path.includes("/contentVersions"))).toEqual([]);
+
+    const [deleted] = await run("delete", { baseNames: ["7-Zip"] });
+
+    expect(deleted, deleted.error).toMatchObject({ status: "success" });
+    expect(createdApps(fake)).toEqual([]);
+    expect(requestsOnSeeds(fake)).toEqual([]);
+  });
 });

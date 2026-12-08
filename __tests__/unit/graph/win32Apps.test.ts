@@ -47,7 +47,7 @@ describe("createWin32AppFromPackage", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const app = await createWin32AppFromPackage(
+    const { app, attempts } = await createWin32AppFromPackage(
       client as never,
       SEVEN_ZIP_WIN32_APP,
       {
@@ -70,6 +70,7 @@ describe("createWin32AppFromPackage", () => {
     );
 
     expect(app.id).toBe("app-id");
+    expect(attempts).toBe(1);
     expect(postNoRetry).toHaveBeenCalledWith(
       "/deviceAppManagement/mobileApps",
       expect.objectContaining({
@@ -210,80 +211,131 @@ describe("createWin32AppFromPackage", () => {
   const RENEWAL_FAILED = "azureStorageUriRenewalFailed";
   const RENEWAL_PENDING = "azureStorageUriRenewalPending";
   const RENEWAL_SUCCESS = "azureStorageUriRenewalSuccess";
-  const APP_ENDPOINT = "/deviceAppManagement/mobileApps/app-id";
-  const CONTENT_ENDPOINT = `${APP_ENDPOINT}/microsoft.graph.win32LobApp/contentVersions`;
-  const fileEndpoint = (version: number) => `${CONTENT_ENDPOINT}/content-${version}/files/file-id`;
-  const initialUri = (version: number) => `https://fakeacct01.blob.core.windows.net/c/content-${version}?sig=FAKESIG`;
-  const renewedUri = (version: number) => `https://fakeacct01.blob.core.windows.net/c/content-${version}-renewed?sig=FAKESIG`;
+  const APPS_ENDPOINT = "/deviceAppManagement/mobileApps";
+  const appEndpoint = (app: number) => `${APPS_ENDPOINT}/app-${app}`;
+  const contentEndpoint = (app: number) => `${appEndpoint(app)}/microsoft.graph.win32LobApp/contentVersions`;
+  const fileEndpoint = (app: number) => `${contentEndpoint(app)}/content-1/files/file-id`;
+  const initialUri = (app: number) => `https://fakeacct01.blob.core.windows.net/c/app-${app}?sig=FAKESIG`;
+  const renewedUri = (app: number) => `https://fakeacct01.blob.core.windows.net/c/app-${app}-renewed?sig=FAKESIG`;
   /** The message that GraphClient gives for the 400 that Intune returned in run 48127398997. */
   const RENEWAL_REFUSED_MESSAGE =
     '[400] {\r\n  "_version": 3,\r\n  "Message": "SAS renewal can not be started until status for SAS request or prior a renewal ' +
     "has transitioned to 'Success'. - Operation ID (for customer support): 00000000-0000-0000-0000-000000000000 - " +
     'Activity ID: 11111111-1111-1111-1111-111111111111"\r\n}';
+  /** The 400 that Intune returned in run 48138769281 for a second content version of an uncommitted app. */
+  const CONTENT_NOT_COMMITTED_MESSAGE =
+    '[400] {\r\n  "_version": 3,\r\n  "Message": "The mobile app content cannot be updated before the first content version ' +
+    "is committed. - Operation ID (for customer support): 00000000-0000-0000-0000-000000000000 - " +
+    'Activity ID: 11111111-1111-1111-1111-111111111111"\r\n}';
 
-  /** What one content version of the fake tenant does. */
-  interface VersionScript {
-    /** Relay answers for this version's file, in order, then "ok". */
+  /** What one app of the fake tenant does. */
+  interface AppScript {
+    /** Relay answers for this app's content file, in order, then "ok". */
     relay?: Array<"ok" | "authFailed" | "failed">;
     /** States that the reads give after renewUpload (the last one repeats), or the Graph error of renewUpload. */
     renewal?: string[] | "refused" | Error;
     /** A read in azureStorageUriRenewalSuccess gives the rejected URI again. */
     keepUri?: boolean;
+    /** POST contentVersions answers the 400 that says that the first content version is not committed. */
+    contentNotCommitted?: boolean;
+    /** A read of the app by ID fails with this error before the app is deleted. */
+    readError?: Error;
+    /** The app DELETE fails with this error. */
+    deleteError?: Error;
+    /** Reads by ID that still give the app after its DELETE. */
+    visibleAfterDelete?: number;
+    /** Reads of the app list that still list the app after its DELETE. */
+    listedAfterDelete?: number;
   }
 
   /**
-   * A fake Intune tenant behind the Graph client and the relay. Each POST to contentVersions makes content-1,
-   * content-2, and so on, and each version follows its entry in `versions`. The relay finds the version from the
-   * content file endpoint header.
+   * A fake Intune tenant behind the Graph client and the relay. Each app POST makes app-1, app-2, and so on,
+   * and each app follows its entry in `apps`. Every request is recorded with the fake time it was sent at.
    */
-  function fakeTenant({
-    initialState = "azureStorageUriRequestSuccess",
-    versions = [{}] as VersionScript[],
-    deleteVersionError = undefined as Error | undefined,
-  } = {}) {
-    let versionCount = 0;
+  function fakeTenant({ initialState = "azureStorageUriRequestSuccess", apps = [{}] as AppScript[] } = {}) {
+    const requests: Array<{ request: string; at: number }> = [];
+    const record = (method: string, endpoint: string) => requests.push({ request: `${method} ${endpoint}`, at: Date.now() });
+    const appBodies: unknown[] = [];
+    const tenantApps: Array<{ deleted: boolean; reads: number; lists: number }> = [];
     const files = new Map<number, { reads: string[]; uri: string; relay: Array<"ok" | "authFailed" | "failed"> }>();
-    const versionOf = (endpoint: string) => Number(/contentVersions\/content-(\d+)/.exec(endpoint)?.[1]);
-    const script = (version: number) => versions[version - 1] ?? {};
+    const appOf = (endpoint: string) => Number(/mobileApps\/app-(\d+)/.exec(endpoint)?.[1]);
+    const script = (app: number) => apps[app - 1] ?? {};
     const client = {
-      postNoRetry: vi.fn(async (endpoint: string) => {
-        if (endpoint === "/deviceAppManagement/mobileApps") return { id: "app-id" };
-        if (endpoint === CONTENT_ENDPOINT) {
-          versionCount += 1;
-          return { id: `content-${versionCount}` };
+      postNoRetry: vi.fn(async (endpoint: string, body: unknown) => {
+        record("POST", endpoint);
+        if (endpoint === APPS_ENDPOINT) {
+          appBodies.push(body);
+          tenantApps.push({ deleted: false, reads: 0, lists: 0 });
+          return { id: `app-${tenantApps.length}` };
         }
-        const version = versionOf(endpoint);
-        files.set(version, { reads: [initialState], uri: initialUri(version), relay: [...(script(version).relay ?? [])] });
+        const app = appOf(endpoint);
+        if (endpoint === contentEndpoint(app)) {
+          if (script(app).contentNotCommitted) {
+            throw Object.assign(new Error(CONTENT_NOT_COMMITTED_MESSAGE), { status: 400 });
+          }
+          return { id: "content-1" };
+        }
+        files.set(app, { reads: [initialState], uri: initialUri(app), relay: [...(script(app).relay ?? [])] });
         return { id: "file-id" };
       }),
       get: vi.fn(async (endpoint: string) => {
-        const version = versionOf(endpoint);
-        const file = files.get(version)!;
+        record("GET", endpoint);
+        const app = appOf(endpoint);
+        if (endpoint === appEndpoint(app)) {
+          const state = tenantApps[app - 1];
+          if (!state.deleted) {
+            if (script(app).readError) throw script(app).readError;
+            return { id: `app-${app}` };
+          }
+          if (state.reads < (script(app).visibleAfterDelete ?? 0)) {
+            state.reads += 1;
+            return { id: `app-${app}` };
+          }
+          throw Object.assign(new Error(`[404] ${endpoint} was not found.`), { status: 404 });
+        }
+        const file = files.get(app)!;
         const uploadState = file.reads.length > 1 ? file.reads.shift()! : file.reads[0];
-        if (uploadState === RENEWAL_SUCCESS && !script(version).keepUri) file.uri = renewedUri(version);
+        if (uploadState === RENEWAL_SUCCESS && !script(app).keepUri) file.uri = renewedUri(app);
         return { id: "file-id", uploadState, azureStorageUri: file.uri };
       }),
+      getCollection: vi.fn(async (endpoint: string) => {
+        record("GET", endpoint);
+        return tenantApps.flatMap((state, index) => {
+          if (state.deleted) {
+            if (state.lists >= (script(index + 1).listedAfterDelete ?? 0)) return [];
+            state.lists += 1;
+          }
+          return [{ id: `app-${index + 1}`, displayName: SEVEN_ZIP_WIN32_APP.displayName }];
+        });
+      }),
       postAction: vi.fn(async (endpoint: string) => {
-        const version = versionOf(endpoint);
-        const file = files.get(version)!;
-        if (endpoint === `${fileEndpoint(version)}/renewUpload`) {
-          const renewal = script(version).renewal;
-          if (renewal === undefined) throw new Error(`No renewal outcome for content-${version}.`);
+        record("POST", endpoint);
+        const app = appOf(endpoint);
+        const file = files.get(app)!;
+        if (endpoint === `${fileEndpoint(app)}/renewUpload`) {
+          const renewal = script(app).renewal;
+          if (renewal === undefined) throw new Error(`No renewal outcome for app-${app}.`);
           if (renewal === "refused") throw Object.assign(new Error(RENEWAL_REFUSED_MESSAGE), { status: 400 });
           if (renewal instanceof Error) throw renewal;
           file.reads = [...renewal];
-        } else if (endpoint === `${fileEndpoint(version)}/commit`) {
+        } else if (endpoint === `${fileEndpoint(app)}/commit`) {
           file.reads = ["commitFileSuccess"];
         }
         return {};
       }),
-      patch: vi.fn().mockResolvedValue({}),
+      patch: vi.fn(async (endpoint: string) => {
+        record("PATCH", endpoint);
+        return {};
+      }),
       delete: vi.fn(async (endpoint: string) => {
-        if (deleteVersionError && endpoint.includes("/contentVersions/")) throw deleteVersionError;
+        record("DELETE", endpoint);
+        const app = appOf(endpoint);
+        if (script(app).deleteError) throw script(app).deleteError;
+        if (endpoint === appEndpoint(app)) tenantApps[app - 1].deleted = true;
       }),
     };
     const relay = vi.fn(async (_url: string, request: RequestInit & { headers: Record<string, string> }) => {
-      const answer = files.get(versionOf(request.headers["x-intune-content-file-endpoint"]))!.relay.shift();
+      const answer = files.get(appOf(request.headers["x-intune-content-file-endpoint"]))!.relay.shift();
       if (answer === "authFailed") {
         return Response.json(
           {
@@ -301,41 +353,42 @@ describe("createWin32AppFromPackage", () => {
       return new Response(null, { status: 204 });
     });
     vi.stubGlobal("fetch", relay);
-    const postsTo = (suffix: string) =>
-      client.postNoRetry.mock.calls.filter(([endpoint]) => endpoint === suffix).length;
-    const renewCalls = () =>
-      client.postAction.mock.calls.map(([endpoint]) => endpoint).filter((endpoint) => endpoint.endsWith("/renewUpload"));
+    const sent = () => requests.map(({ request }) => request);
+    const count = (request: string) => sent().filter((line) => line === request).length;
+    const renewCalls = () => sent().filter((line) => line.endsWith("/renewUpload"));
     const relayUrls = () => relay.mock.calls.map(([, request]) => request.headers["x-intune-upload-url"]);
-    const deletes = () => client.delete.mock.calls.map(([endpoint]) => endpoint);
+    const deletes = () => sent().filter((line) => line.startsWith("DELETE "));
     const warnings = () => vi.mocked(console.warn).mock.calls.map(([line]) => line);
-    return { client, relay, postsTo, renewCalls, relayUrls, deletes, warnings };
+    return { client, relay, requests, sent, count, appBodies, renewCalls, relayUrls, deletes, warnings };
   }
+
+  type FakeTenant = ReturnType<typeof fakeTenant>;
 
   /** Runs the create on fake timers and gives its settled result. */
   async function createOnFakeTimers(client: unknown) {
     vi.useFakeTimers();
     const settled = createWin32AppFromPackage(client as never, SEVEN_ZIP_WIN32_APP, packageFile(), "detected").then(
-      (app) => ({ app, error: undefined as unknown }),
-      (error: unknown) => ({ app: undefined, error })
+      (result) => ({ result, error: undefined as unknown }),
+      (error: unknown) => ({ result: undefined, error })
     );
     await vi.runAllTimersAsync();
     return settled;
   }
 
-  /** Expects a create that published content version `version` and removed only the versions before it. */
-  function expectPublishedVersion(fake: ReturnType<typeof fakeTenant>, version: number) {
-    expect(fake.postsTo("/deviceAppManagement/mobileApps")).toBe(1);
-    expect(fake.postsTo(CONTENT_ENDPOINT)).toBe(version);
-    expect(fake.client.postAction).toHaveBeenCalledWith(`${fileEndpoint(version)}/commit`, expect.anything(), "beta");
+  /** Expects that app `app` got one content version, was committed, and published that version. */
+  function expectPublishedApp(fake: FakeTenant, app: number) {
+    expect(fake.count(`POST ${contentEndpoint(app)}`)).toBe(1);
+    expect(fake.count(`POST ${fileEndpoint(app)}/commit`)).toBe(1);
+    expect(fake.client.patch).toHaveBeenCalledTimes(1);
     expect(fake.client.patch).toHaveBeenCalledWith(
-      APP_ENDPOINT,
-      expect.objectContaining({ committedContentVersion: `content-${version}` }),
+      appEndpoint(app),
+      expect.objectContaining({ committedContentVersion: "content-1" }),
       "beta"
     );
-    expect(fake.deletes()).toEqual(
-      Array.from({ length: version - 1 }, (_, index) => `${CONTENT_ENDPOINT}/content-${index + 1}`)
-    );
   }
+
+  const appAttemptLine = (attempt: number, reason: string, cleanup = "deleted") =>
+    `[Win32] App attempt: attempt=${attempt}/3 reason=${reason} appCleanup=${cleanup}`;
 
   it.each([
     "azureStorageUriRequestFailed",
@@ -350,18 +403,20 @@ describe("createWin32AppFromPackage", () => {
 
     expect(error).toMatchObject({ name: "Win32UploadStateError", uploadState: state });
     expect((error as Error).message).toBe(`Intune reported Win32 content upload state ${state}.`);
-    expect(fake.client.get).toHaveBeenCalledTimes(1);
-    expect(fake.postsTo(CONTENT_ENDPOINT)).toBe(1);
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+    expect(fake.count(`GET ${fileEndpoint(1)}`)).toBe(1);
+    expect(fake.deletes()).toEqual([`DELETE ${appEndpoint(1)}`]);
   });
 
   it("renews an expired Azure upload URL before committing content", async () => {
-    const fake = fakeTenant({ versions: [{ relay: ["authFailed"], renewal: [RENEWAL_PENDING, RENEWAL_SUCCESS] }] });
+    const fake = fakeTenant({ apps: [{ relay: ["authFailed"], renewal: [RENEWAL_PENDING, RENEWAL_SUCCESS] }] });
 
-    const { app, error } = await createOnFakeTimers(fake.client);
+    const { result, error } = await createOnFakeTimers(fake.client);
 
     expect(error).toBeUndefined();
-    expect(app?.id).toBe("app-id");
-    expect(fake.renewCalls()).toEqual([`${fileEndpoint(1)}/renewUpload`]);
+    expect(result?.app.id).toBe("app-1");
+    expect(result?.attempts).toBe(1);
+    expect(fake.renewCalls()).toEqual([`POST ${fileEndpoint(1)}/renewUpload`]);
     expect(fake.relayUrls()).toEqual([initialUri(1), renewedUri(1)]);
     expect(fake.relay).toHaveBeenLastCalledWith(
       "/api/win32-upload",
@@ -374,130 +429,169 @@ describe("createWin32AppFromPackage", () => {
         },
       })
     );
-    expectPublishedVersion(fake, 1);
-  });
-
-  it("uploads a fresh content version on the same app after renewUpload is refused", async () => {
-    const fake = fakeTenant({ versions: [{ relay: ["authFailed"], renewal: "refused" }, {}] });
-
-    const { app, error } = await createOnFakeTimers(fake.client);
-
-    expect(error).toBeUndefined();
-    expect(app?.id).toBe("app-id");
-    expect(fake.renewCalls()).toEqual([`${fileEndpoint(1)}/renewUpload`]);
-    expect(fake.relayUrls()).toEqual([initialUri(1), initialUri(2)]);
-    expectPublishedVersion(fake, 2);
-    expect(fake.warnings()).toEqual([
-      "[Win32] Upload content attempt: attempt=1/3 reason=renewalRefused contentVersionCleanup=deleted",
-    ]);
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+    expect(fake.deletes()).toEqual([]);
+    expectPublishedApp(fake, 1);
   });
 
   it.each([
-    [RENEWAL_FAILED, [RENEWAL_PENDING, RENEWAL_FAILED]],
-    ["azureStorageUriRenewalTimedOut", ["azureStorageUriRenewalTimedOut"]],
-  ])("uploads a fresh content version after %s and does not renew again", async (reason, renewal) => {
-    const fake = fakeTenant({ versions: [{ relay: ["authFailed"], renewal }, {}] });
+    ["renewalRefused", { relay: ["authFailed"], renewal: "refused" }],
+    [RENEWAL_FAILED, { relay: ["authFailed"], renewal: [RENEWAL_PENDING, RENEWAL_FAILED] }],
+    ["azureStorageUriRenewalTimedOut", { relay: ["authFailed"], renewal: ["azureStorageUriRenewalTimedOut"] }],
+    ["unchangedUri", { relay: ["authFailed"], renewal: [RENEWAL_SUCCESS], keepUri: true }],
+    ["renewedUrlRejected", { relay: ["authFailed", "authFailed"], renewal: [RENEWAL_SUCCESS] }],
+    ["contentNotCommitted", { contentNotCommitted: true }],
+  ] as Array<[string, AppScript]>)("creates a new app after the first app fails with %s", async (reason, firstApp) => {
+    const fake = fakeTenant({ apps: [firstApp, {}] });
 
-    const { error } = await createOnFakeTimers(fake.client);
-
-    expect(error).toBeUndefined();
-    expect(fake.renewCalls()).toEqual([`${fileEndpoint(1)}/renewUpload`]);
-    expect(fake.relayUrls()).toEqual([initialUri(1), initialUri(2)]);
-    expectPublishedVersion(fake, 2);
-    expect(fake.warnings()).toEqual([
-      `[Win32] Upload content attempt: attempt=1/3 reason=${reason} contentVersionCleanup=deleted`,
-    ]);
-  });
-
-  it("uploads a fresh content version when Intune renews to the rejected URL", async () => {
-    const fake = fakeTenant({ versions: [{ relay: ["authFailed"], renewal: [RENEWAL_SUCCESS], keepUri: true }, {}] });
-
-    const { error } = await createOnFakeTimers(fake.client);
+    const { result, error } = await createOnFakeTimers(fake.client);
 
     expect(error).toBeUndefined();
-    expect(fake.relayUrls()).toEqual([initialUri(1), initialUri(2)]);
-    expectPublishedVersion(fake, 2);
-    expect(fake.warnings()).toEqual([
-      "[Win32] Upload content attempt: attempt=1/3 reason=unchangedUri contentVersionCleanup=deleted",
-    ]);
+    expect(result?.app.id).toBe("app-2");
+    expect(result?.attempts).toBe(2);
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(2);
+    expect(fake.appBodies[1]).toEqual(fake.appBodies[0]);
+    for (const app of [1, 2]) {
+      expect(fake.count(`POST ${contentEndpoint(app)}`)).toBe(1);
+      expect(fake.count(`POST ${fileEndpoint(app)}/renewUpload`)).toBeLessThanOrEqual(1);
+    }
+    expect(fake.deletes()).toEqual([`DELETE ${appEndpoint(1)}`]);
+    expectPublishedApp(fake, 2);
+    expect(fake.warnings()).toEqual([appAttemptLine(1, reason)]);
   });
 
-  it("uploads a fresh content version when Azure rejects the renewed URL too", async () => {
-    const fake = fakeTenant({ versions: [{ relay: ["authFailed", "authFailed"], renewal: [RENEWAL_SUCCESS] }, {}] });
+  /** Three apps whose uploads all fail. */
+  const THREE_FAILED_APPS: AppScript[] = [
+    { relay: ["authFailed"], renewal: [RENEWAL_FAILED] },
+    { relay: ["authFailed"], renewal: "refused" },
+    { relay: ["authFailed"], renewal: [RENEWAL_PENDING, RENEWAL_FAILED] },
+  ];
 
-    const { error } = await createOnFakeTimers(fake.client);
-
-    expect(error).toBeUndefined();
-    expect(fake.renewCalls()).toEqual([`${fileEndpoint(1)}/renewUpload`]);
-    expect(fake.relayUrls()).toEqual([initialUri(1), renewedUri(1), initialUri(2)]);
-    expectPublishedVersion(fake, 2);
-    expect(fake.warnings()).toEqual([
-      "[Win32] Upload content attempt: attempt=1/3 reason=renewedUrlRejected contentVersionCleanup=deleted",
-    ]);
-  });
-
-  it("fails after 3 content attempts, names each attempt, and removes the app once", async () => {
-    const fake = fakeTenant({
-      versions: [
-        { relay: ["authFailed"], renewal: [RENEWAL_FAILED] },
-        { relay: ["authFailed"], renewal: "refused" },
-        { relay: ["authFailed"], renewal: [RENEWAL_PENDING, RENEWAL_FAILED] },
-      ],
-    });
+  it("fails after 3 app attempts, names each attempt, and deletes every app", async () => {
+    const fake = fakeTenant({ apps: THREE_FAILED_APPS });
 
     const { error } = await createOnFakeTimers(fake.client);
 
     expect(error).toMatchObject({
-      name: "Win32ContentAttemptsExhaustedError",
+      name: "Win32AppAttemptsExhaustedError",
       attempts: [RENEWAL_FAILED, "renewalRefused", RENEWAL_FAILED],
     });
     expect((error as Error).message).toBe(
-      "Win32 content upload failed: Azure Storage rejected the upload URL (403 AuthenticationFailed) in 3 of 3 content attempts. " +
+      "Win32 content upload failed in 3 of 3 app attempts. " +
         "Attempts: 1=azureStorageUriRenewalFailed, 2=renewalRefused, 3=azureStorageUriRenewalFailed " +
-        "(same-URL retries 1 of 1, one renewUpload per attempt)."
+        "(same-URL retries 1 per request, one renewUpload per attempt)."
     );
     expect((error as { status?: unknown }).status).toBeUndefined();
-    expect(getIncompleteWin32AppId(error)).toBe("app-id");
-    expect(fake.postsTo("/deviceAppManagement/mobileApps")).toBe(1);
-    expect(fake.postsTo(CONTENT_ENDPOINT)).toBe(3);
+    expect((error as { code?: unknown }).code).toBeUndefined();
+    expect(getIncompleteWin32AppId(error)).toBe("app-3");
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(3);
     expect(fake.renewCalls()).toHaveLength(3);
-    expect(fake.deletes()).toEqual([`${CONTENT_ENDPOINT}/content-1`, `${CONTENT_ENDPOINT}/content-2`, APP_ENDPOINT]);
+    expect(fake.deletes()).toEqual([1, 2, 3].map((app) => `DELETE ${appEndpoint(app)}`));
     expect(fake.client.patch).not.toHaveBeenCalled();
     expect(fake.warnings()).toEqual([
-      "[Win32] Upload content attempt: attempt=1/3 reason=azureStorageUriRenewalFailed contentVersionCleanup=deleted",
-      "[Win32] Upload content attempt: attempt=2/3 reason=renewalRefused contentVersionCleanup=deleted",
-      "[Win32] Upload content attempt: attempt=3/3 reason=azureStorageUriRenewalFailed contentVersionCleanup=skipped",
+      appAttemptLine(1, RENEWAL_FAILED),
+      appAttemptLine(2, "renewalRefused"),
+      appAttemptLine(3, RENEWAL_FAILED),
     ]);
   });
 
-  it("continues when the abandoned content version cannot be deleted", async () => {
+  it("never sends DELETE for a content version", async () => {
+    const fake = fakeTenant({ apps: THREE_FAILED_APPS });
+
+    await createOnFakeTimers(fake.client);
+
+    expect(fake.deletes().filter((line) => line.includes("/contentVersions"))).toEqual([]);
+    expect(fake.deletes()).toHaveLength(3);
+  });
+
+  it("waits until the deleted app is gone from GET and from the app list before the next POST", async () => {
     const fake = fakeTenant({
-      versions: [{ relay: ["authFailed"], renewal: "refused" }, {}],
-      deleteVersionError: Object.assign(new Error("[400] Bad request"), { status: 400 }),
+      apps: [{ relay: ["authFailed"], renewal: "refused", visibleAfterDelete: 1, listedAfterDelete: 1 }, {}],
     });
+
+    const { result, error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toBeUndefined();
+    expect(result?.app.id).toBe("app-2");
+    const deleteIndex = fake.sent().indexOf(`DELETE ${appEndpoint(1)}`);
+    const secondPostIndex = fake.sent().lastIndexOf(`POST ${APPS_ENDPOINT}`);
+    const wait = fake.requests.slice(deleteIndex, secondPostIndex + 1);
+    const listRequest = expect.stringMatching(/^GET \/deviceAppManagement\/mobileApps\?/);
+    expect(wait.map(({ request }) => request)).toEqual([
+      `DELETE ${appEndpoint(1)}`,
+      `GET ${appEndpoint(1)}`,
+      `GET ${appEndpoint(1)}`,
+      listRequest,
+      `GET ${appEndpoint(1)}`,
+      listRequest,
+      `POST ${APPS_ENDPOINT}`,
+    ]);
+    const deletedAt = wait[0].at;
+    expect(wait.map(({ at }) => at - deletedAt)).toEqual([0, 2000, 6000, 6000, 14000, 14000, 14000]);
+  });
+
+  it.each([
+    ["by ID", { visibleAfterDelete: 99 }],
+    ["in the app list", { listedAfterDelete: 99 }],
+  ] as Array<[string, AppScript]>)("fails without a new app when the deleted app stays in the tenant %s", async (_case, lag) => {
+    const fake = fakeTenant({ apps: [{ relay: ["authFailed"], renewal: "refused", ...lag }, {}] });
 
     const { error } = await createOnFakeTimers(fake.client);
 
-    expect(error).toBeUndefined();
-    expectPublishedVersion(fake, 2);
-    expect(fake.warnings()).toEqual([
-      "[Win32] Upload content attempt: attempt=1/3 reason=renewalRefused contentVersionCleanup=failed",
-    ]);
+    expect(error).toMatchObject({ name: "Win32AppRemovalError", attempts: ["renewalRefused"] });
+    expect((error as Error).message).toBe(
+      "Win32 content upload failed in app attempt 1 of 3 (renewalRefused). The deleted app app-1 was still in the " +
+        "tenant after 60 s, so no new app was created. Attempts: 1=renewalRefused."
+    );
+    expect(getIncompleteWin32AppId(error)).toBe("app-1");
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+    // One read before the DELETE, then one read per wait delay.
+    expect(fake.count(`GET ${appEndpoint(1)}`)).toBe(6);
+    expect(fake.warnings()).toEqual([appAttemptLine(1, "renewalRefused")]);
+  });
+
+  it("fails without a new app when the app could not be read before its delete", async () => {
+    const readError = Object.assign(new Error("[500] Internal error"), { status: 500 });
+    const fake = fakeTenant({ apps: [{ relay: ["authFailed"], renewal: "refused", readError }, {}] });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toMatchObject({ name: "Win32AppRemovalError", attempts: ["renewalRefused"] });
+    expect((error as Error).message).toBe(
+      "Win32 content upload failed in app attempt 1 of 3 (renewalRefused). The app app-1 could not be read before " +
+        "its delete, so its removal cannot be proven and no new app was created. Attempts: 1=renewalRefused."
+    );
+    expect(getIncompleteWin32AppId(error)).toBe("app-1");
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+    expect(fake.deletes()).toEqual([`DELETE ${appEndpoint(1)}`]);
+  });
+
+  it("does not create a new app when the app shell cannot be deleted", async () => {
+    const deleteError = Object.assign(new Error("[500] Internal error"), { status: 500 });
+    const fake = fakeTenant({ apps: [{ relay: ["authFailed"], renewal: "refused", deleteError }, {}] });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect((error as Error).message).toContain("could not be removed");
+    expect(error).toMatchObject({ attempts: ["renewalRefused"] });
+    expect(getIncompleteWin32AppId(error)).toBe("app-1");
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+    expect(fake.warnings()).toEqual([appAttemptLine(1, "renewalRefused", "failed")]);
   });
 
   it.each([
     ["a cancelled run during renewUpload", { relay: ["authFailed"], renewal: new RunCancelledError() }, "Cancelled by user"],
     ["another Graph error of renewUpload", { relay: ["authFailed"], renewal: Object.assign(new Error("[403] Forbidden"), { status: 403 }) }, "[403] Forbidden"],
     ["a generic relay failure", { relay: ["failed"] }, "Azure Storage upload failed."],
-  ] as Array<[string, VersionScript, string]>)("does not start a new content attempt after %s", async (_case, version, message) => {
-    const fake = fakeTenant({ versions: [version, {}] });
+  ] as Array<[string, AppScript, string]>)("does not create a new app after %s", async (_case, firstApp, message) => {
+    const fake = fakeTenant({ apps: [firstApp, {}] });
 
     const { error } = await createOnFakeTimers(fake.client);
 
     expect((error as Error).message).toBe(message);
-    expect(fake.postsTo(CONTENT_ENDPOINT)).toBe(1);
-    expect(fake.deletes()).toEqual([APP_ENDPOINT]);
-    expect(fake.warnings().filter((line) => String(line).includes("content attempt"))).toEqual([]);
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+    expect(fake.deletes()).toEqual([`DELETE ${appEndpoint(1)}`]);
+    expect(fake.warnings().filter((line) => String(line).includes("App attempt"))).toEqual([]);
   });
 
   function packageFile() {
@@ -543,7 +637,7 @@ describe("createWin32AppFromPackage", () => {
       const alreadyCommitted = Object.assign(new Error("[400] The file is already committed."), { status: 400 });
       const client = commitClient(alreadyCommitted, state);
 
-      const app = await createWin32AppFromPackage(client as never, SEVEN_ZIP_WIN32_APP, packageFile(), "detected");
+      const { app } = await createWin32AppFromPackage(client as never, SEVEN_ZIP_WIN32_APP, packageFile(), "detected");
 
       expect(app.id).toBe("app-id");
       expect(client.postAction).toHaveBeenCalledTimes(1);

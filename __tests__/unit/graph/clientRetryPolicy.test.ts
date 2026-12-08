@@ -183,6 +183,7 @@ describe('GraphClient retry policy', () => {
 
   describe('POST action', () => {
     const FILE = '/deviceAppManagement/mobileApps/app-1/microsoft.graph.win32LobApp/contentVersions/1/files/file-1'
+    const CONTENT_VERSIONS = '/deviceAppManagement/mobileApps/app-1/microsoft.graph.win32LobApp/contentVersions'
 
     it.each(['renewUpload', 'commit'])('retries a 5xx on %s and returns the next response, without a create check', async (action) => {
       let posts = 0
@@ -264,6 +265,21 @@ describe('GraphClient retry policy', () => {
       const { client, wait } = createClient()
 
       await expect(client.postAction(`${FILE}/renewUpload`, {})).rejects.toMatchObject({ status: 400 })
+      expect(posts).toBe(1)
+      expect(wait).not.toHaveBeenCalled()
+    })
+
+    it('does not retry the 400 that says the first content version is not committed', async () => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta${CONTENT_VERSIONS}`, () => {
+          posts++
+          return intune400('The mobile app content cannot be updated before the first content version is committed.')
+        })
+      )
+      const { client, wait } = createClient()
+
+      await expect(client.postAction(CONTENT_VERSIONS, {})).rejects.toMatchObject({ status: 400 })
       expect(posts).toBe(1)
       expect(wait).not.toHaveBeenCalled()
     })

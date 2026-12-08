@@ -93,7 +93,7 @@ describe("findTemplateDifferences", () => {
 
   it("reports a Win32 upload policy change in the module", () => {
     const { manifest, repoRoot } = syncedRepo();
-    const changedManifest = { ...manifest, win32Upload: { ...manifest.win32Upload, contentAttempts: 4 } };
+    const changedManifest = { ...manifest, win32Upload: { ...manifest.win32Upload, appAttempts: 4 } };
 
     expect(
       findTemplateDifferences({ manifest: changedManifest, repoRoot, overrides: [], excludedFiles: [] })
@@ -104,7 +104,17 @@ describe("findTemplateDifferences", () => {
     const { repoRoot, differences } = syncedRepo();
     const contractPath = path.join(repoRoot, "templates/generated/moduleContract.json");
     const contract = JSON.parse(readFileSync(contractPath, "utf8"));
-    write(repoRoot, "templates/generated/moduleContract.json", JSON.stringify({ ...contract, win32Upload: { ...contract.win32Upload, renewalAttempts: 3 } }));
+    write(repoRoot, "templates/generated/moduleContract.json", JSON.stringify({ ...contract, win32Upload: { ...contract.win32Upload, contentAttempts: 3 } }));
+
+    expect(differences()).toEqual(["changed: templates/generated/moduleContract.json"]);
+  });
+
+  it("reports a module contract that lacks contentNotCommittedMessage", () => {
+    const { repoRoot, differences } = syncedRepo();
+    const contractPath = path.join(repoRoot, "templates/generated/moduleContract.json");
+    const contract = JSON.parse(readFileSync(contractPath, "utf8"));
+    const { contentNotCommittedMessage: _removed, ...win32Upload } = contract.win32Upload;
+    write(repoRoot, "templates/generated/moduleContract.json", JSON.stringify({ ...contract, win32Upload }));
 
     expect(differences()).toEqual(["changed: templates/generated/moduleContract.json"]);
   });

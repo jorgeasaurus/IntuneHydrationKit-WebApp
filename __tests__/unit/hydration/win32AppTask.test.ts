@@ -118,7 +118,7 @@ describe("executeWin32AppTask", () => {
     vi.stubGlobal("fetch", fetchMock);
     mockReadIntuneWinPackage.mockResolvedValue(parsedPackage);
     const createdId = `created-${template.id}`;
-    mockCreateWin32AppFromPackage.mockResolvedValue({ id: createdId });
+    mockCreateWin32AppFromPackage.mockResolvedValue({ app: { id: createdId }, attempts: 1 });
 
     const context = createContext();
     const appTask = { ...task, id: template.id, itemName: template.displayName };
@@ -495,6 +495,58 @@ describe("executeWin32AppTask", () => {
     await expect(executeWin32AppTask(firstTask, { ...context, cachedWin32LobApps: undefined }))
       .resolves.toMatchObject({ skipped: true, error: "Already exists" });
     expect(mockCreateWin32AppFromPackage).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the attempts and the id of the recreated app", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("content")));
+    mockReadIntuneWinPackage.mockResolvedValue({ setupFile: getWin32AppTemplates()[0].setupFilePath });
+    mockCreateWin32AppFromPackage.mockResolvedValue({ app: { id: "app-2" }, attempts: 2 });
+    const appTask = { ...task, itemName: getWin32AppTemplates()[0].displayName };
+
+    const result = await executeWin32AppTask(appTask, createContext());
+
+    expect(result).toMatchObject({ success: true, skipped: false, createdId: "app-2", attempts: 2 });
+  });
+
+  it("keeps the session hint on the recreated app", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("content")));
+    mockReadIntuneWinPackage.mockResolvedValue({ setupFile: getWin32AppTemplates()[0].setupFilePath });
+    mockCreateWin32AppFromPackage.mockResolvedValue({ app: { id: "app-2" }, attempts: 2 });
+    const context = createContext();
+    const appTask = { ...task, itemName: getWin32AppTemplates()[0].displayName };
+    await executeWin32AppTask(appTask, context);
+
+    serveApps(context, [{
+      id: "app-2",
+      displayName: appTask.itemName,
+      description: "Imported by Intune Hydration Kit",
+      notes: "Imported from WinGet",
+    }]);
+    await expect(executeWin32AppTask(appTask, { ...context, cachedWin32LobApps: undefined }))
+      .resolves.toMatchObject({ skipped: true, error: "Already exists" });
+    expect(context.client.get).toHaveBeenCalledWith("/deviceAppManagement/mobileApps/app-2", "beta");
+    expect(mockCreateWin32AppFromPackage).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a failed result with attempts when all app attempts fail", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("content")));
+    mockReadIntuneWinPackage.mockResolvedValue({ setupFile: getWin32AppTemplates()[0].setupFilePath });
+    const exhausted = Object.assign(new Error("Win32 content upload failed in 3 of 3 app attempts."), {
+      attempts: ["azureStorageUriRenewalFailed", "renewalRefused", "azureStorageUriRenewalFailed"],
+      incompleteAppId: "app-3",
+    });
+    mockCreateWin32AppFromPackage.mockRejectedValue(exhausted);
+    const appTask = { ...task, itemName: getWin32AppTemplates()[0].displayName };
+
+    const result = await executeWin32AppTask(appTask, createContext());
+
+    expect(result).toEqual({
+      task: appTask,
+      success: false,
+      skipped: false,
+      error: "Win32 content upload failed in 3 of 3 app attempts.",
+      attempts: 3,
+    });
   });
 
   it("reports Not found, not a delete, when the only match is gone when it is read again", async () => {
