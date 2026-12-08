@@ -12,21 +12,21 @@ describe("WIN32_UPLOAD_POLICY", () => {
     expect(WIN32_UPLOAD_POLICY).toEqual(moduleContract.win32Upload);
   });
 
-  it("has every key with the type that the upload code reads", () => {
+  it("has exactly the keys that the upload code reads, with their types", () => {
     const policy = WIN32_UPLOAD_POLICY;
-    expect(policy.terminalStateSuffixes.length).toBeGreaterThan(0);
-    expect(policy.terminalStateSuffixes.every((suffix) => typeof suffix === "string" && suffix.length > 0)).toBe(true);
-    expect(policy.retryableRenewalState).toMatch(/^azureStorageUri\w+$/);
-    for (const key of [
+    expect(Object.keys(policy).sort()).toEqual([
+      "contentAttempts",
+      "renewalRefusedMessage",
       "sameUrlAuthRetries",
       "sameUrlAuthRetryDelayMs",
-      "renewalAttempts",
-      "renewalSettleMs",
-      "renewalCyclesPerFile",
-    ] as const) {
+      "terminalStateSuffixes",
+    ]);
+    expect(policy.terminalStateSuffixes.length).toBeGreaterThan(0);
+    expect(policy.terminalStateSuffixes.every((suffix) => typeof suffix === "string" && suffix.length > 0)).toBe(true);
+    for (const key of ["sameUrlAuthRetries", "sameUrlAuthRetryDelayMs"] as const) {
       expect(Number.isSafeInteger(policy[key]) && policy[key] >= 0, key).toBe(true);
     }
-    expect(policy.renewalBackoffMs).toHaveLength(policy.renewalAttempts - 1);
-    expect(policy.renewalBackoffMs.every((delay) => Number.isSafeInteger(delay) && delay >= 0)).toBe(true);
+    expect(Number.isSafeInteger(policy.contentAttempts) && policy.contentAttempts >= 1).toBe(true);
+    expect(policy.renewalRefusedMessage.trim().length).toBeGreaterThan(0);
   });
 });
