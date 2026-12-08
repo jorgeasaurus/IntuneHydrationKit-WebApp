@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { POST } from "@/app/api/win32-upload/route";
+import { maxDuration, POST } from "@/app/api/win32-upload/route";
+import { WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 
 const uploadUrl = "https://tenant.blob.core.windows.net/package?sig=secret-signature";
 const contentFileEndpoint = "/deviceAppManagement/mobileApps/app-id/microsoft.graph.win32LobApp/contentVersions/content-id/files/file-id";
@@ -280,6 +281,8 @@ describe("POST /api/win32-upload", () => {
     expect(logged).not.toContain("graph-access-token");
   });
 
+  const SAS_IDENTIFIER_NOT_FOUND = "SAS identifier cannot be found for specified signed identifier";
+
   function azureAuthenticationFailed(detail = "Signature did not match. String to sign used was secret-string-to-sign"): Response {
     return new Response(
       `<?xml version="1.0" encoding="utf-8"?><Error><Code>AuthenticationFailed</Code><Message>Server failed to authenticate the request.</Message><AuthenticationErrorDetail>${detail}</AuthenticationErrorDetail></Error>`,
@@ -306,12 +309,124 @@ describe("POST /api/win32-upload", () => {
     expect(fetchMock.mock.calls[2][0]).toBe(blockUrl);
   });
 
-  it("applies the same-URL retry to the block-list commit", async () => {
+  it("applies the backoff to the block-list commit", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(createGraphTargetResponse())
       .mockResolvedValueOnce(new Response(null, { status: 201 }))
       .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(azureAuthenticationFailed())
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(responsePromise).resolves.toMatchObject({ status: 204 });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    for (const call of fetchMock.mock.calls.slice(2)) expect(call[0]).toBe(`${uploadUrl}&comp=blocklist`);
+  });
+
+  it("recovers on the third same-URL retry and logs sameUrlTries 3 and secondsToSuccess 14", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T17:42:00Z"));
+    const sasUrl =
+      "https://fakeacct01.blob.core.windows.net/fakecontainer/fake.intunewin.bin?si=policy&sr=b&sv=2026-06-06&sig=secret-signature";
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse({ azureStorageUri: sasUrl }))
+      .mockResolvedValueOnce(azureAuthenticationFailed(SAS_IDENTIFIER_NOT_FOUND))
+      .mockResolvedValueOnce(azureAuthenticationFailed(SAS_IDENTIFIER_NOT_FOUND))
+      .mockResolvedValueOnce(azureAuthenticationFailed(SAS_IDENTIFIER_NOT_FOUND))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3]), {
+      ...authenticatedHeaders,
+      "x-intune-upload-url": sasUrl,
+    }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(responsePromise).resolves.toMatchObject({ status: 204 });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("[win32-upload]"),
+      expect.objectContaining({ phase: "sameUrlRetry", sameUrlTries: 2, azureAuthDetail: "signedIdentifierNotFound" })
+    );
+    expect(console.warn).toHaveBeenLastCalledWith(
+      "[win32-upload] Azure Storage accepted the upload URL after same-URL retries.",
+      {
+        operation: "block upload",
+        recovered: true,
+        sameUrlTries: 3,
+        secondsToSuccess: 14,
+        azureAuthDetail: "signedIdentifierNotFound",
+        host: "fakeacct01.blob.core.windows.net",
+        sasParams: "si,sig,sr,sv",
+      }
+    );
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    for (const secret of ["secret-signature", "sig=", "si=", "policy", "fakecontainer", "graph-access-token"]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+
+  it("uses all 5 same-URL retries and then asks for renewal", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockImplementation(async () => azureAuthenticationFailed())
+      .mockResolvedValueOnce(createGraphTargetResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.advanceTimersByTimeAsync(2000 + 4000 + 8000 + 16000 + 15999);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(1);
+    const response = await responsePromise;
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toMatchObject({ code: "azureStorageAuthorizationFailed", sameUrlRetries: 5 });
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(console.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("accepted the upload URL"),
+      expect.anything()
+    );
+  });
+
+  it("classifies an XML body with a BOM as signedIdentifierNotFound", async () => {
+    vi.useFakeTimers();
+    const xml =
+      '<?xml version="1.0" encoding="utf-8"?><Error><Code>AuthenticationFailed</Code>' +
+      "<Message>Server failed to authenticate the request. Make sure the value of Authorization header is formed correctly including the signature.\n" +
+      "RequestId:00000000-0000-0000-0000-000000000000\nTime:2026-12-08T22:00:00.0000000Z</Message>" +
+      "<AuthenticationErrorDetail>SAS identifier cannot be found for specified signed identifier</AuthenticationErrorDetail></Error>";
+    const body = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(xml)]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(new Response(body, { status: 403, headers: { "content-type": "application/xml" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
       .mockResolvedValueOnce(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -319,16 +434,28 @@ describe("POST /api/win32-upload", () => {
     await vi.runAllTimersAsync();
 
     await expect(responsePromise).resolves.toMatchObject({ status: 204 });
-    expect(fetchMock.mock.calls[2][0]).toBe(`${uploadUrl}&comp=blocklist`);
-    expect(fetchMock.mock.calls[3][0]).toBe(`${uploadUrl}&comp=blocklist`);
+    expect(console.warn).toHaveBeenCalledWith(
+      "[win32-upload] Azure Storage rejected the upload URL. Retrying the same URL.",
+      expect.objectContaining({
+        azureErrorCode: "AuthenticationFailed",
+        azureAuthDetail: "signedIdentifierNotFound",
+        phase: "initial",
+        sameUrlTries: 0,
+      })
+    );
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("SAS identifier");
   });
 
-  it("asks for renewal when the same-URL retry also gets 403", async () => {
+  it("exports a maxDuration that covers two full backoffs", () => {
+    const backoffMs = WIN32_UPLOAD_POLICY.sameUrlAuthRetryDelaysMs.reduce((sum, delay) => sum + delay, 0);
+    expect(maxDuration * 1000).toBeGreaterThanOrEqual(2 * backoffMs + 60_000);
+  });
+
+  it("asks for renewal when every same-URL retry also gets 403", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(createGraphTargetResponse())
-      .mockResolvedValueOnce(azureAuthenticationFailed())
-      .mockResolvedValueOnce(azureAuthenticationFailed());
+      .mockImplementation(async () => azureAuthenticationFailed())
+      .mockResolvedValueOnce(createGraphTargetResponse());
     vi.stubGlobal("fetch", fetchMock);
 
     const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
@@ -342,9 +469,9 @@ describe("POST /api/win32-upload", () => {
       operation: "block upload",
       azureStatus: 403,
       azureErrorCode: "AuthenticationFailed",
-      sameUrlRetries: 1,
+      sameUrlRetries: 5,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
   it("reads the Azure error code from the response body when the header is missing", async () => {
@@ -411,9 +538,8 @@ describe("POST /api/win32-upload", () => {
       "https://fakeacct01.blob.core.windows.net/fakecontainer/fake.intunewin.bin" +
       "?sv=2023-11-03&st=2026-12-08T17:40:00Z&se=2026-12-08T18:40:00Z&sr=b&sp=rw&sig=secret-signature";
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(createGraphTargetResponse({ azureStorageUri: sasUrl }))
-      .mockResolvedValueOnce(azureAuthenticationFailed())
-      .mockResolvedValueOnce(azureAuthenticationFailed());
+      .mockImplementation(async () => azureAuthenticationFailed())
+      .mockResolvedValueOnce(createGraphTargetResponse({ azureStorageUri: sasUrl }));
     vi.stubGlobal("fetch", fetchMock);
 
     const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3]), {
@@ -437,11 +563,11 @@ describe("POST /api/win32-upload", () => {
     };
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining("[win32-upload]"),
-      expect.objectContaining({ ...expectedFields, phase: "initial", sasExpiresInSeconds: 3480 })
+      expect.objectContaining({ ...expectedFields, phase: "initial", sameUrlTries: 0, sasExpiresInSeconds: 3480 })
     );
     expect(console.error).toHaveBeenCalledWith(
       "[win32-upload] Azure Storage request failed",
-      expect.objectContaining({ ...expectedFields, phase: "sameUrlRetry", sasExpiresInSeconds: 3478 })
+      expect.objectContaining({ ...expectedFields, phase: "sameUrlRetry", sameUrlTries: 5, sasExpiresInSeconds: 3434 })
     );
 
     const logged = JSON.stringify([vi.mocked(console.warn).mock.calls, vi.mocked(console.error).mock.calls]);
@@ -454,7 +580,7 @@ describe("POST /api/win32-upload", () => {
       operation: "block upload",
       azureStatus: 403,
       azureErrorCode: "AuthenticationFailed",
-      sameUrlRetries: 1,
+      sameUrlRetries: 5,
     });
   });
 

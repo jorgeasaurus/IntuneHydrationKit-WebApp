@@ -43,6 +43,8 @@ const CONTENT_FILE_ENDPOINT_PATTERN = /^\/deviceAppManagement\/mobileApps\/[A-Za
 const AZURE_BLOB_HOST_SUFFIX = ".blob.core.windows.net";
 
 export const runtime = "nodejs";
+// Seconds. A one-block package can wait the full same-URL backoff on the block PUT and again on the commit.
+export const maxDuration = 300;
 
 function isAzureBlobUploadUrl(value: string): boolean {
   try {
@@ -76,7 +78,7 @@ type UploadTargetAuthorization =
 
 type AzureOperation = "block upload" | "block-list commit";
 /** Closed set read from the AuthenticationErrorDetail of an Azure 401 or 403. The raw text is never kept. */
-type AzureAuthDetail = "signatureMismatch" | "timeWindow" | "other" | "";
+type AzureAuthDetail = "signedIdentifierNotFound" | "signatureMismatch" | "timeWindow" | "other" | "";
 
 /** Log fields of one failed Azure request. They contain no signature, path, query, or response text. */
 interface AzureFailureDiagnostics extends UploadUrlDiagnostics {
@@ -85,6 +87,8 @@ interface AzureFailureDiagnostics extends UploadUrlDiagnostics {
   azureErrorCode: string;
   azureAuthDetail: AzureAuthDetail;
   phase: "initial" | "sameUrlRetry";
+  /** Same-URL retries already sent for this request. */
+  sameUrlTries: number;
 }
 
 /** Azure Storage refused the request. The message never contains the signed URL. */
@@ -232,6 +236,7 @@ async function readAzureError(
   const azureErrorCode = /^[A-Za-z]{1,64}$/.test(rawCode) ? rawCode : "";
   const detail = body.match(/<AuthenticationErrorDetail>([\s\S]*?)<\/AuthenticationErrorDetail>/)?.[1];
   if (detail === undefined) return { azureErrorCode, azureAuthDetail: "" };
+  if (/SAS identifier cannot be found/i.test(detail)) return { azureErrorCode, azureAuthDetail: "signedIdentifierNotFound" };
   if (/Signature did not match/i.test(detail)) return { azureErrorCode, azureAuthDetail: "signatureMismatch" };
   if (/time frame|expir|start time/i.test(detail)) return { azureErrorCode, azureAuthDetail: "timeWindow" };
   return { azureErrorCode, azureAuthDetail: "other" };
@@ -239,7 +244,7 @@ async function readAzureError(
 
 /**
  * PUT to the signed upload URL with the shared retry policy. After a 403 AuthenticationFailed the same
- * PUT is sent again on the same URL, up to `sameUrlAuthRetries` times. Other failures are thrown.
+ * PUT is sent again on the same URL after each wait in `sameUrlAuthRetryDelaysMs`. Other failures are thrown.
  */
 async function putToAzure(
   uploadUrl: string,
@@ -247,25 +252,45 @@ async function putToAzure(
   operation: AzureOperation,
   init: RequestInit
 ): Promise<void> {
+  const delays = WIN32_UPLOAD_POLICY.sameUrlAuthRetryDelaysMs;
+  let firstFailureAt = 0;
+  let lastAuthDetail: AzureAuthDetail = "";
   for (let sameUrlRetries = 0; ; sameUrlRetries += 1) {
     const response = await fetchWithRetry(appendAzureQuery(uploadUrl, query), init);
-    if (response.ok) return;
+    if (response.ok) {
+      if (sameUrlRetries > 0) {
+        const { host, sasParams } = describeUploadUrl(uploadUrl);
+        console.warn("[win32-upload] Azure Storage accepted the upload URL after same-URL retries.", {
+          operation,
+          recovered: true,
+          sameUrlTries: sameUrlRetries,
+          secondsToSuccess: Math.round((Date.now() - firstFailureAt) / 100) / 10,
+          azureAuthDetail: lastAuthDetail,
+          host,
+          sasParams,
+        });
+      }
+      return;
+    }
 
+    if (sameUrlRetries === 0) firstFailureAt = Date.now();
     const diagnostics: AzureFailureDiagnostics = {
       operation,
       status: response.status,
       ...(await readAzureError(response)),
       phase: sameUrlRetries === 0 ? "initial" : "sameUrlRetry",
+      sameUrlTries: sameUrlRetries,
       ...describeUploadUrl(uploadUrl),
     };
+    lastAuthDetail = diagnostics.azureAuthDetail;
     const canRetrySameUrl =
       diagnostics.status === 403 &&
       diagnostics.azureErrorCode === "AuthenticationFailed" &&
-      sameUrlRetries < WIN32_UPLOAD_POLICY.sameUrlAuthRetries;
+      sameUrlRetries < delays.length;
     if (!canRetrySameUrl) throw new AzureStorageError(diagnostics, sameUrlRetries);
 
     console.warn("[win32-upload] Azure Storage rejected the upload URL. Retrying the same URL.", diagnostics);
-    await sleep(WIN32_UPLOAD_POLICY.sameUrlAuthRetryDelayMs);
+    await sleep(delays[sameUrlRetries]);
   }
 }
 

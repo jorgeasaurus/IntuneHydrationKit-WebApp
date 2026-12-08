@@ -109,7 +109,7 @@ export class Win32AppAttemptsExhaustedError extends Error {
     super(
       `Win32 content upload failed in ${attempts.length} of ${WIN32_UPLOAD_POLICY.appAttempts} app attempts. ` +
         `Attempts: ${formatAttempts(attempts)} ` +
-        `(same-URL retries ${WIN32_UPLOAD_POLICY.sameUrlAuthRetries} per request, one renewUpload per attempt).`
+        `(same-URL retries ${WIN32_UPLOAD_POLICY.sameUrlAuthRetryDelaysMs.length} per request, one renewUpload per attempt).`
     );
   }
 }

@@ -41,8 +41,7 @@ export const MODULE_FILES: Record<string, string> = {
 /** The module's Win32 upload policy, as in its catalog manifest. */
 export const WIN32_UPLOAD = {
   terminalStateSuffixes: ["Failed", "TimedOut"],
-  sameUrlAuthRetries: 1,
-  sameUrlAuthRetryDelayMs: 2000,
+  sameUrlAuthRetryDelaysMs: [2000, 4000, 8000, 16000, 16000],
   appAttempts: 3,
   appRemovalWaitDelaysMs: [2000, 4000, 8000, 16000, 30000],
   renewalRefusedMessage: "SAS renewal can not be started",
