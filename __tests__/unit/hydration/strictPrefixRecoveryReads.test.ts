@@ -20,7 +20,7 @@ describe("strict prefix: name lookups after a create", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    resetPrefix = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
+    resetPrefix = configureImportPrefix({ prefix: "[smokeweb] ", strict: true });
   });
 
   afterEach(() => {
@@ -33,12 +33,12 @@ describe("strict prefix: name lookups after a create", () => {
   it("recovers an App Protection create only with a policy that has the run prefix", async () => {
     const template = {
       "@odata.type": "#microsoft.graph.iosManagedAppProtection",
-      displayName: "[smoke-web] iOS App Protection",
+      displayName: "[smokeweb] iOS App Protection",
       description: HYDRATION_MARKER,
     } as AppProtectionPolicy;
     const postError = new Error("[503] Service unavailable");
-    const lookAlike = { id: "pre-existing", displayName: "[SMOKE-WEB] iOS App Protection", description: HYDRATION_MARKER };
-    const own = { id: "created", displayName: "[smoke-web] iOS App Protection", description: HYDRATION_MARKER };
+    const lookAlike = { id: "pre-existing", displayName: "[SMOKEWEB] iOS App Protection", description: HYDRATION_MARKER };
+    const own = { id: "created", displayName: "[smokeweb] iOS App Protection", description: HYDRATION_MARKER };
     const client = (ios: unknown[]) =>
       ({
         postNoRetry: vi.fn().mockRejectedValue(postError),
@@ -51,8 +51,8 @@ describe("strict prefix: name lookups after a create", () => {
 
   it("verifies a create with an unknown outcome only with an object that has the run prefix", async () => {
     vi.useFakeTimers();
-    const name = "[smoke-web] Windows - Dell Devices";
-    const lookAlike = { id: "pre-existing", displayName: "[SMOKE-WEB] Windows - Dell Devices" };
+    const name = "[smokeweb] Windows - Dell Devices";
+    const lookAlike = { id: "pre-existing", displayName: "[SMOKEWEB] Windows - Dell Devices" };
     const createWithList = async (list: unknown[]) => {
       vi.stubGlobal(
         "fetch",
@@ -80,32 +80,32 @@ describe("strict prefix: name lookups after a create", () => {
   });
 
   it("does not count a compliance policy without the run prefix as created", async () => {
-    const getCollection = vi.fn().mockResolvedValue([{ id: "pre-existing", displayName: "[SMOKE-WEB] Windows Compliance Policy" }]);
+    const getCollection = vi.fn().mockResolvedValue([{ id: "pre-existing", displayName: "[SMOKEWEB] Windows Compliance Policy" }]);
 
     await expect(
-      compliancePolicyExists({ getCollection } as unknown as GraphClient, "[smoke-web] Windows Compliance Policy")
+      compliancePolicyExists({ getCollection } as unknown as GraphClient, "[smokeweb] Windows Compliance Policy")
     ).resolves.toBe(false);
   });
 
   it("does not take the ID of a driver update profile without the run prefix", async () => {
     const client = {
       post: vi.fn().mockResolvedValue({}),
-      get: vi.fn().mockResolvedValue({ value: [{ id: "pre-existing", displayName: "[SMOKE-WEB] Windows Drivers" }] }),
+      get: vi.fn().mockResolvedValue({ value: [{ id: "pre-existing", displayName: "[SMOKEWEB] Windows Drivers" }] }),
     } as unknown as GraphClient;
 
     await expect(
-      createDriverUpdateProfile(client, { displayName: "[smoke-web] Windows Drivers", description: "" })
+      createDriverUpdateProfile(client, { displayName: "[smokeweb] Windows Drivers", description: "" })
     ).resolves.toEqual({ id: "" });
   });
 
   it("does not take the ID of a compliance policy without the run prefix after a 504", async () => {
     vi.useFakeTimers();
-    const name = "[smoke-web] Windows Compliance Policy";
+    const name = "[smokeweb] Windows Compliance Policy";
     cacheTemplates("compliance", [
       { "@odata.type": "#microsoft.graph.windows10CompliancePolicy", displayName: name, description: HYDRATION_MARKER },
     ]);
     const list = [
-      { id: "pre-existing", displayName: "[SMOKE-WEB] Windows Compliance Policy" },
+      { id: "pre-existing", displayName: "[SMOKEWEB] Windows Compliance Policy" },
       { id: "created", displayName: name },
     ];
     const client = {

@@ -69,14 +69,14 @@ const CIS_COLLECTIONS: Partial<Record<CISPolicyType, { collection: string; nameK
   SecurityIntent: { collection: "/deviceManagement/intents", nameKey: "displayName" },
 };
 
-/** The tag with the case of every letter swapped ("[smoke-web]" → "[SMOKE-WEB]"), or undefined for a tag without a letter. */
+/** The tag with the case of every letter swapped ("[smokeweb]" → "[SMOKEWEB]"), or undefined for a tag without a letter. */
 function swapCase(tag: string): string | undefined {
   const swapped = [...tag].map((char) => (char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase())).join("");
   return swapped === tag ? undefined : swapped;
 }
 
 /**
- * Seed the hostile objects for a run with this prefix, for example "[smoke-web] ". Throws when a
+ * Seed the hostile objects for a run with this prefix, for example "[smokeweb] ". Throws when a
  * seeded object is smoke-named for the run's tag: the run could take it for its own.
  */
 export function seedHostileTenant(fake: FakeGraphTenant, prefix: string): void {

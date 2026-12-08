@@ -15,7 +15,7 @@ import { HYDRATION_MARKER, configureImportPrefix } from "@/lib/utils/hydrationMa
 import type { CompliancePolicy, DeviceFilter } from "@/types/graph";
 import type { HydrationTask } from "@/types/hydration";
 
-const SMOKE = "[smoke-web] ";
+const SMOKE = "[smokeweb] ";
 const SCRIPTS = "/deviceManagement/deviceComplianceScripts";
 const POLICIES = "/deviceManagement/deviceCompliancePolicies";
 const MARKED = `Seeded - ${HYDRATION_MARKER}`;
@@ -174,13 +174,13 @@ describe("strict prefix: ownership checks", () => {
       const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
       vi.stubGlobal("fetch", fetchMock);
 
-      const result = executeTasks(deleteTask(SMOKE), context([filter(`[SMOKE-WEB] ${filterName}`)])).then(
+      const result = executeTasks(deleteTask(SMOKE), context([filter(`[SMOKEWEB] ${filterName}`)])).then(
         () => undefined,
         (error: Error) => error
       );
       await vi.runAllTimersAsync();
 
-      expect((await result)?.message).toMatch(/cachedFilters.*"\[SMOKE-WEB\] Windows - Dell Devices"/);
+      expect((await result)?.message).toMatch(/cachedFilters.*"\[SMOKEWEB\] Windows - Dell Devices"/);
       expect(fetchMock).not.toHaveBeenCalled();
     });
   });

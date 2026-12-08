@@ -130,6 +130,19 @@ describe("lib/graph/enrollment", () => {
     });
   });
 
+  it.each([
+    ["the displayName, from a hyphenated run prefix", { displayName: "[smoke-web] Default Autopilot Deployment Profile" }, /displayName .*hyphen/],
+    ["the displayName, from the template", { displayName: "[IHD] Self-Deploy Profile" }, /displayName .*hyphen/],
+    ["the description", { description: "User driven - standard user" }, /description .*hyphen/],
+  ])("refuses an Autopilot profile with a hyphen in %s before any request", async (_case, overrides, message) => {
+    const post = vi.fn();
+
+    await expect(
+      createEnrollmentProfile({ post } as unknown as GraphClient, makeAutopilotProfile(overrides))
+    ).rejects.toThrow(message);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("detects profile types, names, and existence across all enrollment variants", async () => {
     const getCollection = vi
       .fn()

@@ -33,7 +33,7 @@ export function isStrictPrefix(): boolean {
 export function configureImportPrefix(configuration: { prefix: string; strict: boolean }): () => void {
   const { prefix, strict } = configuration;
   if (!IMPORT_PREFIX_PATTERN.test(prefix)) {
-    throw new Error(`Import prefix "${prefix}" is not valid. Use a bracketed tag and one space, for example "[smoke-web] ".`);
+    throw new Error(`Import prefix "${prefix}" is not valid. Use a bracketed tag and one space, for example "[smokeweb] ".`);
   }
   if (prefix !== IMPORT_PREFIX && !strict) {
     throw new Error(`Import prefix "${prefix}" needs strict matching.`);

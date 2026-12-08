@@ -45,8 +45,8 @@ vi.mock("@/lib/utils/hydrationMarker", async (importOriginal) => {
   };
 });
 
-const PREFIX = "[smoke-web] ";
-const TAG = "[smoke-web]";
+const PREFIX = "[smokeweb] ";
+const TAG = "[smokeweb]";
 const CLIENT_ID = "11111111-2222-4333-8444-555555555555";
 const OTHER_TENANT_ID = "99999999-8888-4777-8666-555555555555";
 
@@ -375,8 +375,8 @@ describe("smoke runner", () => {
     expect(result.results.aborted).toBe(false);
     const [item] = result.results.items;
     const target = Object.values(seed.objects).flat().find((object) => object.id === item.id);
-    expect(target?.displayName).toBe("[SMOKE-WEB] Intune - Windows Devices");
-    expect(lines).toContain(`  ${JSON.stringify("[SMOKE-WEB] Intune - Windows Devices")}`);
+    expect(target?.displayName).toBe("[SMOKEWEB] Intune - Windows Devices");
+    expect(lines).toContain(`  ${JSON.stringify("[SMOKEWEB] Intune - Windows Devices")}`);
     expect(writes(result.requests)).toEqual([]);
   });
 
@@ -402,7 +402,7 @@ describe("smoke runner", () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.results).toMatchObject({ aborted: true, abortMessage: expect.stringContaining("The write gate refused 1 request(s)") });
-    expect(lines).toContain(`  ${JSON.stringify("[SMOKE-WEB] Intune - Windows Devices")}`);
+    expect(lines).toContain(`  ${JSON.stringify("[SMOKEWEB] Intune - Windows Devices")}`);
   });
 
   describe("an object that a create made but whose response was lost", () => {
@@ -604,7 +604,7 @@ describe("smoke runner", () => {
     };
 
     it.each([
-      ["[smoke-web] ", "[SMOKE-WEB] "],
+      ["[smokeweb] ", "[SMOKEWEB] "],
       ["[SMOKE] ", "[smoke] "],
       ["[Smoke1] ", "[sMOKE1] "],
       ["[123] ", undefined],

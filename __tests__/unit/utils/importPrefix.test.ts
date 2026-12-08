@@ -30,12 +30,12 @@ describe("import prefix run configuration", () => {
   });
 
   it("sets the prefix and strict matching, and the returned function restores the previous values", () => {
-    reset = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
+    reset = configureImportPrefix({ prefix: "[smokeweb] ", strict: true });
 
-    expect(getImportPrefix()).toBe("[smoke-web] ");
+    expect(getImportPrefix()).toBe("[smokeweb] ");
     expect(isStrictPrefix()).toBe(true);
-    expect(addImportPrefix("Windows Devices")).toBe("[smoke-web] Windows Devices");
-    expect(addImportPrefix("[smoke-web] Windows Devices")).toBe("[smoke-web] Windows Devices");
+    expect(addImportPrefix("Windows Devices")).toBe("[smokeweb] Windows Devices");
+    expect(addImportPrefix("[smokeweb] Windows Devices")).toBe("[smokeweb] Windows Devices");
 
     reset();
     reset = undefined;
@@ -44,7 +44,13 @@ describe("import prefix run configuration", () => {
     expect(addImportPrefix("Windows Devices")).toBe("[IHD] Windows Devices");
   });
 
-  it.each(["[smoke-web]", "smoke-web ", "[smoke web] ", "[-smoke] ", "[] ", "[a-very-long-tag-name-x] ", "[smoke-web]  "])(
+  it("accepts a prefix with a hyphen", () => {
+    reset = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
+
+    expect(addImportPrefix("Windows Devices")).toBe("[smoke-web] Windows Devices");
+  });
+
+  it.each(["[smokeweb]", "smokeweb ", "[smoke web] ", "[-smoke] ", "[] ", "[a-very-long-tag-name-x] ", "[smokeweb]  "])(
     "rejects the prefix %j",
     (prefix) => {
       expect(() => configureImportPrefix({ prefix, strict: true })).toThrow(/not valid/);
@@ -53,15 +59,15 @@ describe("import prefix run configuration", () => {
   );
 
   it("rejects a custom prefix without strict matching", () => {
-    expect(() => configureImportPrefix({ prefix: "[smoke-web] ", strict: false })).toThrow(/needs strict matching/);
+    expect(() => configureImportPrefix({ prefix: "[smokeweb] ", strict: false })).toThrow(/needs strict matching/);
     expect(getImportPrefix()).toBe(IMPORT_PREFIX);
   });
 
   it("in strict mode shows only names that start with the run prefix", () => {
-    reset = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
+    reset = configureImportPrefix({ prefix: "[smokeweb] ", strict: true });
 
-    expect(isRunVisibleName("[smoke-web] Windows Devices")).toBe(true);
-    for (const name of ["Windows Devices", "[IHD] Windows Devices", "[SMOKE-WEB] Windows Devices", " [smoke-web] Windows Devices", undefined, null]) {
+    expect(isRunVisibleName("[smokeweb] Windows Devices")).toBe(true);
+    for (const name of ["Windows Devices", "[IHD] Windows Devices", "[SMOKEWEB] Windows Devices", " [smokeweb] Windows Devices", undefined, null]) {
       expect(isRunVisibleName(name), String(name)).toBe(false);
     }
   });
@@ -77,20 +83,20 @@ describe("import prefix run configuration", () => {
     expect(hasConditionalAccessHydrationMarker("Require MFA [Imported by Intune Hydration Kit]")).toBe(true);
     expect(hasConditionalAccessHydrationMarker("[IHD] Require MFA")).toBe(true);
 
-    reset = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
+    reset = configureImportPrefix({ prefix: "[smokeweb] ", strict: true });
 
-    expect(hasConditionalAccessHydrationMarker("[smoke-web] Require MFA")).toBe(true);
+    expect(hasConditionalAccessHydrationMarker("[smokeweb] Require MFA")).toBe(true);
     expect(hasConditionalAccessHydrationMarker("[IHD] Require MFA")).toBe(false);
     expect(hasConditionalAccessHydrationMarker("Require MFA [Imported by Intune Hydration Kit]")).toBe(false);
     expect(hasConditionalAccessHydrationMarker("Require MFA [Intune Hydration Kit]")).toBe(false);
-    expect(normalizeConditionalAccessPolicyName("[smoke-web] Require MFA")).toBe("require mfa");
+    expect(normalizeConditionalAccessPolicyName("[smokeweb] Require MFA")).toBe("require mfa");
   });
 
   it("in strict mode marks a notification template only by the run prefix and a kit name", () => {
-    reset = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
-    const kitNames = ["[smoke-web] First Alert"];
+    reset = configureImportPrefix({ prefix: "[smokeweb] ", strict: true });
+    const kitNames = ["[smokeweb] First Alert"];
 
-    expect(hasNotificationTemplateMarker("[smoke-web] First Alert", kitNames)).toBe(true);
+    expect(hasNotificationTemplateMarker("[smokeweb] First Alert", kitNames)).toBe(true);
     expect(hasNotificationTemplateMarker("[IHD] First Alert", kitNames)).toBe(false);
     expect(hasNotificationTemplateMarker("First Alert", kitNames)).toBe(false);
   });
@@ -107,7 +113,7 @@ describe("template cache and the run prefix", () => {
     expect(getCachedTemplates("prefix-test")).toBeNull();
 
     cacheTemplates("prefix-test", [{ displayName: "[IHD] Windows Devices", name: "[IHD] Linux" }]);
-    const resetSmoke = configureImportPrefix({ prefix: "[smoke-web] ", strict: true });
+    const resetSmoke = configureImportPrefix({ prefix: "[smokeweb] ", strict: true });
     expect(getCachedTemplates("prefix-test")).toBeNull();
 
     resetSmoke();

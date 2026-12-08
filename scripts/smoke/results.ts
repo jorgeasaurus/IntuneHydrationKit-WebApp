@@ -92,7 +92,7 @@ export interface RunMetadata {
   toolSha: string | null;
 }
 
-/** The smoke tag of a prefix: "[smoke-web] " → "[smoke-web]". */
+/** The smoke tag of a prefix: "[smokeweb] " → "[smokeweb]". */
 export function getSmokeTag(prefix: string): string {
   return prefix.trim();
 }

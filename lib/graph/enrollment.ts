@@ -151,14 +151,28 @@ function cleanAutopilotProfile(profile: AutopilotDeploymentProfile): Record<stri
   return cleaned;
 }
 
+/**
+ * Graph answers 400 BadRequest, with no detail, to an Autopilot deployment profile whose
+ * displayName or description has a hyphen. Fail with the reason before the request.
+ */
+function assertNoHyphen(body: Record<string, unknown>): void {
+  for (const field of ["displayName", "description"] as const) {
+    const value = String(body[field] ?? "");
+    if (value.includes("-")) {
+      throw new Error(
+        `Autopilot deployment profile ${field} "${value}" contains a hyphen (-). Graph rejects it with 400 BadRequest. Remove the hyphen from the import prefix or the template.`
+      );
+    }
+  }
+}
+
 async function createAutopilotProfile(
   client: GraphClient,
   profile: AutopilotDeploymentProfile
 ): Promise<AutopilotDeploymentProfile> {
-  return client.post<AutopilotDeploymentProfile>(
-    AUTOPILOT_PATH,
-    cleanAutopilotProfile(profile)
-  );
+  const body = cleanAutopilotProfile(profile);
+  assertNoHyphen(body);
+  return client.post<AutopilotDeploymentProfile>(AUTOPILOT_PATH, body);
 }
 
 async function getAllEnrollmentConfigurations(
