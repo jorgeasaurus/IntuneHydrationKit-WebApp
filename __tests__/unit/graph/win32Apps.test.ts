@@ -701,4 +701,13 @@ describe("getWin32LobApps", () => {
 
     expect(apps.map((app) => app.id)).toEqual(["win32-1", "win32-2"]);
   });
+
+  it("getWin32LobApps reports how many apps were listed and how many are Win32 apps", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { client } = staleIsofClient();
+
+    await getWin32LobApps(client);
+
+    expect(log.mock.calls).toEqual([["[Win32] App list: 5 apps listed, 2 Win32 apps."]]);
+  });
 });

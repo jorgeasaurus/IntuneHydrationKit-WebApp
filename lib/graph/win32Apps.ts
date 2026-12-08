@@ -419,7 +419,9 @@ export async function getWin32LobApps(client: GraphClient): Promise<Win32LobApp[
     `${APPS_ENDPOINT}?$select=${WIN32_APP_LIST_SELECT.join(",")}`,
     "beta"
   );
-  return apps.filter((app) => app["@odata.type"] === WIN32_LOB_APP_TYPE);
+  const win32Apps = apps.filter((app) => app["@odata.type"] === WIN32_LOB_APP_TYPE);
+  console.log(`[Win32] App list: ${apps.length} apps listed, ${win32Apps.length} Win32 apps.`);
+  return win32Apps;
 }
 
 /** On an error of createWin32AppFromPackage: the app that it created and that can still be in the tenant. */
