@@ -21,6 +21,7 @@ import { LICENSE_SKIP_REASONS } from "@/lib/hydration/utils";
 import type { HydrationTask } from "@/types/hydration";
 import type { CategorySelections } from "@/types/hydration";
 import {
+  FAKE_PROVISIONING_SERVICE_PRINCIPAL_ID,
   FAKE_TENANT_ID,
   createFakeGraphTenant,
   readFakeTenantState,
@@ -237,6 +238,29 @@ describe("smoke runner", () => {
     expect(run.phases.create.results.items.filter((item) => item.outcome === "skipped-gated" && item.subCode === null).map((item) => item.message)).toEqual(
       Array(4).fill("Requires Premium P2 license")
     );
+    // The Autopilot device preparation group gets its service principal owner in the create request.
+    const groupCreates = run.phases.create.requests.filter((request) => request.method === "POST" && request.path === "/groups");
+    const withOwner = groupCreates.filter((request) => "owners@odata.bind" in (request.body as Record<string, unknown>));
+    expect(withOwner).toEqual([
+      expect.objectContaining({
+        version: "v1.0",
+        viaBatch: false,
+        body: expect.objectContaining({
+          displayName: `${PREFIX}Windows Autopilot device preparation`,
+          "owners@odata.bind": [`https://graph.microsoft.com/v1.0/servicePrincipals/${FAKE_PROVISIONING_SERVICE_PRINCIPAL_ID}`],
+        }),
+      }),
+    ]);
+    expect(groupCreates.length).toBeGreaterThan(withOwner.length);
+    expect(run.phases.create.requests.filter((request) => request.path === "/servicePrincipals")).toHaveLength(1);
+    expect(run.phases.create.results.items.find((item) => item.name === "Windows Autopilot device preparation")).toMatchObject({
+      category: "staticGroups",
+      outcome: "created",
+      message: null,
+    });
+    for (const phase of ["delete-plan", "delete"] as const) {
+      expect(run.phases[phase].requests.filter((request) => request.path === "/servicePrincipals")).toEqual([]);
+    }
     // The compliance script has no task of its own; created-ids still lists it.
     expect(run.phases.create.createdIds.filter((entry) => entry.objectType === "deviceManagement/deviceComplianceScripts")).toEqual([
       expect.objectContaining({ category: "complianceTemplates", rawName: `${PREFIX}Windows Custom Compliance Script` }),

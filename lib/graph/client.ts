@@ -365,16 +365,18 @@ export class GraphClient {
    * Use this only for an action that has the same result when it is sent again. The
    * request uses the normal retry policy (MAX_RETRIES, Retry-After, cancel and pause),
    * the same as GET, PATCH and DELETE. It does not do the create verification of post.
-   * Never use it to create an object in a collection.
+   * Never use it to create an object in a collection. `isRetryable` replaces the default
+   * retry rule, for an action with one more response that is safe to retry.
    */
   async postAction<T>(
     endpoint: string,
     data: unknown,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isRetryable?: (error: unknown) => boolean
   ): Promise<T> {
     const url = `${this.baseUrl}/${version}${endpoint}`;
 
-    return this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) });
+    return this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isRetryable);
   }
 
   /**

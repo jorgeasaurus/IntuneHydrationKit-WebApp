@@ -18,6 +18,8 @@ export interface GroupTemplate {
   description: string;
   membershipRule?: string; // Optional for static/assigned groups
   isStaticGroup?: boolean; // Flag to indicate this is a static group
+  /** The group needs the Intune Provisioning Client service principal as an owner (Autopilot device preparation). */
+  requiresServicePrincipalOwner?: boolean;
 }
 
 export interface FilterTemplate {
