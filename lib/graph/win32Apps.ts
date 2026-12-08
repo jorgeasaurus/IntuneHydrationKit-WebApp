@@ -236,13 +236,13 @@ async function uploadToAzureStorage(
  * Waits until the file differs from its state before renewUpload, for at most `renewalSettleMs`. Without this,
  * the wait after a second renewUpload can read the azureStorageUriRenewalFailed of the attempt before it.
  */
-async function waitForRenewalToStart(client: GraphClient, endpoint: string, before: ContentFile): Promise<void> {
+async function waitForRenewalToStart(client: GraphClient, endpoint: string, before: ContentFile): Promise<boolean> {
   const deadline = Date.now() + WIN32_UPLOAD_POLICY.renewalSettleMs;
   while (true) {
     const contentFile = await client.get<ContentFile>(endpoint, "beta");
     const changed =
       contentFile.uploadState !== before.uploadState || contentFile.azureStorageUri !== before.azureStorageUri;
-    if (changed || Date.now() >= deadline) return;
+    if (changed || Date.now() >= deadline) return changed;
     await sleep(POLL_INTERVAL_MS);
   }
 }
@@ -266,7 +266,7 @@ async function renewUploadUri(
 
     const before = await client.get<ContentFile>(endpoint, "beta");
     await client.postAction(`${endpoint}/renewUpload`, {}, "beta");
-    await waitForRenewalToStart(client, endpoint, before);
+    const stateChanged = await waitForRenewalToStart(client, endpoint, before);
     try {
       const renewed = await waitForUploadState(client, endpoint, "azureStorageUriRenewalSuccess");
       if (!renewed.azureStorageUri) {
@@ -274,13 +274,15 @@ async function renewUploadUri(
       }
       if (renewed.azureStorageUri !== rejectedUri) return renewed.azureStorageUri;
       lastState = renewed.uploadState ?? "";
-      console.warn(`[Win32] Upload renewal: attempt=${attempt}/${policy.renewalAttempts} state=${lastState} reason=unchangedUri`);
+      console.warn(`[Win32] Upload renewal: attempt=${attempt}/${policy.renewalAttempts} state=${lastState} stateChanged=${stateChanged} reason=unchangedUri`);
     } catch (error) {
       if (!(error instanceof Win32UploadStateError) || error.uploadState !== policy.retryableRenewalState) {
         throw error;
       }
       lastState = error.uploadState;
-      console.warn(`[Win32] Upload renewal: attempt=${attempt}/${policy.renewalAttempts} state=${lastState}`);
+      console.warn(
+        `[Win32] Upload renewal: attempt=${attempt}/${policy.renewalAttempts} state=${lastState} stateChanged=${stateChanged}`
+      );
     }
   }
   const { rejected, retryCounts } = describeRejection(rejection);

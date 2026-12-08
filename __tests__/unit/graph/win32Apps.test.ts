@@ -388,6 +388,11 @@ describe("createWin32AppFromPackage", () => {
         "Last upload state 'azureStorageUriRenewalFailed' after 3 of 3 renewal attempts (same-URL retries 1 of 1, renewal cycle 1 of 2)."
     );
     expect(fake.renewCalls()).toBe(3);
+    expect(vi.mocked(console.warn).mock.calls.map(([line]) => line)).toEqual([
+      "[Win32] Upload renewal: attempt=1/3 state=azureStorageUriRenewalFailed stateChanged=true",
+      "[Win32] Upload renewal: attempt=2/3 state=azureStorageUriRenewalFailed stateChanged=false",
+      "[Win32] Upload renewal: attempt=3/3 state=azureStorageUriRenewalFailed stateChanged=false",
+    ]);
     expect(fake.relayUrls()).toEqual([INITIAL_URI]);
     expect(fake.client.delete).toHaveBeenCalledWith("/deviceAppManagement/mobileApps/app-id", "beta");
   });
