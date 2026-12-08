@@ -10,7 +10,7 @@ import { IntuneWinPackage } from "@/lib/win32/intuneWinPackage";
 import { KIT_TEMPLATE_ID_NOTE, Win32AppTemplate } from "@/templates/win32Apps";
 import { getAccessToken } from "@/lib/auth/authUtils";
 import { utf8ToBase64 } from "@/lib/utils/base64";
-import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
 import { classifyWin32UploadRefusal, isTerminalUploadState, WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 
 export interface Win32LobApp {
@@ -397,7 +397,7 @@ export function getIncompleteWin32AppId(error: unknown): string | null {
  */
 async function waitForAppRemoval(client: GraphClient, appId: string): Promise<boolean> {
   for (const delay of WIN32_UPLOAD_POLICY.appRemovalWaitDelaysMs) {
-    await sleep(delay);
+    if ((await client.wait(delay)) === "cancelled") throw new RunCancelledError();
     const readable = await client.get(`${APPS_ENDPOINT}/${appId}`, "beta").then(
       () => true,
       (error: unknown) => {
@@ -453,7 +453,11 @@ export async function createWin32AppFromPackage(
           `The app ${appId} could not be read before its delete, so its removal cannot be proven and no new app was created.`
         );
       }
-      if (!(await waitForAppRemoval(client, appId))) {
+      // A failed wait keeps the app ID and the attempts, so the caller remembers the app and reports the attempts.
+      const removed = await waitForAppRemoval(client, appId).catch((waitError: unknown) => {
+        throw waitError instanceof Error ? Object.assign(waitError, { incompleteAppId: appId, attempts: reasons }) : waitError;
+      });
+      if (!removed) {
         const waitSeconds = appRemovalWaitDelaysMs.reduce((total, delay) => total + delay, 0) / 1000;
         throw new Win32AppRemovalError(
           reasons,

@@ -60,6 +60,7 @@ const taskBaseShape = {
   errorStatus: z.number().int().optional(),
   errorCode: z.string().optional(),
   warning: z.string().optional(),
+  attempts: z.number().int().positive().optional(),
   startTime: dateSchema.optional(),
   endTime: dateSchema.optional(),
 };

@@ -116,6 +116,7 @@ const taskBase = {
   errorStatus: z.number().int().optional(),
   errorCode: z.string().optional(),
   warning: z.string().optional(),
+  attempts: z.number().int().positive().optional(),
   startTime: isoDate.optional(),
   endTime: isoDate.optional(),
 };
@@ -202,6 +203,7 @@ function compactTask(task: HydrationTask): HydrationTask {
     errorStatus: task.errorStatus,
     errorCode: task.errorCode,
     warning: task.warning,
+    attempts: task.attempts,
     startTime: task.startTime,
     endTime: task.endTime,
   };

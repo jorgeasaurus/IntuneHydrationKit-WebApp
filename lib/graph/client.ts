@@ -115,7 +115,8 @@ export class GraphClient {
     this.runControls = controls;
   }
 
-  private wait(ms: number): Promise<"completed" | "cancelled"> {
+  /** Waits through the run controls when they are attached, so cancel and pause apply. "cancelled" when the run was cancelled. */
+  wait(ms: number): Promise<"completed" | "cancelled"> {
     if (this.runControls) return this.runControls.wait(ms);
     return new Promise((resolve) => setTimeout(() => resolve("completed"), ms));
   }

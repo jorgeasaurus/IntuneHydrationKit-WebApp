@@ -28,7 +28,8 @@ import {
 } from "@/lib/winget/versionCatalog";
 import { bytesToBase64 } from "@/lib/utils/base64";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
-import { isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { getGraphErrorInfo } from "@/lib/hydration/graphError";
 
 const DELETE_VISIBILITY_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
 const RECENT_WIN32_APPS_STORAGE_KEY = "intune-hydration-recent-win32-apps";
@@ -434,9 +435,11 @@ export async function executeWin32AppTask(
       const incompleteAppId = getIncompleteWin32AppId(error);
       if (incompleteAppId) rememberRecentWin32App({ id: incompleteAppId, displayName: template.displayName });
       // The engine builds the result of a thrown error without the attempts, so a failed app attempt returns it.
+      // A cancelled run and a lost sign-in stay errors: the engine reads their type.
       const attempts = getWin32AppAttempts(error);
-      if (attempts !== null && error instanceof Error) {
-        return { task, success: false, skipped: false, error: error.message, attempts };
+      const interrupted = isRunCancelledError(error) || isAuthSessionError(error);
+      if (attempts !== null && !interrupted && error instanceof Error) {
+        return { task, success: false, skipped: false, error: error.message, attempts, ...getGraphErrorInfo(error) };
       }
       throw error;
     }
