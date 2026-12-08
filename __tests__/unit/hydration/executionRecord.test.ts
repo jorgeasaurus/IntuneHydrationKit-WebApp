@@ -96,6 +96,18 @@ describe("execution record storage", () => {
     expect(readExecutionRecord(sessionStorage)?.tasks[0].createdObject).toEqual({ id: "policy-id", policyType: "SettingsCatalog" });
   });
 
+  it("round-trips the app attempts of a task, and accepts a task whose attempts are undefined", () => {
+    const record = createRecord();
+    record.tasks[0] = { ...record.tasks[0], category: "win32Apps", attempts: 2 };
+    record.summary = { ...record.summary!, categoryBreakdown: { win32Apps: { total: 1, success: 1, skipped: 0, failed: 0 } } };
+    writeExecutionRecord(sessionStorage, record);
+    expect(readExecutionRecord(sessionStorage)?.tasks[0].attempts).toBe(2);
+
+    // The engine sets attempts on every task it runs, also to undefined.
+    record.tasks[0] = { ...record.tasks[0], attempts: undefined };
+    expect(() => writeExecutionRecord(sessionStorage, record)).not.toThrow();
+  });
+
   it("loads an older record that has no cloud and no created objects", () => {
     const olderRecord = createRecord();
     sessionStorage.setItem(EXECUTION_RECORD_STORAGE_KEY, JSON.stringify(olderRecord));

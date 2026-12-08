@@ -242,6 +242,8 @@ describe("createWin32AppFromPackage", () => {
     readError?: Error;
     /** The app DELETE fails with this error. */
     deleteError?: Error;
+    /** A read of the app by ID fails with this error after the app is deleted. */
+    readErrorAfterDelete?: Error;
     /** Reads by ID that still give the app after its DELETE. */
     visibleAfterDelete?: number;
     /** Reads of the app list that still list the app after its DELETE. */
@@ -252,7 +254,11 @@ describe("createWin32AppFromPackage", () => {
    * A fake Intune tenant behind the Graph client and the relay. Each app POST makes app-1, app-2, and so on,
    * and each app follows its entry in `apps`. Every request is recorded with the fake time it was sent at.
    */
-  function fakeTenant({ initialState = "azureStorageUriRequestSuccess", apps = [{}] as AppScript[] } = {}) {
+  function fakeTenant({
+    initialState = "azureStorageUriRequestSuccess",
+    apps = [{}] as AppScript[],
+    cancelWaits = false,
+  } = {}) {
     const requests: Array<{ request: string; at: number }> = [];
     const record = (method: string, endpoint: string) => requests.push({ request: `${method} ${endpoint}`, at: Date.now() });
     const appBodies: unknown[] = [];
@@ -287,6 +293,7 @@ describe("createWin32AppFromPackage", () => {
             if (script(app).readError) throw script(app).readError;
             return { id: `app-${app}` };
           }
+          if (script(app).readErrorAfterDelete) throw script(app).readErrorAfterDelete;
           if (state.reads < (script(app).visibleAfterDelete ?? 0)) {
             state.reads += 1;
             return { id: `app-${app}` };
@@ -322,6 +329,12 @@ describe("createWin32AppFromPackage", () => {
           file.reads = ["commitFileSuccess"];
         }
         return {};
+      }),
+      // The wait of the run controls: "cancelled" when the user cancelled the run.
+      wait: vi.fn(async (milliseconds: number) => {
+        if (cancelWaits) return "cancelled";
+        await new Promise((resolve) => setTimeout(resolve, milliseconds));
+        return "completed";
       }),
       patch: vi.fn(async (endpoint: string) => {
         record("PATCH", endpoint);
@@ -564,6 +577,28 @@ describe("createWin32AppFromPackage", () => {
     expect(getIncompleteWin32AppId(error)).toBe("app-1");
     expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
     expect(fake.deletes()).toEqual([`DELETE ${appEndpoint(1)}`]);
+  });
+
+  it("stops without a new app when the run is cancelled during the removal wait", async () => {
+    const fake = fakeTenant({ apps: [{ relay: ["authFailed"], renewal: "refused" }, {}], cancelWaits: true });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(isRunCancelledError(error)).toBe(true);
+    expect(error).toMatchObject({ attempts: ["renewalRefused"] });
+    expect(getIncompleteWin32AppId(error)).toBe("app-1");
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
+  });
+
+  it("keeps the attempts, the app ID, and the Graph status when a read during the removal wait fails", async () => {
+    const readErrorAfterDelete = Object.assign(new Error("[500] Internal error"), { status: 500, code: "InternalServerError" });
+    const fake = fakeTenant({ apps: [{ relay: ["authFailed"], renewal: "refused", readErrorAfterDelete }, {}] });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toMatchObject({ message: "[500] Internal error", status: 500, code: "InternalServerError", attempts: ["renewalRefused"] });
+    expect(getIncompleteWin32AppId(error)).toBe("app-1");
+    expect(fake.count(`POST ${APPS_ENDPOINT}`)).toBe(1);
   });
 
   it("does not create a new app when the app shell cannot be deleted", async () => {
