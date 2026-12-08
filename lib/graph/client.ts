@@ -1,5 +1,6 @@
-import { assertActiveAccountMatches, getAccessToken } from "@/lib/auth/authUtils";
+import { assertActiveAccountMatches, getAccessToken as getMsalAccessToken } from "@/lib/auth/authUtils";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
+import { isRunVisibleName } from "@/lib/utils/hydrationMarker";
 import { GraphResponse } from "@/types/graph";
 import {
   RetryWait,
@@ -29,6 +30,15 @@ export interface GraphRunControls {
 
 /** An object that a create request made, found by name. */
 export type FoundObject = { id: string } & Record<string, unknown>;
+
+/**
+ * How the client gets its access token: from MSAL for the account confirmed in the
+ * wizard, or from a token provider (code that runs without MSAL, for example a script
+ * with an app-only token). With a provider, the MSAL account is not checked.
+ */
+export type GraphClientOptions =
+  | { tenantId: string; homeAccountId: string }
+  | { getToken: () => Promise<string> };
 
 /**
  * Waits before each read that verifies a write with an unknown outcome. A new object
@@ -76,12 +86,12 @@ function isNotFoundError(error: unknown): boolean {
  */
 export class GraphClient {
   private baseUrl: string;
-  private readonly expectedAccount?: { tenantId: string; homeAccountId: string };
+  private readonly options?: GraphClientOptions;
   private runControls?: GraphRunControls;
 
-  constructor(expectedAccount?: { tenantId: string; homeAccountId: string }, private readonly onBatchDispatch?: (requests: BatchRequest[]) => void) {
+  constructor(options?: GraphClientOptions, private readonly onBatchDispatch?: (requests: BatchRequest[]) => void) {
     this.baseUrl = getGraphEndpoint();
-    this.expectedAccount = expectedAccount;
+    this.options = options;
   }
 
   /**
@@ -97,6 +107,17 @@ export class GraphClient {
   }
 
   /**
+   * Get the access token that the client sends: from the token provider, or from MSAL
+   * after the active account is checked against the expected account.
+   */
+  async getAccessToken(): Promise<string> {
+    const options = this.options;
+    if (options && "getToken" in options) return options.getToken();
+    if (options) assertActiveAccountMatches(options.tenantId, options.homeAccountId);
+    return getMsalAccessToken();
+  }
+
+  /**
    * Get authorization headers with access token.
    * When the token cannot be acquired during a run, the run decides what to do.
    * No request was sent at that point, so the same request can be sent after recovery.
@@ -104,13 +125,7 @@ export class GraphClient {
   private async getHeaders(): Promise<HeadersInit> {
     for (;;) {
       try {
-        if (this.expectedAccount) {
-          assertActiveAccountMatches(
-            this.expectedAccount.tenantId,
-            this.expectedAccount.homeAccountId
-          );
-        }
-        const token = await getAccessToken();
+        const token = await this.getAccessToken();
         return {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -343,7 +358,8 @@ export class GraphClient {
 
   /**
    * Look for objects that create requests to a collection made. The objects are matched
-   * by the name (name or displayName) in each body, case-insensitive.
+   * by the name (name or displayName) in each body, case-insensitive. In strict prefix
+   * mode only objects with the run prefix match.
    * Waits before each read, because a new object can take time to appear.
    * Returns one entry per body (undefined when not found). Throws when the collection
    * cannot be read, or RunCancelledError when the run is cancelled.
@@ -364,7 +380,12 @@ export class GraphClient {
         const lower = name.value.toLowerCase();
         found[index] = items.find((item) => {
           const itemName = item[name.key];
-          return typeof itemName === "string" && itemName.toLowerCase() === lower && typeof item.id === "string";
+          return (
+            typeof itemName === "string" &&
+            isRunVisibleName(itemName) &&
+            itemName.toLowerCase() === lower &&
+            typeof item.id === "string"
+          );
         });
       });
       if (names.every((name, index) => !name || found[index])) break;
@@ -494,6 +515,6 @@ export class GraphClient {
 /**
  * Create a new Graph API client instance
  */
-export function createGraphClient(expectedAccount?: { tenantId: string; homeAccountId: string }, onBatchDispatch?: (requests: BatchRequest[]) => void): GraphClient {
-  return new GraphClient(expectedAccount, onBatchDispatch);
+export function createGraphClient(options?: GraphClientOptions, onBatchDispatch?: (requests: BatchRequest[]) => void): GraphClient {
+  return new GraphClient(options, onBatchDispatch);
 }

@@ -62,14 +62,16 @@ async function readPublicFile(url: string): Promise<Response> {
 }
 
 /**
- * Lets the global fetch read site-relative URLs from `public`. Other URLs go to
- * the original fetch without change. A relative URL fails in server fetch, so
- * this does not change any request that worked before.
+ * Lets the global fetch read site-relative URLs from `public` (404 for a missing
+ * file). Other URLs go to the original fetch without change. A relative URL fails in
+ * server fetch, so this does not change any request that worked before.
+ * Returns a function that restores the original fetch. It does nothing when the
+ * file fetch was already installed, or when another wrapper replaced it since.
  */
-function installPublicFileFetch(): void {
+export function installPublicFileFetch(): () => void {
   const current = globalThis.fetch as FetchWithMarker;
   if (current[PUBLIC_FILE_FETCH]) {
-    return;
+    return () => {};
   }
 
   const publicFileFetch: FetchWithMarker = Object.assign(
@@ -81,6 +83,9 @@ function installPublicFileFetch(): void {
   );
 
   globalThis.fetch = publicFileFetch;
+  return () => {
+    if (globalThis.fetch === publicFileFetch) globalThis.fetch = current;
+  };
 }
 
 let catalogPromise: Promise<TemplateDocumentationCatalog> | null = null;

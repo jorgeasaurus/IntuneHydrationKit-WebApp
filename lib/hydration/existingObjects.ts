@@ -9,11 +9,14 @@
 import { findHydrationConditionalAccessPolicy } from "@/lib/graph/conditionalAccess";
 import type { DeviceFilter, DeviceGroup } from "@/types/graph";
 import type { FilterTemplate, GroupTemplate } from "@/lib/templates/loader";
+import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
 import type { ExecutionContext } from "./types";
 import { normalizeName } from "./utils";
 
+const LOWER_DEFAULT_PREFIX = IMPORT_PREFIX.toLowerCase();
+
 function stripLowerImportPrefix(lowerName: string): string {
-  return lowerName.startsWith("[ihd] ") ? lowerName.slice(6) : lowerName;
+  return lowerName.startsWith(LOWER_DEFAULT_PREFIX) ? lowerName.slice(LOWER_DEFAULT_PREFIX.length) : lowerName;
 }
 
 /** Group with the same name (case-insensitive), with or without the [IHD] prefix. */

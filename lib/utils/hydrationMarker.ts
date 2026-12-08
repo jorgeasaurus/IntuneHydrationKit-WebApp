@@ -3,8 +3,56 @@
  * Used to identify objects created by the Intune Hydration Kit
  */
 
-// Display name prefix for all created objects (matches PS module $script:ImportPrefix)
+// Default display name prefix for created objects (matches PS module $script:ImportPrefix)
 export const IMPORT_PREFIX = "[IHD] ";
+
+/** Same pattern as the PowerShell module: a bracketed tag and one trailing space. */
+const IMPORT_PREFIX_PATTERN = /^\[[A-Za-z0-9][A-Za-z0-9-]{0,18}\] $/;
+
+let runPrefix: { prefix: string; strict: boolean } = { prefix: IMPORT_PREFIX, strict: false };
+
+/** Display name prefix of the current run. */
+export function getImportPrefix(): string {
+  return runPrefix.prefix;
+}
+
+/**
+ * True when the run uses strict prefix matching: a tenant object can be the kit's own
+ * only when its name starts with the run prefix. Bare names, [IHD] names and names that
+ * differ in case are never matched.
+ */
+export function isStrictPrefix(): boolean {
+  return runPrefix.strict;
+}
+
+/**
+ * Set the prefix of the following runs. Set it before the task queue is built, because
+ * template names get the prefix when they load. A prefix other than the default needs
+ * strict matching. Returns a function that restores the previous configuration.
+ */
+export function configureImportPrefix(configuration: { prefix: string; strict: boolean }): () => void {
+  const { prefix, strict } = configuration;
+  if (!IMPORT_PREFIX_PATTERN.test(prefix)) {
+    throw new Error(`Import prefix "${prefix}" is not valid. Use a bracketed tag and one space, for example "[smoke-web] ".`);
+  }
+  if (prefix !== IMPORT_PREFIX && !strict) {
+    throw new Error(`Import prefix "${prefix}" needs strict matching.`);
+  }
+  const previous = runPrefix;
+  runPrefix = { prefix, strict };
+  return () => {
+    runPrefix = previous;
+  };
+}
+
+/**
+ * True when the run can treat a tenant object with this name as its own. Every name
+ * qualifies, except in strict mode, where only a name that starts with the run prefix does.
+ * Apply it to each tenant list before a name match.
+ */
+export function isRunVisibleName(name: string | undefined | null): boolean {
+  return !runPrefix.strict || (typeof name === "string" && name.startsWith(runPrefix.prefix));
+}
 
 // Current marker (used when creating new objects)
 export const HYDRATION_MARKER = "Imported by Intune Hydration Kit";
@@ -33,11 +81,13 @@ const CONDITIONAL_ACCESS_MARKER_SUFFIXES = [
 /**
  * Check if a Conditional Access policy display name carries the hydration marker.
  * Conditional Access policies have no description field, so the kit marks them in
- * the display name: the [IHD] prefix, a marker suffix, or the marker text.
+ * the display name: the [IHD] prefix, a marker suffix, or the marker text. In strict
+ * mode the run prefix is the only marker.
  * Use this rule only for Conditional Access policies.
  */
 export function hasConditionalAccessHydrationMarker(displayName: string | undefined | null): boolean {
   if (!displayName) return false;
+  if (isStrictPrefix()) return displayName.startsWith(getImportPrefix());
   const normalizedDisplayName = displayName.trim().toLowerCase();
   return (
     hasHydrationMarker(displayName) ||
@@ -53,16 +103,17 @@ export function hasConditionalAccessHydrationMarker(displayName: string | undefi
  * marker is the [IHD] prefix together with a name from the kit's template set.
  * An unprefixed name is not accepted, because it carries no marker.
  * @param displayName The display name of the tenant object
- * @param kitTemplateNames Display names of the kit templates, with the [IHD] prefix
+ * @param kitTemplateNames Display names of the kit templates, with the run prefix
  */
 export function hasNotificationTemplateMarker(
   displayName: string | undefined | null,
   kitTemplateNames: readonly string[]
 ): boolean {
-  if (!displayName?.startsWith(IMPORT_PREFIX)) return false;
+  const prefix = getImportPrefix();
+  if (!displayName?.startsWith(prefix)) return false;
   const lowerName = displayName.toLowerCase();
   return kitTemplateNames.some(
-    (name) => name.startsWith(IMPORT_PREFIX) && name.toLowerCase() === lowerName
+    (name) => name.startsWith(prefix) && name.toLowerCase() === lowerName
   );
 }
 
@@ -71,7 +122,7 @@ export function hasNotificationTemplateMarker(
  */
 export function normalizeConditionalAccessPolicyName(displayName: string): string {
   let normalized = displayName.trim().toLowerCase();
-  const importPrefix = IMPORT_PREFIX.toLowerCase();
+  const importPrefix = getImportPrefix().toLowerCase();
 
   if (normalized.startsWith(importPrefix)) {
     normalized = normalized.slice(importPrefix.length);
@@ -99,13 +150,14 @@ export function addHydrationMarker(description: string | undefined | null): stri
 }
 
 /**
- * Add the [IHD] prefix to a display name if not already present
+ * Add the run prefix to a display name if not already present
  * @param displayName The display name to prefix
- * @returns The display name with [IHD] prefix
+ * @returns The display name with the run prefix
  */
 export function addImportPrefix(displayName: string): string {
-  if (displayName.startsWith(IMPORT_PREFIX)) {
+  const prefix = getImportPrefix();
+  if (displayName.startsWith(prefix)) {
     return displayName;
   }
-  return `${IMPORT_PREFIX}${displayName}`;
+  return `${prefix}${displayName}`;
 }

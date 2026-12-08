@@ -9,7 +9,7 @@ import { ConditionalAccessPolicy } from "@/types/graph";
 import {
   HYDRATION_MARKER,
   HYDRATION_MARKER_LEGACY,
-  IMPORT_PREFIX,
+  getImportPrefix,
   hasConditionalAccessHydrationMarker,
   normalizeConditionalAccessPolicyName,
 } from "@/lib/utils/hydrationMarker";
@@ -157,7 +157,7 @@ function getConditionalAccessNamePriority(
 
   if (normalizedPolicyName === normalizedRequestedName) return 0;
   if (normalizedPolicyName.endsWith(` [${HYDRATION_MARKER.toLowerCase()}]`)) return 1;
-  if (normalizedPolicyName.startsWith(IMPORT_PREFIX.toLowerCase())) return 2;
+  if (normalizedPolicyName.startsWith(getImportPrefix().toLowerCase())) return 2;
   if (normalizedPolicyName.endsWith(` [${HYDRATION_MARKER_LEGACY.toLowerCase()}]`)) return 3;
   if (normalizedPolicyName.endsWith(" [intune hydration kit]")) return 4;
   return 5;

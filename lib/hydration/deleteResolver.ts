@@ -18,6 +18,11 @@
 import type { ApiVersion } from "@/lib/graph/batch";
 import { APP_PROTECTION_PLATFORM_ENDPOINTS } from "@/lib/graph/appProtection";
 import {
+  COMPLIANCE_SCRIPTS_ENDPOINT,
+  findComplianceScriptForDelete,
+  getComplianceScriptDisplayName,
+} from "@/lib/graph/compliance";
+import {
   CONDITIONAL_ACCESS_POLICIES_ENDPOINT,
   findHydrationConditionalAccessPolicy,
   getConditionalAccessDeleteBlockReason,
@@ -33,8 +38,8 @@ import {
   getNotificationTemplateReferences,
   type NotificationTemplate,
 } from "@/lib/graph/notifications";
-import { getCachedTemplates } from "@/lib/templates/loader";
-import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker } from "@/lib/utils/hydrationMarker";
+import { getCachedTemplates, type ComplianceTemplate } from "@/lib/templates/loader";
+import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { HydrationTask } from "@/types/hydration";
 import { getGraphErrorInfo } from "./graphError";
@@ -97,6 +102,8 @@ export const DELETE_REASONS = {
     "Remove it from the compliance actions and enrollment notifications before you delete it.",
   filterInUse:
     "Device filter is used by one or more assignments. Remove the filter from those assignments, then delete it again.",
+  complianceScriptInUse:
+    "Graph did not delete the compliance script (HTTP 400). A compliance policy can still use it. Remove it from that policy, then delete it again.",
 } as const;
 
 type CachedObject = {
@@ -517,6 +524,31 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
   };
 }
 
+/**
+ * True for the compliance script task that a strict prefix delete queues after the compliance
+ * policies (taskQueue.ts). The task name is the script name of a Custom Compliance template.
+ */
+export function isComplianceScriptTask(task: HydrationTask): boolean {
+  if (!isStrictPrefix() || task.category !== "compliance") return false;
+  const templates = getCachedTemplates("compliance");
+  return (
+    Array.isArray(templates) &&
+    (templates as ComplianceTemplate[]).some((template) => getComplianceScriptDisplayName(template) === task.itemName)
+  );
+}
+
+async function findComplianceScriptObject(task: HydrationTask, context: ExecutionContext): Promise<FoundObject | null> {
+  // Compliance scripts are not prefetched; read them now.
+  const script = await findComplianceScriptForDelete(context.client, task.itemName);
+  if (!script) return null;
+  const url = `${COMPLIANCE_SCRIPTS_ENDPOINT}/${script.id}`;
+  return {
+    object: { description: script.description },
+    // Compliance policies use the script; it has no assignments of its own to check.
+    target: { id: script.id, name: script.displayName, label: "compliance script", url, apiVersion: "beta", assignmentsUrl: null },
+  };
+}
+
 async function resolve(task: HydrationTask, context: ExecutionContext): Promise<DeleteResolution> {
   if (task.category === "conditionalAccess") {
     return resolveConditionalAccess(task, context);
@@ -525,6 +557,8 @@ async function resolve(task: HydrationTask, context: ExecutionContext): Promise<
   let found: FoundObject | null;
   if (task.category === "enrollment") {
     found = await findEnrollmentObject(task, context);
+  } else if (isComplianceScriptTask(task)) {
+    found = await findComplianceScriptObject(task, context);
   } else {
     const sources = getDeleteSources(task, context);
     if (!sources) {
@@ -652,6 +686,14 @@ function isFilterInUseError(target: DeleteTarget, error: Error): boolean {
 }
 
 /**
+ * True when Graph refused to delete a compliance script with HTTP 400. A compliance policy
+ * that still uses the script is the expected cause. The script is unchanged.
+ */
+function isComplianceScriptInUseError(target: DeleteTarget, error: Error): boolean {
+  return target.url.startsWith(`${COMPLIANCE_SCRIPTS_ENDPOINT}/`) && (error as Error & { status?: number }).status === 400;
+}
+
+/**
  * Send the DELETE request for a resolved object and remove the object from its cache
  * when it is gone. GraphClient.delete applies the retry policy (Retry-After, bounded
  * retries) and reads the object again after a 5xx or network error, so this function
@@ -677,6 +719,9 @@ export async function sendDeleteRequest(
     }
     if (isFilterInUseError(target, lastError)) {
       return { status: "inUse", reason: DELETE_REASONS.filterInUse, error: lastError };
+    }
+    if (isComplianceScriptInUseError(target, lastError)) {
+      return { status: "inUse", reason: DELETE_REASONS.complianceScriptInUse, error: lastError };
     }
     return { status: "failed", error: lastError };
   }

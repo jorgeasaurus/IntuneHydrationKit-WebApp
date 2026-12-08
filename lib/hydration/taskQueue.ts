@@ -29,6 +29,8 @@ import {
   cacheTemplates,
   type TemplateLoadReport,
 } from "@/lib/templates/loader";
+import { getComplianceScriptDisplayName } from "@/lib/graph/compliance";
+import { isStrictPrefix } from "@/lib/utils/hydrationMarker";
 
 type TemplateItem = { displayName: string } & Record<string, unknown>;
 type QueueOptions = Omit<BuildTaskQueueOptions, "selectedCategories" | "operationMode">;
@@ -416,6 +418,15 @@ export async function buildTaskQueueAsync(
                 : undefined,
           status: "pending",
         });
+      }
+    }
+
+    // A strict prefix delete also removes the compliance script of each Custom Compliance
+    // template. Its task comes after the compliance policies, because they use the script.
+    if (category === "compliance" && operationMode === "delete" && isStrictPrefix()) {
+      for (const item of items) {
+        const itemName = getComplianceScriptDisplayName(item);
+        if (itemName) tasks.push({ id: `task-${taskId++}`, category, operation: operationMode, itemName, status: "pending" });
       }
     }
   }
