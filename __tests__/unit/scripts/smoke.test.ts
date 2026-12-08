@@ -140,18 +140,26 @@ describe("smoke runner", () => {
   }
 
   /** A state file with the hostile tenant. Returns its path and the seeded objects. */
-  async function seedStateFile(dir: string): Promise<{ statePath: string; seed: FakeTenantState }> {
+  async function seedStateFile(
+    dir: string,
+    options: { staleIsofIndex?: boolean } = {}
+  ): Promise<{ statePath: string; seed: FakeTenantState }> {
     const statePath = path.join(dir, "fake-tenant.json");
     const tenant = createFakeGraphTenant();
     seedHostileTenant(tenant, PREFIX);
+    tenant.staleIsofIndex = options.staleIsofIndex ?? false;
     await writeFakeTenantState(statePath, tenant);
     return { statePath, seed: tenant.exportState() };
   }
 
   /** Every phase of a slice, offline, through the state file. Checks what holds for every phase. */
-  async function runPhases(slice: SmokeRunRequest["slice"], categorySelections?: CategorySelections) {
+  async function runPhases(
+    slice: SmokeRunRequest["slice"],
+    categorySelections?: CategorySelections,
+    options: { staleIsofIndex?: boolean } = {}
+  ) {
     const dir = await newDir(slice);
-    const { statePath, seed } = await seedStateFile(dir);
+    const { statePath, seed } = await seedStateFile(dir, options);
     const logLines: string[] = [];
     const phases: Partial<Record<SmokeRunRequest["phase"], SmokeRunResult>> = {};
     const states: Partial<Record<SmokeRunRequest["phase"], FakeTenantState>> = {};
@@ -285,6 +293,15 @@ describe("smoke runner", () => {
       expect(item.rawName).toBe(`${item.name} - ${TAG}`);
     }
     expect(created.map((item) => item.name)).toEqual(expect.arrayContaining(["7-Zip", "Autopilot Branding (Cleanup)"]));
+    expect(run.phases["delete-plan"].results.items.every((item) => item.outcome === "would-delete")).toBe(true);
+    expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
+  }, 180_000);
+
+  it("apps: plans and deletes its apps when the isof() list does not show new apps", async () => {
+    const run = await runPhases("apps", undefined, { staleIsofIndex: true });
+    expectIsolation(run);
+
+    expect(run.phases.create.results.items.filter((item) => item.outcome === "created")).toHaveLength(20);
     expect(run.phases["delete-plan"].results.items.every((item) => item.outcome === "would-delete")).toBe(true);
     expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
   }, 180_000);

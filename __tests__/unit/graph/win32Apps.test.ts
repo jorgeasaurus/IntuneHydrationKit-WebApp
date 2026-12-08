@@ -8,9 +8,11 @@ vi.mock("@/lib/auth/authUtils", () => ({
   getAccessToken: mockGetAccessToken,
 }));
 
+import type { GraphClient } from "@/lib/graph/client";
 import {
   createWin32AppFromPackage,
   getIncompleteWin32AppId,
+  getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
 } from "@/lib/graph/win32Apps";
@@ -659,5 +661,44 @@ describe("createWin32AppFromPackage", () => {
     )).rejects.toThrow("content version unavailable");
 
     expect(deleteApp).toHaveBeenCalledWith("/deviceAppManagement/mobileApps/app-id", "beta");
+  });
+});
+
+describe("getWin32LobApps", () => {
+  const WIN32 = "#microsoft.graph.win32LobApp";
+  const tenantApps = [
+    { "@odata.type": WIN32, id: "win32-1", displayName: "7-Zip - [IHD]" },
+    { "@odata.type": "#microsoft.graph.winGetApp", id: "winget-1", displayName: "7-Zip - [IHD]" },
+    { "@odata.type": WIN32, id: "win32-2", displayName: "Google Chrome - [IHD]" },
+    { id: "untyped-1", displayName: "Mozilla Firefox - [IHD]" },
+    { "@odata.type": "#microsoft.graph.win32CatalogApp", id: "catalog-1", displayName: "Visual Studio Code - [IHD]" },
+  ];
+
+  /** A client whose isof() list shows no app, as the live tenant did, and whose plain list shows every app. */
+  function staleIsofClient() {
+    const getCollection = vi.fn(async (url: string) => (url.includes("isof(") ? [] : tenantApps));
+    return { client: { getCollection } as unknown as GraphClient, getCollection };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns the Win32 apps of the plain list and sends no isof() filter", async () => {
+    const { client, getCollection } = staleIsofClient();
+
+    const apps = await getWin32LobApps(client);
+
+    expect(apps.map((app) => app.id)).toEqual(["win32-1", "win32-2"]);
+    for (const [url] of getCollection.mock.calls) expect(url).not.toContain("isof(");
+  });
+
+  it("drops apps of other types and apps without @odata.type", async () => {
+    // Every list answer holds every type: the type filter must be in the client.
+    const client = { getCollection: vi.fn(async () => tenantApps) } as unknown as GraphClient;
+
+    const apps = await getWin32LobApps(client);
+
+    expect(apps.map((app) => app.id)).toEqual(["win32-1", "win32-2"]);
   });
 });
