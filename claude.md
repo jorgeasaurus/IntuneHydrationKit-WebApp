@@ -310,6 +310,7 @@ interface HydrationSummary {
 **Win32 Apps**:
 - Win32 app definitions are in `templates/win32Apps.ts`. The `.intunewin` packages are bundled in `public/win32-apps`.
 - The browser cannot write to the Intune Azure Storage upload URL because that storage does not send CORS headers. The `/api/win32-upload` server route relays the encrypted package to the signed Azure Blob URL.
+- Create, delete and `scripts/smoke/deletePlan.ts` find tenant apps only through `getWin32LobApps` and `matchWin32Apps` in `lib/graph/win32Apps.ts`. Do not match app names or markers in other code. Do not add a server-side `isof()` filter to the list. `__tests__/unit/parity/win32CreateDeleteRoundTrip.test.ts` must stay.
 
 ### 8. Differential & Drift Detection
 

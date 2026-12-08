@@ -6,9 +6,9 @@ import {
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
-  isWin32AppNameMatch,
+  matchWin32Apps,
 } from "@/lib/graph/win32Apps";
-import type { Win32LobApp } from "@/lib/graph/win32Apps";
+import type { Win32AppMatches, Win32LobApp } from "@/lib/graph/win32Apps";
 import { AUTOPILOT_BRANDING_WIN32_APP, getWin32AppTemplateByName } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { readIntuneWinPackage } from "@/lib/win32/intuneWinPackage";
@@ -42,6 +42,24 @@ interface RecentWin32App {
 interface OwnedMatchingAppsResult {
   apps: Win32LobApp[];
   hasNameMatch: boolean;
+}
+
+/** One read of the delete lookup, with the counts that its log line reports. */
+interface DeleteLookupRead extends OwnedMatchingAppsResult {
+  win32AppCount: number;
+  nameMatchCount: number;
+}
+
+type DeleteLookupResult = "found" | "blocked" | "notFound";
+
+function getDeleteLookupResult(ownedCount: number, hasNameMatch: boolean): DeleteLookupResult {
+  if (ownedCount > 0) return "found";
+  return hasNameMatch ? "blocked" : "notFound";
+}
+
+/** The counts of a lookup read. Names and counts only: no description or notes text. */
+function formatLookupCounts(read: DeleteLookupRead): string {
+  return `${read.win32AppCount} Win32 apps, ${read.nameMatchCount} name matches, ${read.apps.length} owned`;
 }
 
 function isRecentWin32App(value: unknown): value is RecentWin32App {
@@ -135,7 +153,7 @@ async function getRecentOwnedApp(
       `/deviceAppManagement/mobileApps/${recent.id}`,
       "beta"
     );
-    if (isWin32AppNameMatch(app.displayName, displayName) && isOwnedWin32App(app)) {
+    if (matchWin32Apps([app], displayName).owned.length > 0) {
       return { app, notVisible: false };
     }
   } catch (error) {
@@ -286,7 +304,7 @@ function fetchTemplateDetectionScript(url: string): Promise<string> {
 }
 
 interface MatchingAppsResult {
-  apps: Win32LobApp[];
+  matches: Win32AppMatches;
   /** True when an app that this session created is in no Graph answer yet. */
   recentAppNotVisible: boolean;
 }
@@ -299,15 +317,14 @@ async function getMatchingApps(
   if (!context.cachedWin32LobApps) {
     context.cachedWin32LobApps = await getWin32LobApps(context.client);
   }
-  const matchingApps = context.cachedWin32LobApps.filter((app) =>
-    isWin32AppNameMatch(app.displayName, template.displayName)
-  );
+  const listed = matchWin32Apps(context.cachedWin32LobApps, template.displayName);
 
+  // The recent app is a name match with the kit markers (getRecentOwnedApp checked it).
   const recentApp = recent.app;
-  if (recentApp && !matchingApps.some((app) => app.id === recentApp.id)) {
-    matchingApps.unshift(recentApp);
-  }
-  return { apps: matchingApps, recentAppNotVisible: recent.notVisible && matchingApps.length === 0 };
+  const matches = recentApp && !listed.nameMatches.some((app) => app.id === recentApp.id)
+    ? { nameMatches: [recentApp, ...listed.nameMatches], owned: [recentApp, ...listed.owned] }
+    : listed;
+  return { matches, recentAppNotVisible: recent.notVisible && matches.nameMatches.length === 0 };
 }
 
 /**
@@ -328,16 +345,21 @@ async function getCreateConflicts(
     context.cachedWin32LobApps = undefined;
     result = await getMatchingApps(template, context);
   }
-  return result.apps;
+  const { nameMatches } = result.matches;
+  console.log(
+    `[Win32] Create lookup for "${template.displayName}": ${context.cachedWin32LobApps?.length ?? 0} Win32 apps, ` +
+      `${nameMatches.length} name matches, result ${nameMatches.length > 0 ? "exists" : "absent"}.`
+  );
+  return nameMatches;
 }
 
 async function getOwnedMatchingApps(
   template: Win32AppTemplate,
   context: ExecutionContext
-): Promise<OwnedMatchingAppsResult> {
-  const { apps: matchingApps } = await getMatchingApps(template, context);
-  const ownershipResults = await Promise.all(matchingApps.map(async (app) => {
-    if (isOwnedWin32App(app)) return app;
+): Promise<DeleteLookupRead> {
+  const { matches } = await getMatchingApps(template, context);
+  const ownershipResults = await Promise.all(matches.nameMatches.map(async (app) => {
+    if (matches.owned.includes(app)) return app;
     if (!template.legacyOwnership) return null;
 
     try {
@@ -353,7 +375,9 @@ async function getOwnedMatchingApps(
   }));
   return {
     apps: ownershipResults.filter((app) => app !== null),
-    hasNameMatch: matchingApps.length > 0,
+    hasNameMatch: matches.nameMatches.length > 0,
+    win32AppCount: context.cachedWin32LobApps?.length ?? 0,
+    nameMatchCount: matches.nameMatches.length,
   };
 }
 
@@ -361,7 +385,17 @@ async function getDeleteCandidates(
   template: Win32AppTemplate,
   context: ExecutionContext
 ): Promise<OwnedMatchingAppsResult> {
+  const name = template.displayName;
+  const totalReads = DELETE_VISIBILITY_RETRY_DELAYS_MS.length + 1;
+  const logRead = (read: number, result: DeleteLookupRead) =>
+    console.log(
+      `[Win32] Delete lookup for "${name}" (read ${read} of ${totalReads}): ${formatLookupCounts(result)}, ` +
+        `result ${getDeleteLookupResult(result.apps.length, result.hasNameMatch)}.`
+    );
+
+  let reads = 1;
   let result = await getOwnedMatchingApps(template, context);
+  logRead(reads, result);
   let hasNameMatch = result.hasNameMatch;
 
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
@@ -370,9 +404,17 @@ async function getDeleteCandidates(
     // Read the collection again: the cached one is from before the wait.
     context.cachedWin32LobApps = undefined;
     result = await getOwnedMatchingApps(template, context);
+    reads += 1;
+    logRead(reads, result);
     hasNameMatch ||= result.hasNameMatch;
   }
 
+  const lookupResult = getDeleteLookupResult(result.apps.length, hasNameMatch);
+  if (lookupResult !== "found") {
+    console.log(
+      `[Win32] Delete lookup for "${name}": ${lookupResult} after ${reads} reads. Last read: ${formatLookupCounts(result)}.`
+    );
+  }
   return { apps: result.apps, hasNameMatch };
 }
 

@@ -43,6 +43,10 @@ interface ContentFile {
 }
 
 const APPS_ENDPOINT = "/deviceAppManagement/mobileApps";
+/** The only app type that the kit creates, and the only type that its lookups return. */
+export const WIN32_LOB_APP_TYPE = "#microsoft.graph.win32LobApp";
+/** The properties that the app list reads. Graph returns `@odata.type` without a select. */
+export const WIN32_APP_LIST_SELECT = ["id", "displayName", "description", "notes"] as const;
 const POLL_INTERVAL_MS = 2000;
 const UPLOAD_TIMEOUT_MS = 180000;
 /** Error code that /api/win32-upload returns when Azure rejects the signed upload URL. */
@@ -117,14 +121,15 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-function buildWin32LobAppPayload(
+/** The app that a create posts. */
+export function buildWin32LobAppPayload(
   template: Win32AppTemplate,
   packageFileName: string,
   detectionScript: string,
   iconBase64?: string
 ): Record<string, unknown> {
   return {
-    "@odata.type": "#microsoft.graph.win32LobApp",
+    "@odata.type": WIN32_LOB_APP_TYPE,
     displayName: template.displayName,
     description: addHydrationMarker(template.description),
     publisher: template.publisher,
@@ -404,11 +409,19 @@ async function commitContentFile(
   }
 }
 
+/**
+ * The Win32 apps of the tenant. The list has no isof() filter: in run 48138769281 an isof() list
+ * did not show apps that the plain list showed. The type filter is here, and an app without a
+ * type is not returned.
+ */
 export async function getWin32LobApps(client: GraphClient): Promise<Win32LobApp[]> {
-  return client.getCollection<Win32LobApp>(
-    `${APPS_ENDPOINT}?$filter=isof('microsoft.graph.win32LobApp')&$select=id,displayName,description,notes`,
+  const apps = await client.getCollection<Win32LobApp>(
+    `${APPS_ENDPOINT}?$select=${WIN32_APP_LIST_SELECT.join(",")}`,
     "beta"
   );
+  const win32Apps = apps.filter((app) => app["@odata.type"] === WIN32_LOB_APP_TYPE);
+  console.log(`[Win32] App list: ${apps.length} apps listed, ${win32Apps.length} Win32 apps.`);
+  return win32Apps;
 }
 
 /** On an error of createWin32AppFromPackage: the app that it created and that can still be in the tenant. */
@@ -435,10 +448,7 @@ export async function createWin32AppFromPackage(
     buildWin32LobAppPayload(template, template.packageFileName, detectionScript, iconBase64),
     "beta",
     (found) =>
-      !isStrictPrefix() ||
-      (typeof found.displayName === "string" &&
-        isWin32AppNameMatch(found.displayName, template.displayName) &&
-        isOwnedWin32App(found as unknown as Win32LobApp))
+      !isStrictPrefix() || matchWin32Apps([found as unknown as Win32LobApp], template.displayName).owned.length > 0
   );
   try {
     const { contentVersionId, contentFileEndpoint } = await uploadWithContentAttempts(
@@ -450,7 +460,7 @@ export async function createWin32AppFromPackage(
     await waitForUploadState(client, contentFileEndpoint, "commitFileSuccess");
     await client.patch(
       `${APPS_ENDPOINT}/${app.id}`,
-      { "@odata.type": "#microsoft.graph.win32LobApp", committedContentVersion: contentVersionId },
+      { "@odata.type": WIN32_LOB_APP_TYPE, committedContentVersion: contentVersionId },
       "beta"
     );
     return app;
@@ -505,12 +515,30 @@ export function isOwnedWin32App(app: Win32LobApp): boolean {
   return hasFullHydrationMarker && hasKitAppMarker;
 }
 
+export interface Win32AppMatches {
+  /** Apps with the template name. A create must not make a duplicate of these. */
+  nameMatches: Win32LobApp[];
+  /** Name matches with the kit markers. Only these can be deleted without the legacy check. */
+  owned: Win32LobApp[];
+}
+
 /**
- * True when a tenant app has the name of a template, for the create and delete lookups. With the
- * default prefix the template name and its [IHD] variants match in any case. In strict prefix
- * mode only the exact template name matches, which has the run suffix ("7-Zip - [smokeweb]").
+ * The apps that have the name of a template, and the ones of those with the kit markers. Create,
+ * delete and the smoke delete plan match tenant apps only through this function.
  */
-export function isWin32AppNameMatch(appDisplayName: string, templateDisplayName: string): boolean {
+export function matchWin32Apps(apps: readonly Win32LobApp[], templateDisplayName: string): Win32AppMatches {
+  const nameMatches = apps.filter(
+    (app) => typeof app.displayName === "string" && isWin32AppNameMatch(app.displayName, templateDisplayName)
+  );
+  return { nameMatches, owned: nameMatches.filter((app) => isOwnedWin32App(app)) };
+}
+
+/**
+ * True when a tenant app has the name of a template. With the default prefix the template name
+ * and its [IHD] variants match in any case. In strict prefix mode only the exact template name
+ * matches, which has the run suffix ("7-Zip - [smokeweb]").
+ */
+function isWin32AppNameMatch(appDisplayName: string, templateDisplayName: string): boolean {
   if (isStrictPrefix()) {
     return isRunVisibleName(appDisplayName, "suffix") && appDisplayName === templateDisplayName;
   }
@@ -538,7 +566,7 @@ export function isLegacyOwnedWin32App(
   if (!fingerprint || isStrictPrefix()) return false;
 
   return (
-    app["@odata.type"] === "#microsoft.graph.win32LobApp" &&
+    app["@odata.type"] === WIN32_LOB_APP_TYPE &&
     getWin32AppDisplayNameVariants(template.displayName).includes(
       app.displayName.trim().toLowerCase()
     ) &&

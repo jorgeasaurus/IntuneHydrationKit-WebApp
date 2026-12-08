@@ -22,6 +22,7 @@ import { readIntuneWinPackage } from "@/lib/win32/intuneWinPackage";
 import { inProcessWin32UploadRelay } from "@/scripts/smoke/win32UploadRelay";
 import {
   AUTOPILOT_BRANDING_WIN32_APP,
+  GOOGLE_CHROME_WIN32_APP,
   SEVEN_ZIP_WIN32_APP,
   WINGET_CATALOG_WIN32_APPS,
   getWin32AppTemplates,
@@ -226,6 +227,23 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
         expect(deletedNames).toEqual(expect.arrayContaining([`${base} - [IHD]`, `[IHD] ${base}`, base, `${base.toUpperCase()} - [ihd]`]));
       }
     });
+
+    it("ignores an app of another type that has the kit name and markers", async () => {
+      const chrome = GOOGLE_CHROME_WIN32_APP;
+      const [other] = fake.seed(APPS, [
+        { "@odata.type": "#microsoft.graph.winGetApp", displayName: chrome.displayName, description: MARKED, notes: chrome.notes },
+      ]);
+
+      const [created] = await run("create", { baseNames: [baseName(chrome)] });
+      globalThis.sessionStorage?.clear();
+      const [deleted] = await run("delete", { baseNames: [baseName(chrome)] });
+
+      expect(created, created.error).toMatchObject({ status: "success" });
+      expect(appPosts(fake).map(postedName)).toEqual([chrome.displayName]);
+      expect(deleted, deleted.error).toMatchObject({ status: "success" });
+      expect(fake.requests.filter((request) => request.method === "DELETE").map(appIdOf)).not.toContain(other.id);
+      expect(fake.objects[APPS]).toContainEqual(other);
+    });
   });
 
   describe("strict [smokeweb] prefix", () => {
@@ -320,6 +338,38 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
 
       for (const task of tasks) expect(task, task.itemName).toMatchObject({ status: "skipped", skipKind: "noOp" });
       expect(writes(fake.requests.slice(requestCount))).toEqual([]);
+    });
+
+    it("finds its own apps on the next create when the isof() list does not show them", async () => {
+      fake.staleIsofIndex = true;
+      await run("create");
+      // A new session: the recent-app hint of the first create is gone.
+      globalThis.sessionStorage?.clear();
+      const requestCount = fake.requests.length;
+
+      const tasks = await run("create");
+
+      for (const task of tasks) expect(task, task.itemName).toMatchObject({ status: "skipped", skipKind: "noOp" });
+      expect(appPosts(fake)).toHaveLength(ALL_BASE_NAMES.length);
+      expect(writes(fake.requests.slice(requestCount))).toEqual([]);
+    });
+
+    it("deletes the apps it created when the isof() list does not show them", async () => {
+      fake.staleIsofIndex = true;
+      await run("create");
+      const createdIds = createdApps(fake).map((app) => app.id);
+      // A new session: the recent-app hint of the create is gone.
+      globalThis.sessionStorage?.clear();
+      const requestCount = fake.requests.length;
+
+      const tasks = await run("delete");
+
+      const deleteRequests = fake.requests.slice(requestCount);
+      for (const task of tasks) expect(task, `${task.itemName}: ${task.error}`).toMatchObject({ status: "success" });
+      expect(requestsOnSeeds(fake, deleteRequests)).toEqual([]);
+      const deletedIds = writes(deleteRequests).map((request) => `${request.method} ${appIdOf(request)}`);
+      expect(deletedIds.toSorted()).toEqual(createdIds.map((id) => `DELETE ${id}`).toSorted());
+      expect(fake.objects[APPS]).toEqual(seedSnapshot);
     });
 
     it("plans only its own apps in a preview delete and sends no write", async () => {
