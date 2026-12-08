@@ -56,7 +56,7 @@ Results are written in every case where `--out` is known. A guard failure or a h
 
 ## Offline mode
 
-`fakeGraph.ts` is an in-memory Graph tenant: every collection that the engine writes, `$batch` on v1.0 and beta, `/organization`, `/subscribedSkus` (Microsoft 365 E3: Intune, Entra ID P1, Windows Enterprise E3, no P2), empty `/assignments`, the Win32 content version, file and commit sequence, and the Azure block uploads. A Conditional Access policy that targets agents gets the 400 / `1267` answer. It records every request and fails every request it does not know.
+`fakeGraph.ts` is an in-memory Graph tenant: every collection that the engine writes, `$batch` on v1.0 and beta, `/organization`, the `/servicePrincipals` read (one fixed service principal, the owner of the Autopilot device preparation group), `/subscribedSkus` (Microsoft 365 E3: Intune, Entra ID P1, Windows Enterprise E3, no P2), empty `/assignments`, the Win32 content version, file and commit sequence, and the Azure block uploads. A Conditional Access policy that targets agents gets the 400 / `1267` answer. It records every request and fails every request it does not know.
 
 The state file (`smoke-fake-tenant.v1`) keeps the objects, the seeded IDs and the ID counters between phases. It does not keep requests or upload content. When the file does not exist, the runner starts from the hostile tenant of `hostileTenant.ts`: kit objects named `[IHD] X`, bare `X` with and without the marker, and look-alikes of the smoke names (other case when the tag has a letter, a leading space, the prefix shape for Win32 apps) for templates of every slice. Seeding fails when a seeded object is smoke-named for the run's tag. A full offline run leaves only these objects.
 
