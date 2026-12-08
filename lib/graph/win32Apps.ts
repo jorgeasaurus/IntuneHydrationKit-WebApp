@@ -51,7 +51,7 @@ const AZURE_STORAGE_AUTHORIZATION_FAILED_CODE = "azureStorageAuthorizationFailed
 /** What the relay reports when Azure Storage rejects the signed upload URL. */
 interface AzureUploadRejection {
   operation: string;
-  azureStatus: number;
+  azureStatus: number | null;
   azureErrorCode: string;
   /** Same-URL retries that the relay used before it gave up. */
   sameUrlRetries: number;
@@ -66,7 +66,7 @@ class AzureUploadAuthorizationError extends Error {
 
 /** Start and counts of the Win32 upload failure messages. The text is the same as in the PowerShell module. */
 function describeRejection(rejection: AzureUploadRejection): { rejected: string; retryCounts: string } {
-  const reason = `${rejection.azureStatus} ${rejection.azureErrorCode}`.trim();
+  const reason = [rejection.azureStatus, rejection.azureErrorCode].filter(Boolean).join(" ");
   return {
     rejected: `Win32 content upload failed: Azure Storage rejected the upload URL (${reason})`,
     retryCounts: `same-URL retries ${rejection.sameUrlRetries} of ${WIN32_UPLOAD_POLICY.sameUrlAuthRetries}`,
@@ -222,8 +222,8 @@ async function uploadToAzureStorage(
     const message = details?.error || `Azure Storage upload failed: ${response.status} ${response.statusText}`;
     if (details?.code === AZURE_STORAGE_AUTHORIZATION_FAILED_CODE) {
       throw new AzureUploadAuthorizationError(message, {
-        operation: details.operation ?? "block upload",
-        azureStatus: details.azureStatus ?? 403,
+        operation: details.operation ?? "",
+        azureStatus: details.azureStatus ?? null,
         azureErrorCode: details.azureErrorCode ?? "",
         sameUrlRetries: details.sameUrlRetries ?? 0,
       });

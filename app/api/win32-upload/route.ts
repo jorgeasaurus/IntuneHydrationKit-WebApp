@@ -227,7 +227,9 @@ async function readAzureError(
   response: Response
 ): Promise<Pick<AzureFailureDiagnostics, "azureErrorCode" | "azureAuthDetail">> {
   const body = await response.text().catch(() => "");
-  const azureErrorCode = response.headers.get("x-ms-error-code") || body.match(/<Code>([^<]+)<\/Code>/)?.[1] || "";
+  const rawCode = response.headers.get("x-ms-error-code") || body.match(/<Code>([^<]+)<\/Code>/)?.[1] || "";
+  // Azure error codes are identifiers. Anything else is upstream text and is not kept.
+  const azureErrorCode = /^[A-Za-z]{1,64}$/.test(rawCode) ? rawCode : "";
   const detail = body.match(/<AuthenticationErrorDetail>([\s\S]*?)<\/AuthenticationErrorDetail>/)?.[1];
   if (detail === undefined) return { azureErrorCode, azureAuthDetail: "" };
   if (/Signature did not match/i.test(detail)) return { azureErrorCode, azureAuthDetail: "signatureMismatch" };

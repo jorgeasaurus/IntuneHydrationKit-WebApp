@@ -363,6 +363,21 @@ describe("POST /api/win32-upload", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("does not return Azure response text as the error code", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockResolvedValueOnce(new Response("<Error><Code>Denied for account fakeacct01</Code></Error>", { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+
+    await expect(response.json()).resolves.toMatchObject({ azureErrorCode: "", sameUrlRetries: 0 });
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("fakeacct01");
+  });
+
   it("does not retry the same URL on a 403 without AuthenticationFailed", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()
