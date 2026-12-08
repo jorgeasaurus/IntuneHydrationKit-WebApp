@@ -28,8 +28,8 @@ import {
   type Win32AppTemplate,
 } from "@/templates/win32Apps";
 import type { HydrationTask, OperationMode, Win32AppsSelection } from "@/types/hydration";
-import { createFakeGraphTenant, type FakeGraphTenant, type RecordedRequest } from "../../helpers/fakeGraphTenant";
-import { JsdomDOMParser } from "../../helpers/jsdomDomParser";
+import { createFakeGraphTenant, type FakeGraphTenant, type RecordedRequest } from "@/scripts/smoke/fakeGraph";
+import { JsdomDOMParser } from "@/scripts/smoke/domParser";
 
 const SMOKE = "[smoke-web] ";
 const SUFFIX = " - [smoke-web]";

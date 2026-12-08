@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { readIntuneWinPackage } from "@/lib/win32/intuneWinPackage";
-import { JsdomDOMParser } from "../../helpers/jsdomDomParser";
+import { JsdomDOMParser } from "@/scripts/smoke/domParser";
 
 const sevenZipPackage = () =>
   new Uint8Array(readFileSync(path.join(process.cwd(), "public/win32-apps/7-zip.intunewin"))).buffer;

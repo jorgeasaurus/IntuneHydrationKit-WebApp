@@ -18,7 +18,7 @@ import { clearCategoryCache, getAllTemplateCacheKeys } from "@/lib/templates/loa
 import { installPublicFileFetch } from "@/lib/templates/serverCatalog";
 import { HYDRATION_MARKER, IMPORT_PREFIX, configureImportPrefix } from "@/lib/utils/hydrationMarker";
 import type { CategorySelections, HydrationTask, OperationMode, TaskCategory } from "@/types/hydration";
-import { createFakeGraphTenant, type FakeGraphTenant, type RecordedRequest, type TenantObject } from "../../helpers/fakeGraphTenant";
+import { createFakeGraphTenant, type FakeGraphTenant, type RecordedRequest, type TenantObject } from "@/scripts/smoke/fakeGraph";
 
 const SMOKE = "[smoke-web] ";
 const MARKED = `Seeded - ${HYDRATION_MARKER}`;
