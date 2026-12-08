@@ -26,5 +26,21 @@
     "Organization.Read.All",
     "Policy.Read.All",
     "Policy.ReadWrite.ConditionalAccess"
-  ]
+  ],
+  "win32Upload": {
+    "terminalStateSuffixes": [
+      "Failed",
+      "TimedOut"
+    ],
+    "retryableRenewalState": "azureStorageUriRenewalFailed",
+    "sameUrlAuthRetries": 1,
+    "sameUrlAuthRetryDelayMs": 2000,
+    "renewalAttempts": 3,
+    "renewalBackoffMs": [
+      2000,
+      4000
+    ],
+    "renewalSettleMs": 10000,
+    "renewalCyclesPerFile": 2
+  }
 }

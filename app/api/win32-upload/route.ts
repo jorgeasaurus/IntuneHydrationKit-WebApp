@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
+import { WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
+import { describeUploadUrl, type UploadUrlDiagnostics } from "@/lib/win32/uploadUrlDiagnostics";
 
 /**
  * Relay for Win32 package content.
@@ -72,18 +74,31 @@ type UploadTargetAuthorization =
   | { authorized: true; encryptedSize: number }
   | { authorized: false; error: string; status: number };
 
+type AzureOperation = "block upload" | "block-list commit";
+/** Closed set read from the AuthenticationErrorDetail of an Azure 401 or 403. The raw text is never kept. */
+type AzureAuthDetail = "signatureMismatch" | "timeWindow" | "other" | "";
+
+/** Log fields of one failed Azure request. They contain no signature, path, query, or response text. */
+interface AzureFailureDiagnostics extends UploadUrlDiagnostics {
+  operation: AzureOperation;
+  status: number;
+  azureErrorCode: string;
+  azureAuthDetail: AzureAuthDetail;
+  phase: "initial" | "sameUrlRetry";
+}
+
 /** Azure Storage refused the request. The message never contains the signed URL. */
 class AzureStorageError extends Error {
   constructor(
-    readonly operation: string,
-    readonly status: number,
-    readonly azureErrorCode: string | null
+    readonly diagnostics: AzureFailureDiagnostics,
+    /** Same-URL retries that the relay used for this request. */
+    readonly sameUrlRetries: number
   ) {
-    super(`Azure Storage ${operation} failed with status ${status}.`);
+    super(`Azure Storage ${diagnostics.operation} failed with status ${diagnostics.status}.`);
   }
 
   get isAuthorizationFailure(): boolean {
-    return this.status === 401 || this.status === 403;
+    return this.diagnostics.status === 401 || this.diagnostics.status === 403;
   }
 }
 
@@ -207,14 +222,53 @@ function appendAzureQuery(uploadUrl: string, query: string): string {
   return `${uploadUrl}${uploadUrl.includes("?") ? "&" : "?"}${query}`;
 }
 
-function createBlockId(index: number): string {
-  return Buffer.from(String(index).padStart(BLOCK_ID_INDEX_WIDTH, "0"), "ascii").toString("base64");
+/** Reads the Azure error code (header, else `<Code>`) and the closed auth detail. The raw body is not kept. */
+async function readAzureError(
+  response: Response
+): Promise<Pick<AzureFailureDiagnostics, "azureErrorCode" | "azureAuthDetail">> {
+  const body = await response.text().catch(() => "");
+  const azureErrorCode = response.headers.get("x-ms-error-code") || body.match(/<Code>([^<]+)<\/Code>/)?.[1] || "";
+  const detail = body.match(/<AuthenticationErrorDetail>([\s\S]*?)<\/AuthenticationErrorDetail>/)?.[1];
+  if (detail === undefined) return { azureErrorCode, azureAuthDetail: "" };
+  if (/Signature did not match/i.test(detail)) return { azureErrorCode, azureAuthDetail: "signatureMismatch" };
+  if (/time frame|expir|start time/i.test(detail)) return { azureErrorCode, azureAuthDetail: "timeWindow" };
+  return { azureErrorCode, azureAuthDetail: "other" };
 }
 
-function throwIfAzureFailed(operation: string, response: Response): void {
-  if (!response.ok) {
-    throw new AzureStorageError(operation, response.status, response.headers.get("x-ms-error-code"));
+/**
+ * PUT to the signed upload URL with the shared retry policy. After a 403 AuthenticationFailed the same
+ * PUT is sent again on the same URL, up to `sameUrlAuthRetries` times. Other failures are thrown.
+ */
+async function putToAzure(
+  uploadUrl: string,
+  query: string,
+  operation: AzureOperation,
+  init: RequestInit
+): Promise<void> {
+  for (let sameUrlRetries = 0; ; sameUrlRetries += 1) {
+    const response = await fetchWithRetry(appendAzureQuery(uploadUrl, query), init);
+    if (response.ok) return;
+
+    const diagnostics: AzureFailureDiagnostics = {
+      operation,
+      status: response.status,
+      ...(await readAzureError(response)),
+      phase: sameUrlRetries === 0 ? "initial" : "sameUrlRetry",
+      ...describeUploadUrl(uploadUrl),
+    };
+    const canRetrySameUrl =
+      diagnostics.status === 403 &&
+      diagnostics.azureErrorCode === "AuthenticationFailed" &&
+      sameUrlRetries < WIN32_UPLOAD_POLICY.sameUrlAuthRetries;
+    if (!canRetrySameUrl) throw new AzureStorageError(diagnostics, sameUrlRetries);
+
+    console.warn("[win32-upload] Azure Storage rejected the upload URL. Retrying the same URL.", diagnostics);
+    await sleep(WIN32_UPLOAD_POLICY.sameUrlAuthRetryDelayMs);
   }
+}
+
+function createBlockId(index: number): string {
+  return Buffer.from(String(index).padStart(BLOCK_ID_INDEX_WIDTH, "0"), "ascii").toString("base64");
 }
 
 async function uploadBlock(
@@ -222,25 +276,21 @@ async function uploadBlock(
   blockId: string,
   content: Uint8Array<ArrayBuffer>
 ): Promise<void> {
-  const response = await fetchWithRetry(
-    appendAzureQuery(uploadUrl, `comp=block&blockid=${encodeURIComponent(blockId)}`),
-    {
-      method: "PUT",
-      headers: {
-        "Content-Length": String(content.byteLength),
-        "Content-Type": "application/octet-stream",
-      },
-      body: content,
-    }
-  );
-  throwIfAzureFailed("block upload", response);
+  await putToAzure(uploadUrl, `comp=block&blockid=${encodeURIComponent(blockId)}`, "block upload", {
+    method: "PUT",
+    headers: {
+      "Content-Length": String(content.byteLength),
+      "Content-Type": "application/octet-stream",
+    },
+    body: content,
+  });
 }
 
 async function commitBlockList(uploadUrl: string, blockIds: string[]): Promise<void> {
   const content = `<?xml version="1.0" encoding="utf-8"?><BlockList>${blockIds
     .map((blockId) => `<Latest>${blockId}</Latest>`)
     .join("")}</BlockList>`;
-  const response = await fetchWithRetry(appendAzureQuery(uploadUrl, "comp=blocklist"), {
+  await putToAzure(uploadUrl, "comp=blocklist", "block-list commit", {
     method: "PUT",
     headers: {
       "Content-Length": String(Buffer.byteLength(content)),
@@ -248,7 +298,6 @@ async function commitBlockList(uploadUrl: string, blockIds: string[]): Promise<v
     },
     body: content,
   });
-  throwIfAzureFailed("block-list commit", response);
 }
 
 /**
@@ -311,11 +360,7 @@ async function uploadPackageInBlocks(
 /** Logs a failure without tokens, signed URLs, or upstream response bodies. */
 function logUploadFailure(error: unknown): void {
   if (error instanceof AzureStorageError) {
-    console.error("[win32-upload] Azure Storage request failed", {
-      operation: error.operation,
-      status: error.status,
-      azureErrorCode: error.azureErrorCode,
-    });
+    console.error("[win32-upload] Azure Storage request failed", error.diagnostics);
     return;
   }
   const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
@@ -377,7 +422,14 @@ export async function POST(request: Request) {
     logUploadFailure(error);
     if (error instanceof AzureStorageError && error.isAuthorizationFailure) {
       return NextResponse.json(
-        { error: AZURE_AUTHORIZATION_FAILED_MESSAGE, code: AZURE_AUTHORIZATION_FAILED_CODE },
+        {
+          error: AZURE_AUTHORIZATION_FAILED_MESSAGE,
+          code: AZURE_AUTHORIZATION_FAILED_CODE,
+          operation: error.diagnostics.operation,
+          azureStatus: error.diagnostics.status,
+          azureErrorCode: error.diagnostics.azureErrorCode,
+          sameUrlRetries: error.sameUrlRetries,
+        },
         { status: 502 }
       );
     }

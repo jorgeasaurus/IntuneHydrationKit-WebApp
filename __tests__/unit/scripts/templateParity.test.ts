@@ -22,7 +22,7 @@ function syncedRepo(files: Record<string, string> = MODULE_FILES) {
   const manifest = readJsonFile(path.join(moduleDir, "Templates/catalog.manifest.json"));
   const differences = (options: Record<string, unknown> = {}) =>
     findTemplateDifferences({ manifest, repoRoot, overrides: [], excludedFiles: [], ...options });
-  return { repoRoot, differences };
+  return { manifest, repoRoot, differences };
 }
 
 describe("shipped templates", () => {
@@ -89,6 +89,15 @@ describe("findTemplateDifferences", () => {
     write(repoRoot, "templates/generated/moduleContract.json", '{"moduleVersion":"0.0.0","importKeys":[],"graphScopes":[]}');
 
     expect(differences()).toEqual(["changed: templates/generated/moduleContract.json"]);
+  });
+
+  it("reports a Win32 upload policy change in the module", () => {
+    const { manifest, repoRoot } = syncedRepo();
+    const changedManifest = { ...manifest, win32Upload: { ...manifest.win32Upload, renewalAttempts: 4 } };
+
+    expect(
+      findTemplateDifferences({ manifest: changedManifest, repoRoot, overrides: [], excludedFiles: [] })
+    ).toEqual(["changed: templates/generated/moduleContract.json"]);
   });
 
   it("accepts an override that differs from the module and rejects one that is equal to it", () => {
