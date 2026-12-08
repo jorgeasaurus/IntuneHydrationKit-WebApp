@@ -31,8 +31,8 @@ import type { HydrationTask, OperationMode, Win32AppsSelection } from "@/types/h
 import { createFakeGraphTenant, type FakeGraphTenant, type RecordedRequest } from "@/scripts/smoke/fakeGraph";
 import { JsdomDOMParser } from "@/scripts/smoke/domParser";
 
-const SMOKE = "[smoke-web] ";
-const SUFFIX = " - [smoke-web]";
+const SMOKE = "[smokeweb] ";
+const SUFFIX = " - [smokeweb]";
 const DEFAULT_SUFFIX = " - [IHD]";
 const APPS = "/deviceAppManagement/mobileApps";
 const WIN32 = "#microsoft.graph.win32LobApp";
@@ -59,7 +59,7 @@ function hostileApps(template: Win32AppTemplate): Array<Record<string, unknown>>
     app(base),
     app(`${base.toUpperCase()} - [ihd]`),
     app(base, "Made by hand"),
-    app(`${base} - [SMOKE-WEB]`),
+    app(`${base} - [SMOKEWEB]`),
     app(`${SMOKE}${base}`),
     app(`${base}${SUFFIX} `),
   ];
@@ -228,12 +228,12 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
     });
   });
 
-  describe("strict [smoke-web] prefix", () => {
+  describe("strict [smokeweb] prefix", () => {
     beforeEach(() => {
       resets.push(configureImportPrefix({ prefix: SMOKE, strict: true }));
     });
 
-    it("names every task and app \"X - [smoke-web]\" and uploads through the relay to the apps it created only", async () => {
+    it("names every task and app \"X - [smokeweb]\" and uploads through the relay to the apps it created only", async () => {
       const tasks = await run("create");
 
       expect(tasks.map((task) => task.itemName)).toEqual(ALL_BASE_NAMES.map((name) => `${name}${SUFFIX}`));
@@ -426,7 +426,7 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
     it.each([
       { category: "win32Apps", itemName: `7-Zip${DEFAULT_SUFFIX}` },
       { category: "win32Apps", itemName: `${SMOKE}7-Zip` },
-      { category: "win32Apps", itemName: "7-Zip - [SMOKE-WEB]" },
+      { category: "win32Apps", itemName: "7-Zip - [SMOKEWEB]" },
       { category: "filters", itemName: `Windows - Dell Devices${SUFFIX}` },
     ] as const)(
       "fails before any request when a $category task is named $itemName",

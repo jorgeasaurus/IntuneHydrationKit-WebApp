@@ -4,7 +4,7 @@
  * in Node, for one slice and one phase, with an app-only token and a strict run prefix.
  *
  *   npm run smoke -- --mode <offline|dry-run|live> --slice <core|apps|cis>
- *     --phase <create|delete-plan|delete> --out <dir> [--prefix "[smoke-web] "] [--state <file>]
+ *     --phase <create|delete-plan|delete> --out <dir> [--prefix "[smokeweb] "] [--state <file>]
  *
  * See scripts/smoke/README.md for the environment, the output files and the exit codes.
  */
@@ -59,7 +59,7 @@ import {
 } from "./results";
 import { inProcessWin32UploadRelay } from "./win32UploadRelay";
 
-export const DEFAULT_SMOKE_PREFIX = "[smoke-web] ";
+export const DEFAULT_SMOKE_PREFIX = "[smokeweb] ";
 /** The app ID in the offline token. Offline mode needs no environment. */
 export const OFFLINE_CLIENT_ID = "5a0b1e00-0000-4000-8000-0000000c11e7";
 
@@ -82,7 +82,7 @@ export interface SmokeRunRequest {
   phase: SmokePhase;
   /** Folder for report.json, report.md, smoke-results.json and created-ids.json. */
   out: string;
-  /** Run prefix, default "[smoke-web] ". A bracketed tag and one space; "[IHD] " is refused. */
+  /** Run prefix, default "[smokeweb] ". A bracketed tag and one space; "[IHD] " is refused. */
   prefix?: string;
   /** Offline only: the fake tenant file. Default: fake-tenant.json in the parent folder of `out`. */
   state?: string;
@@ -111,7 +111,7 @@ class UsageError extends Error {}
 class AbortRunError extends Error {}
 
 const USAGE =
-  'Usage: npm run smoke -- --mode <offline|dry-run|live> --slice <core|apps|cis> --phase <create|delete-plan|delete> --out <dir> [--prefix "[smoke-web] "] [--state <file>]';
+  'Usage: npm run smoke -- --mode <offline|dry-run|live> --slice <core|apps|cis> --phase <create|delete-plan|delete> --out <dir> [--prefix "[smokeweb] "] [--state <file>]';
 
 function oneOf<T extends string>(name: string, value: string | undefined, allowed: readonly T[]): T {
   if (value && (allowed as readonly string[]).includes(value)) return value as T;

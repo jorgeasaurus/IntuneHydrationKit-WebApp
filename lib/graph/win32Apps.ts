@@ -374,7 +374,7 @@ export function isOwnedWin32App(app: Win32LobApp): boolean {
 /**
  * True when a tenant app has the name of a template, for the create and delete lookups. With the
  * default prefix the template name and its [IHD] variants match in any case. In strict prefix
- * mode only the exact template name matches, which has the run suffix ("7-Zip - [smoke-web]").
+ * mode only the exact template name matches, which has the run suffix ("7-Zip - [smokeweb]").
  */
 export function isWin32AppNameMatch(appDisplayName: string, templateDisplayName: string): boolean {
   if (isStrictPrefix()) {

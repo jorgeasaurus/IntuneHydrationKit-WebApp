@@ -304,7 +304,7 @@ const WIN32_APP_TEMPLATES: readonly Win32AppTemplate[] = [
   ...WINGET_CATALOG_WIN32_APPS,
 ];
 
-/** The apps with the name suffix of the run: "7-Zip - [IHD]", or "7-Zip - [smoke-web]" for a "[smoke-web] " run. */
+/** The apps with the name suffix of the run: "7-Zip - [IHD]", or "7-Zip - [smokeweb]" for a "[smokeweb] " run. */
 export function getWin32AppTemplates(): readonly Win32AppTemplate[] {
   const suffix = getImportSuffix();
   if (suffix === DEFAULT_NAME_SUFFIX) return WIN32_APP_TEMPLATES;

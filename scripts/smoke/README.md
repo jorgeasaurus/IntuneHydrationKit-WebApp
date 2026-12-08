@@ -1,12 +1,12 @@
 # Smoke runner
 
-`run-smoke.ts` runs one phase of one slice of the weekly dev-tenant smoke test. It uses the engine of the app (`buildTaskQueueAsync`, then `executeTasks`, the same calls as `hooks/useHydrationExecution.tsx`) in Node, with an app-only token and the strict run prefix `[smoke-web] `. The workflow `tenant-smoke.yml` in the PowerShell module repository calls it. CI does not run the CLI. `__tests__/unit/scripts/smoke.test.ts` runs the offline mode through `runSmoke` with one CIS template of each policy type; `SMOKE_FULL_CIS=1 npx vitest run __tests__/unit/scripts/smoke.test.ts` also runs the full CIS catalog.
+`run-smoke.ts` runs one phase of one slice of the weekly dev-tenant smoke test. It uses the engine of the app (`buildTaskQueueAsync`, then `executeTasks`, the same calls as `hooks/useHydrationExecution.tsx`) in Node, with an app-only token and the strict run prefix `[smokeweb] `. The workflow `tenant-smoke.yml` in the PowerShell module repository calls it. CI does not run the CLI. `__tests__/unit/scripts/smoke.test.ts` runs the offline mode through `runSmoke` with one CIS template of each policy type; `SMOKE_FULL_CIS=1 npx vitest run __tests__/unit/scripts/smoke.test.ts` also runs the full CIS catalog.
 
 ## Command
 
 ```bash
 npm run smoke -- --mode <offline|dry-run|live> --slice <core|apps|cis> \
-  --phase <create|delete-plan|delete> --out <dir> [--prefix "[smoke-web] "] [--state <file>]
+  --phase <create|delete-plan|delete> --out <dir> [--prefix "[smokeweb] "] [--state <file>]
 ```
 
 | Flag | Values |
@@ -15,8 +15,10 @@ npm run smoke -- --mode <offline|dry-run|live> --slice <core|apps|cis> \
 | `--slice` | `core`: groups, filters, compliance, app protection, Conditional Access, enrollment, notification, OpenIntuneBaseline. `apps`: all 20 Win32 apps (4 starter WinGet apps, Autopilot Branding, the 15 opt-in WinGet apps). `cis`: all CIS baselines. |
 | `--phase` | `create`, `delete-plan` (a preview of the delete), `delete`. |
 | `--out` | Output folder. The runner makes it. |
-| `--prefix` | Run prefix, default `[smoke-web] `. A bracketed tag and one space. `[IHD] ` is refused. |
+| `--prefix` | Run prefix, default `[smokeweb] `. A bracketed tag and one space. `[IHD] ` is refused. |
 | `--state` | Offline only: the fake tenant file. Default: `fake-tenant.json` in the parent folder of `--out`. |
+
+The default tag has no hyphen because Graph rejects an Autopilot deployment profile whose name or description has one. A run with a hyphenated prefix fails that task before the request.
 
 Environment for `dry-run` and `live`: `SMOKE_GRAPH_TOKEN` (app-only Graph token), `EXPECTED_TENANT_ID`, `SMOKE_CLIENT_ID`. `offline` needs none. `SMOKE_TOOL_SHA` (or else `GITHUB_SHA`) becomes `toolSha`. In the module workflow `GITHUB_SHA` is the module commit, so set `SMOKE_TOOL_SHA` to the web app commit.
 
@@ -29,7 +31,7 @@ Environment for `dry-run` and `live`: `SMOKE_GRAPH_TOKEN` (app-only Graph token)
 5. `executeTasks` with `stopOnFirstError: false`, `updateExisting: false`, and `isPreview` for `dry-run` or `delete-plan`.
 6. `delete-plan`: each would-delete task is resolved again with the engine's GET-only lookups. When one of the objects is not smoke-named, the runner prints the names and exits 3.
 
-A name is smoke-named for the tag `[smoke-web]` when it starts with `[smoke-web] ` or ends with ` - [smoke-web]` (Win32 apps), case included.
+A name is smoke-named for the tag `[smokeweb]` when it starts with `[smokeweb] ` or ends with ` - [smokeweb]` (Win32 apps), case included.
 
 ## Output files
 

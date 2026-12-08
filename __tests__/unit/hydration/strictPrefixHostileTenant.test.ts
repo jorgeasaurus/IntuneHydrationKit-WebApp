@@ -20,7 +20,7 @@ import { HYDRATION_MARKER, IMPORT_PREFIX, configureImportPrefix } from "@/lib/ut
 import type { CategorySelections, HydrationTask, OperationMode, TaskCategory } from "@/types/hydration";
 import { createFakeGraphTenant, type FakeGraphTenant, type RecordedRequest, type TenantObject } from "@/scripts/smoke/fakeGraph";
 
-const SMOKE = "[smoke-web] ";
+const SMOKE = "[smokeweb] ";
 const MARKED = `Seeded - ${HYDRATION_MARKER}`;
 
 const CATEGORIES: TaskCategory[] = [
@@ -76,7 +76,7 @@ const CIS = firstSettingsCatalogTemplate("CISIntuneBaselines", (policy) => detec
 const SCRIPT_NAME = "Windows Custom Compliance Script";
 const CREATE_TASK_COUNT = Object.values(NAMES).flat().length + 2;
 /** The names that a strict create sends: each template name with the prefix, and the compliance script. */
-const SMOKE_NAMES = [...Object.values(NAMES).flat(), OIB.name, CIS.name, SCRIPT_NAME].map((name) => `[smoke-web] ${name}`);
+const SMOKE_NAMES = [...Object.values(NAMES).flat(), OIB.name, CIS.name, SCRIPT_NAME].map((name) => `[smokeweb] ${name}`);
 
 const PATHS = {
   groups: "/groups",
@@ -117,7 +117,7 @@ function lookAlikes(name: string, nameKey: "displayName" | "name" = "displayName
     { ...extra, [nameKey]: `${IMPORT_PREFIX}${name}`, description: MARKED },
     { ...extra, [nameKey]: name, description: MARKED },
     { ...extra, [nameKey]: name, description: "Made by hand" },
-    { ...extra, [nameKey]: `[SMOKE-WEB] ${name}`, description: MARKED },
+    { ...extra, [nameKey]: `[SMOKEWEB] ${name}`, description: MARKED },
     { ...extra, [nameKey]: ` ${SMOKE}${name}`, description: MARKED },
   ];
 }
@@ -141,7 +141,7 @@ function seedHostileTenant(fake: FakeGraphTenant): void {
     { displayName: SCRIPT_NAME, description: "Made by hand" },
     { displayName: SCRIPT_NAME, description: MARKED },
     { displayName: `${IMPORT_PREFIX}${SCRIPT_NAME}`, description: MARKED },
-    { displayName: `[SMOKE-WEB] ${SCRIPT_NAME}`, description: MARKED },
+    { displayName: `[SMOKEWEB] ${SCRIPT_NAME}`, description: MARKED },
   ]);
   fake.seed(PATHS.ios, lookAlikes("iOS App Protection"));
   fake.seed(PATHS.android, lookAlikes("Android App Protection Policy"));
@@ -149,7 +149,7 @@ function seedHostileTenant(fake: FakeGraphTenant): void {
     { displayName: "Block legacy authentication", state: "disabled" },
     { displayName: `${IMPORT_PREFIX}Block legacy authentication`, state: "disabled" },
     { displayName: `Block legacy authentication [${HYDRATION_MARKER}]`, state: "disabled" },
-    { displayName: "[SMOKE-WEB] Block legacy authentication", state: "disabled" },
+    { displayName: "[SMOKEWEB] Block legacy authentication", state: "disabled" },
     { displayName: ` ${SMOKE}Block legacy authentication`, state: "disabled" },
   ]);
   fake.seed(PATHS.autopilot, [
@@ -170,7 +170,7 @@ function seedHostileTenant(fake: FakeGraphTenant): void {
   fake.seed(PATHS.notifications, [
     { displayName: "First Alert" },
     { displayName: `${IMPORT_PREFIX}First Alert` },
-    { displayName: "[SMOKE-WEB] First Alert" },
+    { displayName: "[SMOKEWEB] First Alert" },
     { displayName: ` ${SMOKE}First Alert` },
   ]);
 }
@@ -323,7 +323,7 @@ describe("strict import prefix against a hostile tenant", () => {
   describe.each([
     { path: "batch create and parallel delete", stopOnFirstError: false },
     { path: "sequential executors", stopOnFirstError: true },
-  ])("strict [smoke-web] prefix, $path", ({ stopOnFirstError }) => {
+  ])("strict [smokeweb] prefix, $path", ({ stopOnFirstError }) => {
     beforeEach(() => {
       resetPrefix = configureImportPrefix({ prefix: SMOKE, strict: true });
     });
@@ -478,7 +478,7 @@ describe("strict import prefix against a hostile tenant", () => {
 
       await expect(
         executeTasks(tasks, createContext("create", { context: { importPrefix: IMPORT_PREFIX } }))
-      ).rejects.toThrow(/import prefix "\[smoke-web\] "/);
+      ).rejects.toThrow(/import prefix "\[smokeweb\] "/);
       await expect(
         executeTasks(tasks, createContext("create", { context: { importPrefix: SMOKE, strictPrefix: false } }))
       ).rejects.toThrow(/strict: true/);
@@ -500,7 +500,7 @@ describe("strict import prefix against a hostile tenant", () => {
       resetPrefix = configureImportPrefix({ prefix: SMOKE, strict: true });
 
       await expect(executeTasks(tasks, createContext("delete", {}))).rejects.toThrow(
-        /do not have the run prefix "\[smoke-web\] ", for example "\[IHD\] /
+        /do not have the run prefix "\[smokeweb\] ", for example "\[IHD\] /
       );
       expect(fake.requests).toEqual([]);
     });
