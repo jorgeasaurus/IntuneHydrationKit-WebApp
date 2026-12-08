@@ -43,6 +43,10 @@ interface ContentFile {
 }
 
 const APPS_ENDPOINT = "/deviceAppManagement/mobileApps";
+/** The only app type that the kit creates, and the only type that its lookups return. */
+export const WIN32_LOB_APP_TYPE = "#microsoft.graph.win32LobApp";
+/** The properties that the app list reads. Graph returns `@odata.type` without a select. */
+export const WIN32_APP_LIST_SELECT = ["id", "displayName", "description", "notes"] as const;
 const POLL_INTERVAL_MS = 2000;
 const UPLOAD_TIMEOUT_MS = 180000;
 /** Error code that /api/win32-upload returns when Azure rejects the signed upload URL. */
@@ -124,7 +128,7 @@ function buildWin32LobAppPayload(
   iconBase64?: string
 ): Record<string, unknown> {
   return {
-    "@odata.type": "#microsoft.graph.win32LobApp",
+    "@odata.type": WIN32_LOB_APP_TYPE,
     displayName: template.displayName,
     description: addHydrationMarker(template.description),
     publisher: template.publisher,
@@ -404,11 +408,17 @@ async function commitContentFile(
   }
 }
 
+/**
+ * The Win32 apps of the tenant. The list has no isof() filter: in run 48138769281 an isof() list
+ * did not show apps that the plain list showed. The type filter is here, and an app without a
+ * type is not returned.
+ */
 export async function getWin32LobApps(client: GraphClient): Promise<Win32LobApp[]> {
-  return client.getCollection<Win32LobApp>(
-    `${APPS_ENDPOINT}?$filter=isof('microsoft.graph.win32LobApp')&$select=id,displayName,description,notes`,
+  const apps = await client.getCollection<Win32LobApp>(
+    `${APPS_ENDPOINT}?$select=${WIN32_APP_LIST_SELECT.join(",")}`,
     "beta"
   );
+  return apps.filter((app) => app["@odata.type"] === WIN32_LOB_APP_TYPE);
 }
 
 /** On an error of createWin32AppFromPackage: the app that it created and that can still be in the tenant. */
@@ -450,7 +460,7 @@ export async function createWin32AppFromPackage(
     await waitForUploadState(client, contentFileEndpoint, "commitFileSuccess");
     await client.patch(
       `${APPS_ENDPOINT}/${app.id}`,
-      { "@odata.type": "#microsoft.graph.win32LobApp", committedContentVersion: contentVersionId },
+      { "@odata.type": WIN32_LOB_APP_TYPE, committedContentVersion: contentVersionId },
       "beta"
     );
     return app;
@@ -538,7 +548,7 @@ export function isLegacyOwnedWin32App(
   if (!fingerprint || isStrictPrefix()) return false;
 
   return (
-    app["@odata.type"] === "#microsoft.graph.win32LobApp" &&
+    app["@odata.type"] === WIN32_LOB_APP_TYPE &&
     getWin32AppDisplayNameVariants(template.displayName).includes(
       app.displayName.trim().toLowerCase()
     ) &&
