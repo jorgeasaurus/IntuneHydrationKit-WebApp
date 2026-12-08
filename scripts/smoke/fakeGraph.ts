@@ -1,7 +1,7 @@
 /**
  * An in-memory Microsoft Graph tenant. The smoke runner uses it in offline mode, and tests use it
  * to run GraphClient and the engine for real. It answers the collections that the hydration
- * engine reads and writes, the organization and licence reads, and records every request (each
+ * engine reads and writes, the organization, licence and service principal reads, and records every request (each
  * $batch sub-request as its own entry). It fails every request that it does not know: the request
  * is recorded in `unhandled` and the fetch rejects.
  * Win32 apps get the content version, file and commit sequence of Intune, and the Azure Blob
@@ -25,6 +25,9 @@ const EMPTY_LISTS = new Set(["assignments", "settings"]);
 
 /** Tenant ID of the fake organization. */
 export const FAKE_TENANT_ID = "5a0b1e00-0000-4000-8000-00000000f4ce";
+
+/** Object ID of the Intune Provisioning Client service principal in the fake tenant. */
+export const FAKE_PROVISIONING_SERVICE_PRINCIPAL_ID = "5a0b1e00-0000-4000-8000-0000000005e9";
 
 /**
  * Microsoft 365 E3: Intune, Entra ID P1 and Windows Enterprise E3 (driver updates), no P2.
@@ -220,6 +223,10 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
 
     if (method === "GET" && path === "/organization") return { status: 200, body: { value: organizations } };
     if (method === "GET" && path === "/subscribedSkus") return { status: 200, body: { value: subscribedSkus } };
+    // The lookup of the owner of the Autopilot device preparation group. It is not a tenant object of the run.
+    if (method === "GET" && path === "/servicePrincipals") {
+      return { status: 200, body: { value: [{ id: FAKE_PROVISIONING_SERVICE_PRINCIPAL_ID }] } };
+    }
 
     const content = CONTENT_PATH.exec(path);
     if (content) return handleContent(method, content, body);

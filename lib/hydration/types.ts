@@ -96,6 +96,11 @@ export interface ExecutionContext {
    * that needs it fails instead of creating an object without a duplicate check.
    */
   prefetchErrors?: Partial<Record<TenantCacheKey, string>>;
+  /**
+   * The Intune Provisioning Client service principal, read one time per run by the first group
+   * that needs it as an owner. `error` is the reason when it could not be read or created.
+   */
+  groupOwnerServicePrincipal?: { id: string } | { error: string };
   // License flags for conditional skipping
   hasConditionalAccessLicense?: boolean;
   hasPremiumP2License?: boolean;

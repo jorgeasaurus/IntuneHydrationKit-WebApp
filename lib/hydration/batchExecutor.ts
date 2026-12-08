@@ -199,6 +199,11 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
     return { type: "skip", reason: "Group already exists" };
   }
 
+  // The sequential executor sets the service principal owner in the create request (groupTask.ts).
+  if ("requiresServicePrincipalOwner" in template && template.requiresServicePrincipalOwner) {
+    return { type: "error", reason: "The group needs a service principal owner" };
+  }
+
   console.log(`[BatchExecutor:groups] ✓ Will create group: "${task.itemName}"`)
 
   // Build full group template
