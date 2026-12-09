@@ -17,17 +17,10 @@ const PLAIN_SPACE_MARKER_PATTERN = /`[^`]*(?<! -)[ \t]+\$\{HYDRATION_MARKER\}/;
 // Microsoft Graph rejects hyphens in Autopilot deployment profile descriptions with HTTP 400 BadRequest
 // (enforced by assertNoHyphen in lib/graph/enrollment.ts).
 const KNOWN_SPACE_SEPARATOR_ALLOWLIST: Readonly<Record<string, string>> = {
-  "lib/graph/compliance.ts:177": "Known follow-up: createCompliancePolicy fallback separator",
-  "lib/graph/enrollment.ts:31": "Known follow-up: addEnrollmentHydrationMarker (Autopilot profiles forbid hyphens)",
-  "lib/graph/filters.ts:26": "Known follow-up: createFilter fallback separator",
-  "lib/templates/loader.ts:152": "Known follow-up: fetchDynamicGroups template description separator",
-  "lib/templates/loader.ts:172": "Known follow-up: fetchStaticGroups template description separator",
-  "lib/templates/loader.ts:193": "Known follow-up: fetchFilters template description separator",
-  "lib/templates/loader.ts:216": "Known follow-up: fetchCompliancePolicies template description separator",
-  "lib/templates/loader.ts:262": "Known follow-up: fetchAppProtectionPolicies template description separator",
-  "lib/templates/loader.ts:287": "Known follow-up: fetchEnrollmentProfiles template description separator (Autopilot profiles forbid hyphens)",
-  "lib/templates/loader.ts:457": "Known follow-up: transformOIBPolicy template description separator",
-  "lib/templates/loader.ts:653": "Known follow-up: transformCISPolicy template description separator",
+  "lib/graph/enrollment.ts:31":
+    "Graph rejects hyphens in Autopilot deployment profile descriptions, see assertNoHyphen",
+  "lib/templates/loader.ts:271":
+    "Graph rejects hyphens in Autopilot deployment profile descriptions, see assertNoHyphen",
 };
 
 describe("hydration marker separator rule", () => {
@@ -71,7 +64,7 @@ describe("hydration marker separator rule", () => {
     );
   });
 
-  it("has no new plain-space separator before ${HYDRATION_MARKER} in source files", () => {
+  it("allows only documented Autopilot plain-space separators and fails on new or stale entries", () => {
     const sources: string[] = SOURCE_DIRECTORIES
       .flatMap((dir) => listFiles(path.join(REPO_ROOT, dir), REPO_ROOT))
       .filter((file: string) => SOURCE_FILE_PATTERN.test(file))

@@ -186,7 +186,7 @@ describe("template loader", () => {
     await expect(fetchDynamicGroups()).resolves.toEqual([
       {
         displayName: "[IHD] Autopilot Devices",
-        description: "Autopilot Imported by Intune Hydration Kit",
+        description: "Autopilot - Imported by Intune Hydration Kit",
       },
     ]);
     expect(errorSpy).toHaveBeenCalled();
@@ -259,7 +259,7 @@ describe("template loader", () => {
     await expect(fetchFilters()).resolves.toEqual([
       {
         displayName: "[IHD] Android Corporate",
-        description: "Android filter Imported by Intune Hydration Kit",
+        description: "Android filter - Imported by Intune Hydration Kit",
         platform: "androidForWork",
         rule: '(device.osVersion -contains "14")',
       },
@@ -341,31 +341,31 @@ describe("template loader", () => {
     await expect(fetchFilters()).resolves.toEqual([
       {
         displayName: "[IHD] Windows - x64 Devices",
-        description: "Filter for Windows devices reporting amd64 CPU architecture Imported by Intune Hydration Kit",
+        description: "Filter for Windows devices reporting amd64 CPU architecture - Imported by Intune Hydration Kit",
         platform: "windows10AndLater",
         rule: '(device.cpuArchitecture -eq "amd64")',
       },
       {
         displayName: "[IHD] Windows - ARM64 Devices",
-        description: "Filter for Windows devices reporting ARM64 CPU architecture Imported by Intune Hydration Kit",
+        description: "Filter for Windows devices reporting ARM64 CPU architecture - Imported by Intune Hydration Kit",
         platform: "windows10AndLater",
         rule: '(device.cpuArchitecture -eq "arm64")',
       },
       {
         displayName: "[IHD] Windows - x86 Devices",
-        description: "Filter for Windows devices reporting x86 CPU architecture Imported by Intune Hydration Kit",
+        description: "Filter for Windows devices reporting x86 CPU architecture - Imported by Intune Hydration Kit",
         platform: "windows10AndLater",
         rule: '(device.cpuArchitecture -eq "x86")',
       },
       {
         displayName: "[IHD] macOS - Apple Silicon Devices",
-        description: "Filter for macOS devices reporting ARM64 CPU architecture Imported by Intune Hydration Kit",
+        description: "Filter for macOS devices reporting ARM64 CPU architecture - Imported by Intune Hydration Kit",
         platform: "macOS",
         rule: '(device.cpuArchitecture -eq "arm64")',
       },
       {
         displayName: "[IHD] macOS - Intel Devices",
-        description: "Filter for macOS devices reporting x64 CPU architecture Imported by Intune Hydration Kit",
+        description: "Filter for macOS devices reporting x64 CPU architecture - Imported by Intune Hydration Kit",
         platform: "macOS",
         rule: '(device.cpuArchitecture -eq "x64")',
       },
@@ -422,7 +422,7 @@ describe("template loader", () => {
       {
         "@odata.type": "#microsoft.graph.androidManagedAppProtection",
         displayName: "[IHD] Android MAM",
-        description: "Android app protection Imported by Intune Hydration Kit",
+        description: "Android app protection - Imported by Intune Hydration Kit",
       },
     ]);
     expect(errorSpy).toHaveBeenCalled();
@@ -590,7 +590,7 @@ describe("template loader", () => {
     ).resolves.toEqual(
       expect.objectContaining({
         displayName: "[IHD] UTF16 policy",
-        description: "UTF16 description Imported by Intune Hydration Kit",
+        description: "UTF16 description - Imported by Intune Hydration Kit",
       })
     );
   });
