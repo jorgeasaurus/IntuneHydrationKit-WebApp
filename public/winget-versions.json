@@ -270,9 +270,45 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.33.23",
+          "version": "3.33.34",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-07",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/arm64/system-setup/CursorSetup-arm64-3.33.34.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/arm64/user-setup/CursorUserSetup-arm64-3.33.34.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/x64/system-setup/CursorSetup-x64-3.33.34.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/x64/user-setup/CursorUserSetup-x64-3.33.34.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.33.23",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-04",
           "installers": [
             {
@@ -410,42 +446,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://downloads.cursor.com/production/35373c21b6adbc9abeeaff77fdc78e2c008ba8a2/win32/x64/user-setup/CursorUserSetup-x64-3.32.24.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.32.23",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-30",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/faf07e4c9993ca8fd5007abad183e22c469ff967/win32/arm64/system-setup/CursorSetup-arm64-3.32.23.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/faf07e4c9993ca8fd5007abad183e22c469ff967/win32/arm64/user-setup/CursorUserSetup-arm64-3.32.23.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/faf07e4c9993ca8fd5007abad183e22c469ff967/win32/x64/system-setup/CursorSetup-x64-3.32.23.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/faf07e4c9993ca8fd5007abad183e22c469ff967/win32/x64/user-setup/CursorUserSetup-x64-3.32.23.exe"
             }
           ]
         }
@@ -648,53 +648,9 @@
       "manifestPath": "manifests/a/Anthropic/ClaudeCode",
       "versions": [
         {
-          "version": "2.1.334",
+          "version": "2.1.332",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-12-01",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.334/win32-arm64/claude.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.334/win32-x64/claude.exe"
-            }
-          ]
-        },
-        {
-          "version": "2.1.333",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-30",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.333/win32-arm64/claude.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.333/win32-x64/claude.exe"
-            }
-          ]
-        },
-        {
-          "version": "2.1.332",
-          "latest": false,
-          "bestEffort": true,
           "releaseDate": "2026-11-24",
           "installers": [
             {
@@ -754,6 +710,50 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.claude.ai/claude-code-releases/2.1.330/win32-x64/claude.exe"
+            }
+          ]
+        },
+        {
+          "version": "2.1.329",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-11-19",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.329/win32-arm64/claude.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.329/win32-x64/claude.exe"
+            }
+          ]
+        },
+        {
+          "version": "2.1.328",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-11-18",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.328/win32-arm64/claude.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.328/win32-x64/claude.exe"
             }
           ]
         }
@@ -2989,10 +2989,10 @@
       "manifestPath": "manifests/m/Microsoft/PowerBI",
       "versions": [
         {
-          "version": "2.160.1151.0",
+          "version": "2.160.1233.0",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-11-23",
+          "releaseDate": "2026-12-08",
           "installers": [
             {
               "architecture": "x64",
@@ -3419,9 +3419,38 @@
       "manifestPath": "manifests/s/SlackTechnologies/Slack",
       "versions": [
         {
-          "version": "4.53.292",
+          "version": "4.53.304",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-03",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.slack-edge.com/desktop-releases/windows/arm64/4.53.304/Slack.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.slack-edge.com/desktop-releases/windows/x64/4.53.304/SlackSetup.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.slack-edge.com/desktop-releases/windows/x64/4.53.304/Slack.msix"
+            }
+          ]
+        },
+        {
+          "version": "4.53.292",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-11-13",
           "installers": [
             {
@@ -3531,35 +3560,6 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.slack-edge.com/desktop-releases/windows/x64/4.53.276/Slack.msix"
-            }
-          ]
-        },
-        {
-          "version": "4.53.269",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-10-26",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.slack-edge.com/desktop-releases/windows/arm64/4.53.269/Slack.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.slack-edge.com/desktop-releases/windows/x64/4.53.269/SlackSetup.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.slack-edge.com/desktop-releases/windows/x64/4.53.269/Slack.msix"
             }
           ]
         }
