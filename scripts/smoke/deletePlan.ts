@@ -5,8 +5,9 @@
  * execution context, and the check looks at the names of the objects it resolves to.
  */
 import { getWin32LobApps, matchWin32Apps } from "@/lib/graph/win32Apps";
-import { resolveDeleteTarget } from "@/lib/hydration/deleteResolver";
+import { DELETE_RESOLVE_CONCURRENCY, resolveDeleteTarget } from "@/lib/hydration/deleteResolver";
 import type { ExecutionContext } from "@/lib/hydration/types";
+import { mapInOrder } from "@/lib/utils/concurrency";
 import { getWin32AppTemplateByName } from "@/templates/win32Apps";
 import type { HydrationTask } from "@/types/hydration";
 import { isSmokeNamed, type DeleteTargetRef } from "./results";
@@ -23,28 +24,25 @@ export async function resolveWouldDeleteTargets(
   tasks: HydrationTask[],
   context: ExecutionContext
 ): Promise<Map<string, DeleteTargetRef[]>> {
-  const targets = new Map<string, DeleteTargetRef[]>();
   const wouldDelete = tasks.filter((task) => task.operation === "delete" && task.status === "success");
-  let win32Apps: Awaited<ReturnType<typeof getWin32LobApps>> | undefined;
-  for (const task of wouldDelete) {
+  let win32Apps: ReturnType<typeof getWin32LobApps> | undefined;
+  // The same resolves as the preview, again, with the bounded concurrency of the delete executor.
+  const resolved = await mapInOrder(wouldDelete, DELETE_RESOLVE_CONCURRENCY, async (task): Promise<DeleteTargetRef[]> => {
     if (task.category === "win32Apps") {
       const template = getWin32AppTemplateByName(task.itemName);
       if (!template) throw new Error(`No Win32 app template for "${task.itemName}".`);
-      win32Apps ??= await getWin32LobApps(context.client);
-      const apps = matchWin32Apps(win32Apps, template.displayName).owned;
-      targets.set(
-        task.id,
-        apps.map((app) => ({ id: app.id, name: app.displayName, url: `${GRAPH_BASE}/beta/deviceAppManagement/mobileApps/${app.id}` }))
-      );
-      continue;
+      win32Apps ??= getWin32LobApps(context.client);
+      const apps = matchWin32Apps(await win32Apps, template.displayName).owned;
+      return apps.map((app) => ({ id: app.id, name: app.displayName, url: `${GRAPH_BASE}/beta/deviceAppManagement/mobileApps/${app.id}` }));
     }
     const resolution = await resolveDeleteTarget(task, context);
     if (resolution.action !== "delete") {
       throw new Error(`"${task.itemName}" was a delete in the preview, but now resolves to "${resolution.action}".`);
     }
     const { id, name, url, apiVersion } = resolution.target;
-    targets.set(task.id, [{ id, name, url: `${GRAPH_BASE}/${apiVersion}${url}` }]);
-  }
+    return [{ id, name, url: `${GRAPH_BASE}/${apiVersion}${url}` }];
+  });
+  const targets = new Map(wouldDelete.map((task, index) => [task.id, resolved[index] ?? []]));
   const missing = wouldDelete.find((task) => (targets.get(task.id) ?? []).length === 0);
   if (missing) throw new Error(`"${missing.itemName}" was a delete in the preview, but no object resolves for it now.`);
   return targets;
