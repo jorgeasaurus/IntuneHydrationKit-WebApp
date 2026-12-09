@@ -1,17 +1,8 @@
 "use client";
 
 import { Copy, Link2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-
-async function copyText(text: string, successMessage: string, failureMessage: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(successMessage);
-  } catch {
-    toast.error(failureMessage);
-  }
-}
+import { copyTextToClipboard } from "@/components/templates/clipboard";
 
 /** Copies the URL of the current page. */
 export function CopyLinkButton() {
@@ -21,7 +12,7 @@ export function CopyLinkButton() {
       variant="outline"
       size="sm"
       onClick={() =>
-        void copyText(
+        void copyTextToClipboard(
           `${window.location.origin}${window.location.pathname}`,
           "Link copied to clipboard.",
           "Could not copy the link. Copy the URL from the address bar."
@@ -56,7 +47,7 @@ export function CopyElementTextButton({
       variant="outline"
       size="sm"
       onClick={() =>
-        void copyText(
+        void copyTextToClipboard(
           document.getElementById(targetId)?.textContent ?? "",
           successMessage,
           "Could not copy the text. Select the text and copy it manually."

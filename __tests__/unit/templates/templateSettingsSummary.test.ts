@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getPayloadODataType,
   summarizeTemplateSettings,
-} from '@/components/templates/templateSettingsSummary'
+} from '@/lib/templates/settingsSummary'
 
 function readBundledTemplate(relativePath: string): unknown {
   const filePath = path.join(process.cwd(), 'public', 'IntuneTemplates', relativePath)
