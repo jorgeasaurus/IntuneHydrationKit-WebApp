@@ -4,7 +4,7 @@
  */
 
 import { GraphClient } from "@/lib/graph/client";
-import { addHydrationMarker, isRunVisibleName } from "@/lib/utils/hydrationMarker";
+import { addHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 import { cleanSettingsCatalogPolicy, cleanPolicyRecursively } from "./cleaners";
 import { containsSecretPlaceholders } from "./utils";
 
@@ -106,7 +106,7 @@ export async function createDriverUpdateProfile(
   );
 
   const createdProfile = response.value?.find(
-    (p) => isRunVisibleName(p.displayName) && p.displayName.toLowerCase() === displayName.toLowerCase()
+    (p) => isRunVisibleName(p.displayName) && namesMatch(p.displayName, displayName)
   );
 
   if (createdProfile) {

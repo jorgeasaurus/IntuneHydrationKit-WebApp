@@ -2,10 +2,10 @@
  * Microsoft Graph API operations for Azure AD Groups
  */
 
-import { GraphClient } from "./client";
+import { GraphClient, type IsCreatedObject } from "./client";
 import { getGraphEndpoint } from "./endpoints";
 import { DeviceGroup } from "@/types/graph";
-import { HYDRATION_MARKER, IMPORT_PREFIX, getImportPrefix, hasHydrationMarker, isStrictPrefix } from "@/lib/utils/hydrationMarker";
+import { HYDRATION_MARKER, IMPORT_PREFIX, getImportPrefix, hasHydrationMarker, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { isRetryableError, isRunCancelledError } from "@/lib/utils/retry";
 
 /** App ID of the Intune Provisioning Client. Its service principal must own the Autopilot device preparation group. */
@@ -91,9 +91,46 @@ export async function getProvisioningClientServicePrincipalId(client: GraphClien
   throw createError;
 }
 
+/** A group found after a lost create is the run's own only when it has the run prefix and the hydration marker. */
+const isCreatedGroup: IsCreatedObject = (object) =>
+  typeof object.displayName === "string" &&
+  isRunVisibleName(object.displayName) &&
+  typeof object.description === "string" &&
+  hasHydrationMarker(object.description);
+
+/** Add the owner to the group. Returns the error message when the owner was not added. */
+async function addOwner(client: GraphClient, groupId: string, ownerUrl: string): Promise<string | undefined> {
+  try {
+    await client.postAction(`/groups/${groupId}/owners/$ref`, { "@odata.id": ownerUrl }, "v1.0", isOwnerAddRetryable);
+    return undefined;
+  } catch (error) {
+    // A repeated request gets this 400 when an earlier attempt added the owner.
+    if (getStatus(error) === 400 && /already exist/i.test(getMessage(error))) return undefined;
+    return getMessage(error);
+  }
+}
+
+/**
+ * Add the owner to a group found after a lost create, unless the group has it. Nothing proves
+ * that Graph applied the owners@odata.bind of the lost request. When the owner list cannot be
+ * read, the owner is added (a second add is answered with "already exist").
+ */
+async function ensureOwner(client: GraphClient, groupId: string, servicePrincipalId: string, ownerUrl: string): Promise<string | undefined> {
+  try {
+    const owners = await client.getCollection<{ id?: string }>(`/groups/${groupId}/owners?$select=id`, "v1.0");
+    if (owners.some((owner) => owner.id === servicePrincipalId)) return undefined;
+  } catch (error) {
+    if (isRunCancelledError(error)) return getMessage(error);
+    console.warn(`[Groups] Could not read the owners of group ${groupId}. Adding the owner.`, error);
+  }
+  return addOwner(client, groupId, ownerUrl);
+}
+
 /**
  * Create a group with a service principal as an owner. The owner is set in the create request
  * (owners@odata.bind), because Graph can answer 404 for some seconds to an owner request for a new group.
+ * When the response of that request is lost and the client finds the group, the owner list of
+ * the group is checked and the owner is added when it is missing.
  * When Graph refuses that request with 400, 403 or 404, no group exists: the group is created
  * without the owner, and the owner is added afterwards. Other errors are thrown and no second
  * create is sent. After the group exists, the function does not throw: `ownerError` tells that
@@ -108,19 +145,19 @@ export async function createGroupWithServicePrincipalOwner(
   const ownerUrl = `${getGraphEndpoint()}/v1.0/servicePrincipals/${servicePrincipalId}`;
 
   try {
-    return { group: await client.post<DeviceGroup>("/groups", { ...group, "owners@odata.bind": [ownerUrl] }, "v1.0") };
+    const { object, recovered } = await client.postCreate<DeviceGroup>(
+      "/groups",
+      { ...group, "owners@odata.bind": [ownerUrl] },
+      "v1.0",
+      isCreatedGroup
+    );
+    if (!recovered) return { group: object };
+    return { group: object, ownerError: await ensureOwner(client, object.id!, servicePrincipalId, ownerUrl) };
   } catch (error) {
     if (!CREATE_WITH_OWNER_REFUSED.includes(getStatus(error) ?? 0)) throw error;
     console.warn(`[Groups] Create with owner refused for "${group.displayName}". Creating the group without the owner.`, error);
   }
 
-  const created = await client.post<DeviceGroup>("/groups", group, "v1.0");
-  try {
-    await client.postAction(`/groups/${created.id}/owners/$ref`, { "@odata.id": ownerUrl }, "v1.0", isOwnerAddRetryable);
-  } catch (error) {
-    // A repeated request gets this 400 when an earlier attempt added the owner.
-    if (getStatus(error) === 400 && /already exist/i.test(getMessage(error))) return { group: created };
-    return { group: created, ownerError: getMessage(error) };
-  }
-  return { group: created };
+  const created = await client.post<DeviceGroup>("/groups", group, "v1.0", isCreatedGroup);
+  return { group: created, ownerError: await addOwner(client, created.id!, ownerUrl) };
 }

@@ -11,6 +11,7 @@ import {
   HYDRATION_MARKER_LEGACY,
   getImportPrefix,
   hasConditionalAccessHydrationMarker,
+  namesMatch,
   normalizeConditionalAccessPolicyName,
 } from "@/lib/utils/hydrationMarker";
 
@@ -172,13 +173,12 @@ export function findHydrationConditionalAccessPolicy<T extends { id?: string; di
   policies: T[],
   displayName: string
 ): T | null {
-  const normalizedName = normalizeConditionalAccessPolicyName(displayName);
-
+  const sameName = (a: string, b: string) => normalizeConditionalAccessPolicyName(a) === normalizeConditionalAccessPolicyName(b);
   const matches = policies.filter(
     (policy) =>
       policy.displayName !== undefined &&
       hasConditionalAccessHydrationMarker(policy.displayName) &&
-      normalizeConditionalAccessPolicyName(policy.displayName) === normalizedName
+      namesMatch(policy.displayName, displayName, sameName)
   );
 
   matches.sort((left, right) => {

@@ -11,6 +11,7 @@ import {
   hasHydrationMarker,
   isRunVisibleName,
   isStrictPrefix,
+  namesMatch,
 } from "@/lib/utils/hydrationMarker";
 
 export const COMPLIANCE_SCRIPTS_ENDPOINT = "/deviceManagement/deviceComplianceScripts";
@@ -76,7 +77,7 @@ async function getDeviceComplianceScriptByName(
 ): Promise<DeviceComplianceScript | null> {
   const scripts = await client.getCollection<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT);
   return scripts.find(
-    (s) => s.displayName.toLowerCase() === displayName.toLowerCase() && isOwnComplianceScript(s.displayName, s.description)
+    (s) => namesMatch(s.displayName, displayName) && isOwnComplianceScript(s.displayName, s.description)
   ) || null;
 }
 
@@ -90,7 +91,7 @@ export async function findComplianceScriptForDelete(
 ): Promise<DeviceComplianceScript | null> {
   const scripts = await client.getCollection<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT);
   const named = scripts.filter(
-    (s) => isRunVisibleName(s.displayName) && s.displayName.toLowerCase() === displayName.toLowerCase()
+    (s) => isRunVisibleName(s.displayName) && namesMatch(s.displayName, displayName)
   );
   return named.find((s) => hasHydrationMarker(s.description)) ?? named[0] ?? null;
 }
@@ -137,7 +138,7 @@ async function getCompliancePolicyByName(
 ): Promise<CompliancePolicy | null> {
   const policies = await getAllCompliancePolicies(client);
   const found = policies.find(
-    (policy) => isRunVisibleName(policy.displayName) && policy.displayName.toLowerCase() === displayName.toLowerCase()
+    (policy) => isRunVisibleName(policy.displayName) && namesMatch(policy.displayName, displayName)
   );
   return found || null;
 }

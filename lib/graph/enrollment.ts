@@ -5,7 +5,7 @@
  */
 
 import { GraphClient } from "./client";
-import { HYDRATION_MARKER, IMPORT_PREFIX, hasHydrationMarker, isRunVisibleName } from "@/lib/utils/hydrationMarker";
+import { HYDRATION_MARKER, IMPORT_PREFIX, hasHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 
 const AUTOPILOT_PATH = "/deviceManagement/windowsAutopilotDeploymentProfiles";
 const ESP_PATH = "/deviceManagement/deviceEnrollmentConfigurations";
@@ -16,6 +16,11 @@ function normalizeEnrollmentDisplayName(displayName: string | undefined | null):
     .replace(/^\[IHD\]\s*-\s*/i, IMPORT_PREFIX)
     .trim()
     .toLowerCase();
+}
+
+/** True when a tenant enrollment object name is this name (exact in strict prefix mode). */
+function isEnrollmentName(tenantName: string | undefined | null, name: string): boolean {
+  return namesMatch(tenantName, name, (a, b) => normalizeEnrollmentDisplayName(a) === normalizeEnrollmentDisplayName(b));
 }
 
 function addEnrollmentHydrationMarker(description: string | undefined | null): string {
@@ -124,10 +129,7 @@ async function getAutopilotProfileByName(
   displayName: string
 ): Promise<AutopilotDeploymentProfile | null> {
   const profiles = await getAllAutopilotProfiles(client);
-  const normalizedDisplayName = normalizeEnrollmentDisplayName(displayName);
-  return profiles.find(
-    (p) => normalizeEnrollmentDisplayName(p.displayName) === normalizedDisplayName
-  ) || null;
+  return profiles.find((p) => isEnrollmentName(p.displayName, displayName)) || null;
 }
 
 async function autopilotProfileExists(
@@ -191,10 +193,7 @@ async function getESPConfigurationByName(
   displayName: string
 ): Promise<EnrollmentStatusPageConfiguration | null> {
   const configs = await getAllEnrollmentConfigurations(client);
-  const normalizedDisplayName = normalizeEnrollmentDisplayName(displayName);
-  return configs.find(
-    (c) => normalizeEnrollmentDisplayName(c.displayName) === normalizedDisplayName
-  ) || null;
+  return configs.find((c) => isEnrollmentName(c.displayName, displayName)) || null;
 }
 
 async function espConfigurationExists(
@@ -260,10 +259,7 @@ async function findDevicePreparationPolicyByName(
     const policies = await client.getCollection<DevicePreparationPolicySummary>(
       `${CONFIG_POLICIES_PATH}?$select=id,name,description`
     );
-    const normalizedName = normalizeEnrollmentDisplayName(name);
-    return policies.find(
-      (policy) => isRunVisibleName(policy.name) && normalizeEnrollmentDisplayName(policy.name) === normalizedName
-    ) || null;
+    return policies.find((policy) => isRunVisibleName(policy.name) && isEnrollmentName(policy.name, name)) || null;
   } catch (error) {
     console.error(`[DevicePreparation] Error checking if policy exists: ${name}`, error);
     return null;
@@ -325,9 +321,9 @@ export interface EnrollmentDeleteCandidate {
 /** Enrollment object type, as getEnrollmentProfileType returns it. */
 export type EnrollmentProfileType = ReturnType<typeof getEnrollmentProfileType>;
 
-async function findAutopilotForDelete(client: GraphClient, normalizedName: string): Promise<EnrollmentDeleteCandidate | null> {
+async function findAutopilotForDelete(client: GraphClient, name: string): Promise<EnrollmentDeleteCandidate | null> {
   const autopilot = (await getAllAutopilotProfiles(client)).find(
-    (profile) => profile.id && normalizeEnrollmentDisplayName(profile.displayName) === normalizedName
+    (profile) => profile.id && isEnrollmentName(profile.displayName, name)
   );
   if (!autopilot?.id) return null;
   return {
@@ -339,9 +335,9 @@ async function findAutopilotForDelete(client: GraphClient, normalizedName: strin
   };
 }
 
-async function findEspForDelete(client: GraphClient, normalizedName: string): Promise<EnrollmentDeleteCandidate | null> {
+async function findEspForDelete(client: GraphClient, name: string): Promise<EnrollmentDeleteCandidate | null> {
   const esp = (await getAllEnrollmentConfigurations(client)).find(
-    (config) => config.id && normalizeEnrollmentDisplayName(config.displayName) === normalizedName
+    (config) => config.id && isEnrollmentName(config.displayName, name)
   );
   if (!esp?.id) return null;
   return {
@@ -355,7 +351,7 @@ async function findEspForDelete(client: GraphClient, normalizedName: string): Pr
 
 async function findDevicePreparationForDelete(
   client: GraphClient,
-  normalizedName: string
+  name: string
 ): Promise<EnrollmentDeleteCandidate | null> {
   // Device Preparation policies are Settings Catalog policies, so only policies with
   // the "enrollment" technology can match.
@@ -367,7 +363,7 @@ async function findDevicePreparationForDelete(
     (policy) =>
       policy.technologies?.toLowerCase().includes("enrollment") &&
       isRunVisibleName(policy.name) &&
-      normalizeEnrollmentDisplayName(policy.name) === normalizedName
+      isEnrollmentName(policy.name, name)
   );
   if (!devicePreparation?.id) return null;
   return {
@@ -381,7 +377,7 @@ async function findDevicePreparationForDelete(
 
 const ENROLLMENT_DELETE_FINDERS: Record<
   EnrollmentProfileType,
-  (client: GraphClient, normalizedName: string) => Promise<EnrollmentDeleteCandidate | null>
+  (client: GraphClient, name: string) => Promise<EnrollmentDeleteCandidate | null>
 > = {
   autopilot: findAutopilotForDelete,
   esp: findEspForDelete,
@@ -403,15 +399,13 @@ export async function findEnrollmentProfileForDelete(
   name: string,
   profileType?: EnrollmentProfileType
 ): Promise<EnrollmentDeleteCandidate | null> {
-  const normalizedName = normalizeEnrollmentDisplayName(name);
-
   if (profileType) {
-    return ENROLLMENT_DELETE_FINDERS[profileType](client, normalizedName);
+    return ENROLLMENT_DELETE_FINDERS[profileType](client, name);
   }
 
   const matches: EnrollmentDeleteCandidate[] = [];
   for (const find of Object.values(ENROLLMENT_DELETE_FINDERS)) {
-    const match = await find(client, normalizedName);
+    const match = await find(client, name);
     if (match) matches.push(match);
   }
   if (matches.length > 1) {
