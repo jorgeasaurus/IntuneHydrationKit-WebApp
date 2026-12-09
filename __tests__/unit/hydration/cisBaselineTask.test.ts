@@ -119,57 +119,6 @@ describe("executeCISBaselineTask", () => {
     );
   });
 
-  it("skips unsupported create operations with the endpoint-security specific reason", async () => {
-    const policyName = "[IHD] Unsupported Intent";
-
-    mockGetCachedTemplates.mockReturnValue([
-      {
-        displayName: policyName,
-        "@odata.type": "#microsoft.graph.devicemanagementintent",
-      },
-    ]);
-    mockDetectCISPolicyType.mockReturnValue("Unsupported");
-
-    const result = await executeCISBaselineTask(createTask(policyName), {
-      client: createClient(),
-      operationMode: "create",
-      isPreview: false,
-      stopOnFirstError: false,
-    });
-
-    expect(result).toMatchObject({
-      success: true,
-      skipped: true,
-    });
-    expect(result.error).toContain("Security Intents require template instance creation");
-  });
-
-  it("returns generic guidance for unsupported create operations outside endpoint security", async () => {
-    const policyName = "[IHD] Unsupported CIS Create";
-
-    mockGetCachedTemplates.mockReturnValue([
-      {
-        displayName: policyName,
-        "@odata.type": "#microsoft.graph.unsupportedType",
-      },
-    ]);
-    mockDetectCISPolicyType.mockReturnValue("Unsupported");
-
-    const result = await executeCISBaselineTask(createTask(policyName), {
-      client: createClient(),
-      operationMode: "create",
-      isPreview: false,
-      stopOnFirstError: false,
-    });
-
-    expect(result).toMatchObject({
-      success: true,
-      skipped: true,
-      error:
-        "Unsupported policy type: #microsoft.graph.unsupportedType. This policy type is not supported for automated creation.",
-    });
-  });
-
   it("surfaces settings catalog creation errors", async () => {
     const policyName = "[IHD] CIS Settings Catalog";
 

@@ -233,7 +233,7 @@ function isInUseReason(reason: string): boolean {
 }
 
 function blockedOutcome(reason: string): SmokeOutcome {
-  if (GATED_REASONS.has(reason) || reason.startsWith(PRIVATE_PREVIEW_REASON_START) || reason.startsWith("Unsupported policy type:")) {
+  if (GATED_REASONS.has(reason) || reason.startsWith(PRIVATE_PREVIEW_REASON_START)) {
     return "skipped-gated";
   }
   return isInUseReason(reason) ? "skipped-inuse" : "skipped-other";

@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Unreachable "Unsupported policy type" CIS skip** - The `Unsupported` member of `CISPolicyType`, its blocked skip in the CIS create task, its checks in the batch executor, and the smoke mapping of `Unsupported policy type:` to `skipped-gated` are removed. No code returned `Unsupported`: `detectCISPolicyType` gives `SecurityIntent` for `deviceManagementIntent` and `SettingsCatalog` for all other unknown types. Security Intents are still created through `deviceManagement/intents`, as in the module. The module never had this path. Its `Unsupported @odata.type` skip in `Import-CISBaseline.ps1` is for a template that it cannot route, and smoke classifies it as `skipped-other`. A new test (`cisPolicyTypeCoverage.test.ts`) runs `detectCISPolicyType` on every CIS template in `public/CISIntuneBaselines/manifest.json` and fails when a template gets a type that the create path does not handle, or when `"Unsupported"` comes back in `lib/` or `scripts/`.
 - Apple DEP enrollment profiles (iOS/macOS) - not present in the PowerShell project.
 - Secure account recovery with identity verification - requires tenant authorization for the AccountRecovery private preview.
 - Generic CA001–CA013 conditional access policy templates.
