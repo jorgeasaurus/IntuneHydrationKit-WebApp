@@ -238,7 +238,10 @@ export function generateCSVReport(
     "Matched Object ID", "Matched Object Name", "Match Type", "Portal URL", "Configuration Comparison",
     "Differences", "Comparison Reason", "Updated Settings", "Tenant ID", "Run ID", "App Version", "Baseline Version",
     "Baseline Source SHA", "Run Start (UTC)", "Run End (UTC)", "Exported (UTC)", "Created", "Deleted", "Would Create",
-    "Would Delete", "Updated", "Would Update", "Created Object Portal URL",
+    "Would Delete", "Updated", "Would Update",
+    // Win32 app creates only. Empty for every other task, as the JSON and Markdown reports leave it out.
+    "App Attempts",
+    "Created Object Portal URL",
   ];
   const stats = summary ? getExportStats(summary, isPreview) : null;
   const provenance = summary?.provenance;
@@ -259,10 +262,11 @@ export function generateCSVReport(
     task.drift?.status ?? "", task.drift?.differences.join("; ") ?? "", task.drift?.reason ?? "",
     task.update?.differences.join("; ") ?? "",
     ...runValues,
+    task.attempts ?? "",
     getCSVPortalUrl(portalLinks.get(task.id)),
   ]);
   if (taskRows.length === 0) {
-    taskRows.push(["", "", "", isPreview ? "preview" : "live", outcome, ...Array<string>(16).fill(""), ...runValues, ""]);
+    taskRows.push(["", "", "", isPreview ? "preview" : "live", outcome, ...Array<string>(16).fill(""), ...runValues, "", ""]);
   }
   return [headers, ...taskRows].map((row) => row.map(escapeCSVField).join(",")).join("\n");
 }

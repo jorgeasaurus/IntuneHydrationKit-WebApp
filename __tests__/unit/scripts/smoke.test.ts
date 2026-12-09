@@ -80,7 +80,9 @@ function expectSmokeResultsShape(results: unknown): void {
   for (const key of ["toolVersion", "toolSha", "catalogSha", "abortMessage"]) expect(stringOrNull(record[key]), key).toBe(true);
   for (const item of record.items as Array<Record<string, unknown>>) {
     const label = JSON.stringify(item);
-    expect(Object.keys(item).toSorted(), label).toEqual(ITEM_KEYS.toSorted());
+    // `attempts` is optional: only a Win32 app create that made an app has it.
+    expect(Object.keys(item).filter((key) => key !== "attempts").toSorted(), label).toEqual(ITEM_KEYS.toSorted());
+    if ("attempts" in item) expect(Number.isInteger(item.attempts) && Number(item.attempts) >= 1, label).toBe(true);
     expect(typeof item.category === "string" && item.category.length > 0, label).toBe(true);
     expect(typeof item.name === "string" && item.name.length > 0, label).toBe(true);
     expect(OUTCOMES, label).toContain(item.outcome);
@@ -294,6 +296,11 @@ describe("smoke runner", () => {
       expect(item.rawName).toBe(`${item.name} - ${TAG}`);
     }
     expect(created.map((item) => item.name)).toEqual(expect.arrayContaining(["7-Zip", "Autopilot Branding (Cleanup)"]));
+    // Every app was created on its first app attempt, and the delete phases have no app attempts.
+    expect(created.map((item) => item.attempts)).toEqual(created.map(() => 1));
+    for (const phase of ["delete-plan", "delete"] as const) {
+      expect(run.phases[phase].results.items.filter((item) => "attempts" in item)).toEqual([]);
+    }
     expect(run.phases["delete-plan"].results.items.every((item) => item.outcome === "would-delete")).toBe(true);
     expect(run.phases.delete.results.items.every((item) => item.outcome === "deleted")).toBe(true);
   }, 180_000);
@@ -304,7 +311,9 @@ describe("smoke runner", () => {
     const run = await runPhases("apps", { win32Apps: { selectedItems } }, { rejectUploadsPerAppName: 1 });
     expectIsolation(run);
 
-    expect(run.phases.create.results.items.map((item) => [item.name, item.outcome])).toEqual(names.map((name) => [name, "created"]));
+    expect(run.phases.create.results.items.map((item) => [item.name, item.outcome, item.attempts])).toEqual(
+      names.map((name) => [name, "created", 2])
+    );
     const createRequests = run.phases.create.requests;
     const appPosts = createRequests.filter((request) => request.method === "POST" && request.path === "/deviceAppManagement/mobileApps");
     expect(appPosts).toHaveLength(4);
