@@ -76,3 +76,10 @@ app/ (Next.js routes, layouts, metadata, API relay)
 - `npm run check:templates` and `__tests__/unit/parity/moduleParity.test.ts` enforce parity with the PowerShell module.
 - `public/winget-versions.json` must remain deterministic with zero timestamps.
 - Pull requests must increment `version` in `package.json` and `package-lock.json`.
+
+## 6. Post-Governance State (Batches 0-8)
+
+- **Cycles and layer boundaries**: Zero circular dependencies and zero layer violations. `__tests__/unit/architecture/moduleBoundaries.test.ts` enforces acyclic imports, downward layers, `lib/graph/client.ts` as the only `lib/graph/` auth importer, `lib/utils/zod.ts` as the only direct `zod` importer, centralized storage keys in `lib/storageKeys.ts`, no `components/` imports of `lib/hydration/types.ts`, and bans on `postNoRetry` and `btoa(unescape(...))`.
+- **Canonical domain contracts**: `types/win32.ts` owns Autopilot Branding types, `types/hydration.ts` owns `ActivityMessage`, `lib/win32/uploadContract.ts` owns the `/api/win32-upload` contract, `lib/graph/graphError.ts` owns Graph error parsing, `lib/hydration/policyCreators.ts` owns Intune policy payload builders, and `lib/hydration/executionStateStore.ts` owns execution phase predicates.
+- **UI and templates**: `TemplateCatalogPage.tsx` splits into four focused modules with zero `oxlint-disable` suppressions; `hooks/useActiveAccount.ts` and `hooks/useSignInAction.ts` centralize MSAL account and sign-in state; `SettingsModal.tsx` and `ConfirmDialog.tsx` rely on Radix primitives without parent `key` hacks.
+- **Pending product decisions**: Six items (`PC-01` through `PC-06`) stay recorded in [TASK_POOL.md](TASK_POOL.md).
