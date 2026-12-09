@@ -9,6 +9,7 @@
  * remove the entries of any other owner.
  */
 import { z } from "@/lib/utils/zod";
+import { isQuotaError } from "@/lib/utils/errors";
 import { RUN_HISTORY_PENDING_STORAGE_KEY, RUN_HISTORY_STORAGE_KEY } from "@/lib/storageKeys";
 import { isUpdateTask } from "@/lib/hydration/executionOutcome";
 import {
@@ -298,11 +299,6 @@ function readAllEntries(storage: Storage): RunHistoryEntry[] {
   } catch {
     return [];
   }
-}
-
-function isQuotaError(error: unknown): boolean {
-  return error instanceof DOMException &&
-    (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED");
 }
 
 /**

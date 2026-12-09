@@ -19,6 +19,7 @@ import {
 import { ReportComparison } from "@/components/dashboard/ReportComparison";
 import { SensitiveData } from "@/components/SensitiveData";
 import { getTaskCategoryLabel } from "@/lib/hydration/categoryLabels";
+import { formatDuration } from "@/lib/utils/dateFormat";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
@@ -133,16 +134,6 @@ const OUTCOME_STYLES: Record<
     rowClassName: "border-slate-300/20",
   },
 };
-
-function formatDuration(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-
-  if (hours > 0) return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
-  if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
-  return `${seconds}s`;
-}
 
 function getTaskOutcome(task: HydrationTask, isPreview: boolean): ResultOutcome {
   if (isExpectedNoOpSkip(task) && task.drift?.status === "different") return "warning";

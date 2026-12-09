@@ -3,7 +3,9 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { HydrationTask, BatchProgress } from "@/types/hydration";
 import { createGraphClient } from "@/lib/graph/client";
-import { buildTaskQueueAsync, executeTasks, ExecutionContext, getEstimatedTaskCount } from "@/lib/hydration/engine";
+import { executeTasks } from "@/lib/hydration/engine";
+import { buildTaskQueueAsync, getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
+import type { ExecutionContext } from "@/lib/hydration/types";
 import { ActivityMessage } from "@/lib/hydration/types";
 import { createSummary } from "@/lib/hydration/reporter";
 import { useWizardState } from "./useWizardState";

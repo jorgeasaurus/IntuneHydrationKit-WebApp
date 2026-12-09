@@ -41,7 +41,7 @@ describe("strict prefix: name lookups after a create", () => {
     const own = { id: "created", displayName: "[smokeweb] iOS App Protection", description: HYDRATION_MARKER };
     const client = (ios: unknown[]) =>
       ({
-        postNoRetry: vi.fn().mockRejectedValue(postError),
+        post: vi.fn().mockRejectedValue(postError),
         getCollection: vi.fn().mockImplementation(async (endpoint: string) => (endpoint.includes("/ios") ? ios : [])),
       }) as unknown as GraphClient;
 
@@ -109,7 +109,7 @@ describe("strict prefix: name lookups after a create", () => {
       { id: "created", displayName: name },
     ];
     const client = {
-      postNoRetry: vi.fn().mockRejectedValue(new Error("[504] Gateway Timeout")),
+      post: vi.fn().mockRejectedValue(new Error("[504] Gateway Timeout")),
       getCollection: vi.fn().mockResolvedValue(list),
       get: vi.fn().mockResolvedValue({ value: list }),
     } as unknown as GraphClient;

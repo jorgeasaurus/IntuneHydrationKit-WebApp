@@ -14,12 +14,13 @@ import {
   writeExecutionRecord,
   type ExecutionRecord,
 } from "@/lib/hydration/executionRecord";
-import { getEstimatedTaskCount } from "@/lib/hydration/engine";
+import { getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
 import type { CloudEnvironment, ExecutionOutcome, HydrationSummary, HydrationTask, OperationMode, WizardState } from "@/types/hydration";
 import { getExecutionState, type ExecutionState } from "@/lib/hydration/executionStateStore";
 import { prepareRestoredRecord, startRunCheckpoints } from "@/lib/hydration/runCheckpoint";
 import { claimRunLock, watchRunLock, type RunLockState } from "@/lib/hydration/runLock";
 import { downloadReport, generateJSONReport, generateReportFilename } from "@/lib/hydration/reporter";
+import { formatFileTimestamp } from "@/lib/utils/dateFormat";
 import { getCreatedObjectLinks } from "@/lib/utils/portalLinks";
 import {
   createRerunPlan,
@@ -265,17 +266,11 @@ export function useDashboardRun() {
       outcome: displayRun.outcome,
       fatalError: displayRun.fatalError,
     };
-    const blob = new Blob([JSON.stringify(log, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `execution-log-${new Date().toISOString()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadReport(
+      JSON.stringify(log, null, 2),
+      `execution-log-${formatFileTimestamp(new Date())}.json`,
+      "application/json"
+    );
   }
 
   const handleDownloadReport = createReportDownload(displayRun);

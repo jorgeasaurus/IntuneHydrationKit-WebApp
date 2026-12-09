@@ -11,7 +11,7 @@ import { isExecutionCheckpoint, type ExecutionRecord } from "@/lib/hydration/exe
 import type { ExecutionRunConfiguration, ExecutionState } from "@/lib/hydration/executionStateStore";
 import type { RunScope } from "@/lib/hydration/runScope";
 import type { RunLockState } from "@/lib/hydration/runLock";
-import { buildTaskQueueAsync, getEstimatedTaskCount } from "@/lib/hydration/engine";
+import { buildTaskQueueAsync, getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
 import type { ActivityMessage } from "@/lib/hydration/types";
 import type { CloudEnvironment, HydrationTask, OperationMode } from "@/types/hydration";
 

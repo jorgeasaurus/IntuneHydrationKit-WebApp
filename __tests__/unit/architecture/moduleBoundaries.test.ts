@@ -185,4 +185,18 @@ describe("architecture module boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("forbids removed legacy aliases and deprecated encoding APIs", () => {
+    const violations: string[] = [];
+    for (const file of files) {
+      const content = fileContents.get(file)!;
+      if (/\bpostNoRetry\b/.test(content)) {
+        violations.push(`${file} references removed postNoRetry alias`);
+      }
+      if (/btoa\s*\(\s*unescape\s*\(/.test(content)) {
+        violations.push(`${file} uses deprecated btoa(unescape(...)); use utf8ToBase64`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

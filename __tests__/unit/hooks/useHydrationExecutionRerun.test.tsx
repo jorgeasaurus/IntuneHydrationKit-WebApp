@@ -18,8 +18,10 @@ vi.mock('@/hooks/useSettings', () => ({
 }))
 vi.mock('@/lib/graph/client', () => ({ createGraphClient: () => ({}) }))
 vi.mock('@/lib/hydration/engine', () => ({
-  buildTaskQueueAsync: mockBuildTaskQueueAsync,
   executeTasks: async (...args: unknown[]) => (await mockExecuteTasks(...args)) ?? [],
+}))
+vi.mock('@/lib/hydration/taskQueue', () => ({
+  buildTaskQueueAsync: mockBuildTaskQueueAsync,
   getEstimatedTaskCount: () => 7
 }))
 vi.mock('@/lib/hydration/reporter', () => ({ createSummary: mockCreateSummary }))

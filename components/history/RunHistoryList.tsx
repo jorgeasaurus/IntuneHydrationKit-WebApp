@@ -4,8 +4,8 @@ import { FileSearch, Trash2 } from "lucide-react";
 import { SensitiveData } from "@/components/SensitiveData";
 import { Button } from "@/components/ui/button";
 import type { RunHistoryEntry } from "@/lib/history/runHistory";
-import { formatRunDuration, getRunModeLabel, getRunOutcomeLabel } from "@/lib/history/runHistoryFormat";
-import { formatDateTime } from "@/lib/utils/dateFormat";
+import { getRunModeLabel, getRunOutcomeLabel } from "@/lib/history/runHistoryFormat";
+import { formatDateTime, formatDuration } from "@/lib/utils/dateFormat";
 import { cn } from "@/lib/utils";
 
 interface RunHistoryListProps {
@@ -66,7 +66,7 @@ export function RunHistoryList({ entries, onOpen, onDelete }: RunHistoryListProp
                     {getRunOutcomeLabel(entry.outcome)}
                   </span>
                   <span className="rounded-full border border-border px-2 py-0.5 tabular-nums">
-                    Duration {formatRunDuration(entry.durationMs)}
+                    Duration {formatDuration(entry.durationMs)}
                   </span>
                 </p>
                 <dl className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-sm">

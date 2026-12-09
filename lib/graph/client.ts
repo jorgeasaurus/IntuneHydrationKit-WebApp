@@ -364,19 +364,6 @@ export class GraphClient {
   }
 
   /**
-   * POST request with the same retry rule as post. A create is never sent again unless
-   * Graph proved that it did not process the request.
-   */
-  async postNoRetry<T>(
-    endpoint: string,
-    data: unknown,
-    version: "v1.0" | "beta" = "beta",
-    isCreatedObject?: IsCreatedObject
-  ): Promise<T> {
-    return this.post<T>(endpoint, data, version, isCreatedObject);
-  }
-
-  /**
    * POST request to an action endpoint (for example `.../renewUpload` or `.../commit`).
    *
    * Use this only for an action that has the same result when it is sent again. The

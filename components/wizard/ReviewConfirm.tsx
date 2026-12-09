@@ -22,7 +22,7 @@ import {
   type ExistingObjectsState,
 } from "@/lib/hydration/updateChoice";
 import { TEMPLATE_METADATA } from "@/templates";
-import { getEstimatedTaskCount, getEstimatedCategoryCount } from "@/lib/hydration/engine";
+import { getEstimatedTaskCount, getEstimatedCategoryCount } from "@/lib/hydration/taskQueue";
 import { AlertTriangle, CheckCircle2, Eye, ShieldAlert, Sparkles } from "lucide-react";
 
 const CLOUD_ENVIRONMENT_LABELS = {

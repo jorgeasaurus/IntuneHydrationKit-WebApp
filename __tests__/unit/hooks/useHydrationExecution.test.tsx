@@ -43,9 +43,12 @@ vi.mock('@/lib/graph/client', () => ({
 }))
 
 vi.mock('@/lib/hydration/engine', () => ({
-  buildTaskQueueAsync: mockBuildTaskQueueAsync,
   // The real engine returns the execution results. The mocks here only change tasks.
   executeTasks: async (...args: unknown[]) => (await mockExecuteTasks(...args)) ?? [],
+}))
+
+vi.mock('@/lib/hydration/taskQueue', () => ({
+  buildTaskQueueAsync: mockBuildTaskQueueAsync,
   getEstimatedTaskCount: mockGetEstimatedTaskCount
 }))
 

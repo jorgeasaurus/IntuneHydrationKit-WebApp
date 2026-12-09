@@ -34,7 +34,7 @@ describe("createWin32AppFromPackage", () => {
 
   it("creates, uploads, commits, and publishes the supplied Win32 content", async () => {
     const detectionScript = "Write-Output '7zip.7zip is installed'";
-    const postNoRetry = vi
+    const post = vi
       .fn()
       .mockResolvedValueOnce({ id: "app-id" })
       .mockResolvedValueOnce({ id: "content-id" })
@@ -46,7 +46,7 @@ describe("createWin32AppFromPackage", () => {
       .mockResolvedValueOnce({ uploadState: "commitFileSuccess" });
     const patch = vi.fn().mockResolvedValue({});
     const deleteApp = vi.fn().mockResolvedValue(undefined);
-    const client = { postNoRetry, postAction, get, patch, delete: deleteApp };
+    const client = { post, postAction, get, patch, delete: deleteApp };
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -74,7 +74,7 @@ describe("createWin32AppFromPackage", () => {
 
     expect(app.id).toBe("app-id");
     expect(attempts).toBe(1);
-    expect(postNoRetry).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       "/deviceAppManagement/mobileApps",
       expect.objectContaining({
         displayName: "7-Zip - [IHD]",
@@ -103,7 +103,7 @@ describe("createWin32AppFromPackage", () => {
       "beta",
       expect.any(Function)
     );
-    const appPayload = postNoRetry.mock.calls[0]?.[1] as { rules: Array<{ scriptContent: string }> };
+    const appPayload = post.mock.calls[0]?.[1] as { rules: Array<{ scriptContent: string }> };
     expect(Buffer.from(appPayload.rules[0].scriptContent, "base64").toString("utf8")).toBe(detectionScript);
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/win32-upload",
@@ -117,7 +117,7 @@ describe("createWin32AppFromPackage", () => {
         },
       })
     );
-    expect(postNoRetry).toHaveBeenNthCalledWith(
+    expect(post).toHaveBeenNthCalledWith(
       3,
       expect.stringContaining("/contentVersions/content-id/files"),
       expect.objectContaining({
@@ -270,7 +270,7 @@ describe("createWin32AppFromPackage", () => {
     const appOf = (endpoint: string) => Number(/mobileApps\/app-(\d+)/.exec(endpoint)?.[1]);
     const script = (app: number) => apps[app - 1] ?? {};
     const client = {
-      postNoRetry: vi.fn(async (endpoint: string, body: unknown) => {
+      post: vi.fn(async (endpoint: string, body: unknown) => {
         record("POST", endpoint);
         if (endpoint === APPS_ENDPOINT) {
           appBodies.push(body);
@@ -651,7 +651,7 @@ describe("createWin32AppFromPackage", () => {
   }
 
   function commitClient(commitError: Error, stateAfterCommitError: string | Error) {
-    const postNoRetry = vi
+    const post = vi
       .fn()
       .mockResolvedValueOnce({ id: "app-id" })
       .mockResolvedValueOnce({ id: "content-id" })
@@ -666,7 +666,7 @@ describe("createWin32AppFromPackage", () => {
     const patch = vi.fn().mockResolvedValue({});
     const deleteApp = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 201 })));
-    return { postNoRetry, postAction, get, patch, delete: deleteApp };
+    return { post, postAction, get, patch, delete: deleteApp };
   }
 
   it.each(["commitFilePending", "commitFileSuccess"])(
@@ -711,9 +711,9 @@ describe("createWin32AppFromPackage", () => {
 
   it("says that the incomplete app is still in the tenant when it cannot be removed", async () => {
     const failure = Object.assign(new Error("[503] content version unavailable"), { status: 503 });
-    const postNoRetry = vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(failure);
+    const post = vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(failure);
     const deleteApp = vi.fn().mockRejectedValue(new Error("delete failed"));
-    const client = { postNoRetry, postAction: vi.fn(), delete: deleteApp };
+    const client = { post, postAction: vi.fn(), delete: deleteApp };
 
     const error = await createWin32AppFromPackage(
       client as never,
@@ -734,8 +734,8 @@ describe("createWin32AppFromPackage", () => {
 
   it("keeps a cancelled create a cancelled run when the incomplete app cannot be removed", async () => {
     const cancelled = new RunCancelledError();
-    const postNoRetry = vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(cancelled);
-    const client = { postNoRetry, postAction: vi.fn(), delete: vi.fn().mockRejectedValue(new RunCancelledError()) };
+    const post = vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(cancelled);
+    const client = { post, postAction: vi.fn(), delete: vi.fn().mockRejectedValue(new RunCancelledError()) };
 
     const error = await createWin32AppFromPackage(client as never, SEVEN_ZIP_WIN32_APP, packageFile(), "detected").then(
       () => { throw new Error("The create did not fail."); },
@@ -748,8 +748,8 @@ describe("createWin32AppFromPackage", () => {
 
   it("reports the app ID after a cleanup that succeeded, because a DELETE 404 is reported as success", async () => {
     const failure = new Error("content version unavailable");
-    const postNoRetry = vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(failure);
-    const client = { postNoRetry, postAction: vi.fn(), delete: vi.fn().mockResolvedValue(undefined) };
+    const post = vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(failure);
+    const client = { post, postAction: vi.fn(), delete: vi.fn().mockResolvedValue(undefined) };
 
     const error = await createWin32AppFromPackage(client as never, SEVEN_ZIP_WIN32_APP, packageFile(), "detected").then(
       () => { throw new Error("The create did not fail."); },
@@ -761,13 +761,13 @@ describe("createWin32AppFromPackage", () => {
   });
 
   it("removes the uncommitted app when content publishing fails", async () => {
-    const postNoRetry = vi
+    const post = vi
       .fn()
       .mockResolvedValueOnce({ id: "app-id" })
       .mockRejectedValueOnce(new Error("content version unavailable"));
     const postAction = vi.fn();
     const deleteApp = vi.fn().mockResolvedValue(undefined);
-    const client = { postNoRetry, postAction, delete: deleteApp };
+    const client = { post, postAction, delete: deleteApp };
 
     await expect(createWin32AppFromPackage(
       client as never,

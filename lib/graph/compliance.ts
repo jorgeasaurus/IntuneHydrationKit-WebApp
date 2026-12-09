@@ -4,6 +4,7 @@
 
 import { GraphClient } from "./client";
 import { CompliancePolicy } from "@/types/graph";
+import { utf8ToBase64 } from "@/lib/utils/base64";
 import {
   addHydrationMarker,
   addImportPrefix,
@@ -206,7 +207,7 @@ export async function createCompliancePolicy(
       }
 
       const rulesJson = JSON.stringify(scriptDefinition.rules);
-      const rulesBase64 = btoa(unescape(encodeURIComponent(rulesJson)));
+      const rulesBase64 = utf8ToBase64(rulesJson);
 
       // Step 3: Update the policy body with resolved values
       policyBody.deviceCompliancePolicyScript = {
@@ -229,9 +230,7 @@ export async function createCompliancePolicy(
     }
   }
 
-  // Use postNoRetry to avoid duplicate creation on 504 timeout
-  // Compliance policy creation often returns 504 but the policy IS created
-  return client.postNoRetry<CompliancePolicy>(
+  return client.post<CompliancePolicy>(
     "/deviceManagement/deviceCompliancePolicies",
     policyBody
   );

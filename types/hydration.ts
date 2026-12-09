@@ -219,13 +219,6 @@ export interface HydrationSummary {
   batchStats?: BatchExecutionStats;
 }
 
-export interface LicenseCheck {
-  hasIntuneLicense: boolean;
-  hasWindowsE3OrHigher: boolean;
-  assignedLicenses: string[];
-  validationTime: Date;
-}
-
 export interface TenantConfig {
   tenantId: string;
   homeAccountId: string;

@@ -320,7 +320,7 @@ async function uploadContentFile(
   packageFile: IntuneWinPackage
 ): Promise<string> {
   // The content version is new and belongs to the app this run created, so every file in it is the run's own.
-  const contentFile = await client.postNoRetry<ContentFile>(
+  const contentFile = await client.post<ContentFile>(
     `${versionEndpoint}/files`,
     {
       "@odata.type": "#microsoft.graph.mobileAppContentFile",
@@ -497,7 +497,7 @@ async function createWin32AppOnce(
   iconBase64?: string
 ): Promise<Win32LobApp> {
   // After a lost response, a strict run takes only an app with the exact template name and the kit markers.
-  const app = await client.postNoRetry<Win32LobApp>(
+  const app = await client.post<Win32LobApp>(
     APPS_ENDPOINT,
     buildWin32LobAppPayload(template, template.packageFileName, detectionScript, iconBase64),
     "beta",
@@ -506,7 +506,7 @@ async function createWin32AppOnce(
   );
   try {
     const contentEndpoint = `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`;
-    const contentVersion = await client.postNoRetry<ContentVersion>(contentEndpoint, {}, "beta").catch((error: unknown) => {
+    const contentVersion = await client.post<ContentVersion>(contentEndpoint, {}, "beta").catch((error: unknown) => {
       if (classifyWin32UploadRefusal(error) !== "contentNotCommitted") throw error;
       throw new Win32ContentAttemptError("contentNotCommitted", `Intune refused the content version: ${(error as Error).message}`, {
         cause: error,

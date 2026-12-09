@@ -27,6 +27,7 @@ import {
   winGetVersionChoiceSchema,
 } from "@/lib/winget/versionCatalog";
 import { bytesToBase64 } from "@/lib/utils/base64";
+import { isNotFoundError } from "@/lib/graph/client";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
 import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
 import { getGraphErrorInfo } from "@/lib/hydration/graphError";
@@ -82,11 +83,6 @@ function isRecentWin32App(value: unknown): value is RecentWin32App {
     Number.isFinite(candidate.createdAt) &&
     (candidate.tenantId === undefined || typeof candidate.tenantId === "string")
   );
-}
-
-function isNotFoundError(error: unknown): boolean {
-  const graphError = error as { status?: number; code?: string } | null;
-  return graphError?.status === 404 || graphError?.code?.toLowerCase() === "resourcenotfound";
 }
 
 function sleep(milliseconds: number): Promise<void> {

@@ -9,7 +9,7 @@ import {
   BatchExecutionStats,
   type ReportableExecutionOutcome,
 } from "@/types/hydration";
-import { formatFileTimestamp } from "@/lib/utils/dateFormat";
+import { formatDuration, formatFileTimestamp } from "@/lib/utils/dateFormat";
 import {
   getTaskEvidenceOutcome,
   isUpdateTask,
@@ -400,8 +400,12 @@ function toCanonicalValue(value: unknown): unknown {
 /**
  * Download a report as a file
  */
-export function downloadReport(content: string, filename: string): void {
-  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+export function downloadReport(
+  content: string,
+  filename: string,
+  mimeType = "text/plain;charset=utf-8"
+): void {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -410,23 +414,6 @@ export function downloadReport(content: string, filename: string): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-}
-
-/**
- * Format duration in milliseconds to human-readable string
- */
-function formatDuration(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-
-  if (hours > 0) {
-    return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
-  } else if (minutes > 0) {
-    return `${minutes}m ${seconds % 60}s`;
-  } else {
-    return `${seconds}s`;
-  }
 }
 
 /**

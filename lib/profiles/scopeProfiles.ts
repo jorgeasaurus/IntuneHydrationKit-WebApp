@@ -9,6 +9,7 @@
  * which is app configuration, not tenant data, and the pinned WinGet versions of selected apps.
  */
 import { z } from "@/lib/utils/zod";
+import { isQuotaError } from "@/lib/utils/errors";
 import { SCOPE_PROFILES_STORAGE_KEY } from "@/lib/storageKeys";
 import {
   autopilotBrandingCustomizationSchema,
@@ -103,11 +104,6 @@ export function readProfiles(storage: Storage | null): ScopeProfile[] {
   } catch {
     return [];
   }
-}
-
-function isQuotaError(error: unknown): boolean {
-  return error instanceof DOMException &&
-    (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED");
 }
 
 /** Write the profile list. Never throws: the result tells the caller when storage is blocked or full. */

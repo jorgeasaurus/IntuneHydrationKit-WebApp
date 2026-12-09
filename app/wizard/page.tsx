@@ -19,7 +19,7 @@ import { WizardOperatorBrief } from "@/components/wizard/WizardOperatorBrief";
 import { ReviewConfirm } from "@/components/wizard/ReviewConfirm";
 import { Button } from "@/components/ui/button";
 import { useWizardState } from "@/hooks/useWizardState";
-import { getEstimatedTaskCount } from "@/lib/hydration/engine";
+import { getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
 import { signOut } from "@/lib/auth/authUtils";
 import {
   CheckCircle2,

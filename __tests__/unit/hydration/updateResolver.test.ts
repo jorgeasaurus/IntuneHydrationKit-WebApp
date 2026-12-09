@@ -68,7 +68,6 @@ function createClient(get: (endpoint: string, version?: string) => Promise<unkno
     get: vi.fn(get),
     getCollection: vi.fn(async () => []),
     post: vi.fn(),
-    postNoRetry: vi.fn(),
     patch: vi.fn(async () => ({})),
     delete: vi.fn(),
     batch: vi.fn(),

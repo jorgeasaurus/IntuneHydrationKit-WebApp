@@ -236,16 +236,6 @@ function blockRemainingTasksAfterFailure(
   }
 }
 
-// Re-export types for backwards compatibility
-export type { ExecutionContext, ExecutionResult, CISPolicyType, BuildTaskQueueOptions, ActivityMessage } from "./types";
-export { cleanSettingsCatalogPolicy, cleanPolicyRecursively } from "./cleaners";
-export { detectCISPolicyType } from "./policyDetection";
-export {
-  buildTaskQueueAsync,
-  getEstimatedTaskCount,
-  getEstimatedCategoryCount,
-} from "./taskQueue";
-
 /**
  * Execute a single task - dispatches to the appropriate category executor
  */
@@ -576,16 +566,6 @@ async function runTasks(
           nonBatchableTasks.push(result.task);
         } else {
           results.push(result);
-
-          // Stop on first error if configured
-          if (context.stopOnFirstError && !result.success && !result.skipped) {
-            console.log("[Execute Tasks] Stopping on first error");
-            result.task.status = "failed";
-            result.task.error ??= result.error;
-            result.task.endTime ??= new Date();
-            blockRemainingTasksAfterFailure(tasks, results, context);
-            return results;
-          }
         }
       }
     }
@@ -615,16 +595,6 @@ async function runTasks(
       // Process results
       for (const result of parallelResults) {
         results.push(result);
-
-        // Stop on first error if configured
-        if (context.stopOnFirstError && !result.success && !result.skipped) {
-          console.log("[Execute Tasks] Stopping on first error");
-          result.task.status = "failed";
-          result.task.error ??= result.error;
-          result.task.endTime ??= new Date();
-          blockRemainingTasksAfterFailure(tasks, results, context);
-          return results;
-        }
       }
     }
 

@@ -328,8 +328,7 @@ async function createAppProtectionPolicyWithRecovery(
   policyBody: AppProtectionPolicy
 ): Promise<AppProtectionPolicy> {
   try {
-    // Avoid retrying POST creates: Intune may create the policy even if the client sees a transient failure.
-    return await client.postNoRetry<AppProtectionPolicy>(endpoint, policyBody);
+    return await client.post<AppProtectionPolicy>(endpoint, policyBody);
   } catch (error) {
     const recoveredPolicy = await getAppProtectionPolicyByName(client, policyBody.displayName);
     if (recoveredPolicy) {

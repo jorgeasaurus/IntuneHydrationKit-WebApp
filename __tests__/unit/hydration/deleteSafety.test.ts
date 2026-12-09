@@ -56,7 +56,6 @@ function createClient(routes: Record<string, Route>) {
     getCollection: vi.fn(async (url: string) => (await respond(url)) as unknown[]),
     delete: vi.fn().mockResolvedValue(undefined),
     post: vi.fn(),
-    postNoRetry: vi.fn(),
     patch: vi.fn(),
     batch: vi.fn(),
   };
@@ -81,7 +80,6 @@ function createTask(category: TaskCategory, itemName: string): HydrationTask {
 function expectNoMutations(client: FakeClient) {
   expect(client.delete).not.toHaveBeenCalled();
   expect(client.post).not.toHaveBeenCalled();
-  expect(client.postNoRetry).not.toHaveBeenCalled();
   expect(client.patch).not.toHaveBeenCalled();
   expect(client.batch).not.toHaveBeenCalled();
 }
