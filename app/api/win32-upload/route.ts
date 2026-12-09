@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
+import { parseRetryAfterMs } from "@/lib/utils/retry";
+import {
+  AZURE_STORAGE_AUTHORIZATION_FAILED_CODE,
+  MAX_WIN32_UPLOAD_BYTES,
+  WIN32_CONTENT_FILE_ENDPOINT_HEADER,
+  WIN32_UPLOAD_URL_HEADER,
+} from "@/lib/win32/uploadContract";
 import { WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 import { describeUploadUrl, type UploadUrlDiagnostics } from "@/lib/win32/uploadUrlDiagnostics";
 
@@ -20,14 +27,9 @@ import { describeUploadUrl, type UploadUrlDiagnostics } from "@/lib/win32/upload
  * key-value store keyed on the token tenant ID. This route does not use one.
  */
 const BLOCK_SIZE_BYTES = 1024 * 1024;
-// Vercel Functions reject request bodies larger than 4.5 MB. The bundled Win32
-// packages are approximately 10 KB, so 4 MiB is a large margin.
-const MAX_PACKAGE_SIZE_BYTES = 4 * 1024 * 1024;
 const PACKAGE_TOO_LARGE_MESSAGE = "The Win32 package exceeds the maximum supported size of 4 MiB.";
 const UPLOAD_FAILED_MESSAGE = "Azure Storage upload failed.";
 const AZURE_AUTHORIZATION_FAILED_MESSAGE = "Azure Storage rejected the upload signature.";
-/** Error code that tells the client to request a renewed upload URI. */
-const AZURE_AUTHORIZATION_FAILED_CODE = "azureStorageAuthorizationFailed";
 const MAX_UPLOAD_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 5000;
 const BLOCK_ID_INDEX_WIDTH = 8;
@@ -129,7 +131,7 @@ async function authorizeUploadTarget(
     return { authorized: false, error: "Microsoft Graph authentication is required.", status: 401 };
   }
 
-  const contentFileEndpoint = request.headers.get("x-intune-content-file-endpoint");
+  const contentFileEndpoint = request.headers.get(WIN32_CONTENT_FILE_ENDPOINT_HEADER);
   if (!contentFileEndpoint || !CONTENT_FILE_ENDPOINT_PATTERN.test(contentFileEndpoint)) {
     return { authorized: false, error: "Invalid Intune content file endpoint.", status: 400 };
   }
@@ -187,7 +189,7 @@ async function authorizeUploadTarget(
       status: 403,
     };
   }
-  if (encryptedSize > MAX_PACKAGE_SIZE_BYTES) {
+  if (encryptedSize > MAX_WIN32_UPLOAD_BYTES) {
     return { authorized: false, error: PACKAGE_TOO_LARGE_MESSAGE, status: 413 };
   }
 
@@ -203,19 +205,28 @@ async function fetchWithRetry(url: string, init: RequestInit): Promise<Response>
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_UPLOAD_ATTEMPTS; attempt += 1) {
+    let retryDelayMs = RETRY_BASE_DELAY_MS * attempt;
     try {
       const response = await fetch(url, { ...init, redirect: "manual" });
       if (response.ok) return response;
       lastResponse = response;
-      if (response.status === 401 || response.status === 403 || attempt === MAX_UPLOAD_ATTEMPTS) {
+      const isNonRetryableClientError =
+        response.status >= 400 && response.status < 500 && response.status !== 429;
+      if (isNonRetryableClientError || attempt === MAX_UPLOAD_ATTEMPTS) {
         return response;
+      }
+      if (response.status === 429 || response.status === 503) {
+        const retryAfterMs = parseRetryAfterMs(response.headers.get("Retry-After"));
+        if (retryAfterMs !== undefined) {
+          retryDelayMs = retryAfterMs;
+        }
       }
     } catch (error) {
       lastError = error;
       if (attempt === MAX_UPLOAD_ATTEMPTS) throw error;
     }
 
-    await sleep(RETRY_BASE_DELAY_MS * attempt);
+    await sleep(retryDelayMs);
   }
 
   if (lastResponse) return lastResponse;
@@ -410,7 +421,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const uploadUrl = request.headers.get("x-intune-upload-url");
+  const uploadUrl = request.headers.get(WIN32_UPLOAD_URL_HEADER);
   if (!uploadUrl || !isAzureBlobUploadUrl(uploadUrl)) {
     return NextResponse.json({ error: "Invalid Intune upload URL." }, { status: 400 });
   }
@@ -419,7 +430,7 @@ export async function POST(request: Request) {
   if (contentLength === "invalid") {
     return NextResponse.json({ error: "Invalid Content-Length header." }, { status: 400 });
   }
-  if (contentLength !== null && contentLength > MAX_PACKAGE_SIZE_BYTES) {
+  if (contentLength !== null && contentLength > MAX_WIN32_UPLOAD_BYTES) {
     return NextResponse.json({ error: PACKAGE_TOO_LARGE_MESSAGE }, { status: 413 });
   }
 
@@ -451,7 +462,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: AZURE_AUTHORIZATION_FAILED_MESSAGE,
-          code: AZURE_AUTHORIZATION_FAILED_CODE,
+          code: AZURE_STORAGE_AUTHORIZATION_FAILED_CODE,
           operation: error.diagnostics.operation,
           azureStatus: error.diagnostics.status,
           azureErrorCode: error.diagnostics.azureErrorCode,

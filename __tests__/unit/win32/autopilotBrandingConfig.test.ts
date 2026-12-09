@@ -21,7 +21,7 @@ import {
   AUTOPILOT_BRANDING_CONFIGURATION_ENTRY,
   buildAutopilotBrandingPackage,
 } from "@/lib/win32/autopilotBrandingPackage";
-import { MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/intuneWinWriter";
+import { MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/uploadContract";
 import { readIntuneWinPackage } from "@/lib/win32/intuneWinPackage";
 import { readStoredZipEntries } from "@/lib/win32/storedZip";
 import { AUTOPILOT_BRANDING_WIN32_APP, KIT_TEMPLATE_ID_NOTE } from "@/templates/win32Apps";

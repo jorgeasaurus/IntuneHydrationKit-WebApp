@@ -148,6 +148,9 @@ describe("architecture module boundaries", () => {
         if (file.startsWith("lib/graph/") && target.startsWith("lib/hydration/")) {
           violations.push(`${file} -> ${target} (lib/graph/ must not import lib/hydration/)`);
         }
+        if (file.startsWith("lib/graph/") && file !== "lib/graph/client.ts" && target.startsWith("lib/auth/")) {
+          violations.push(`${file} -> ${target} (only lib/graph/client.ts may import lib/auth/)`);
+        }
         if (file.startsWith("lib/history/") && (target === "lib/hydration/executionStateStore.ts" || target === "lib/hydration/reporter.ts")) {
           violations.push(`${file} -> ${target} (lib/history/ must not import executionStateStore or reporter)`);
         }

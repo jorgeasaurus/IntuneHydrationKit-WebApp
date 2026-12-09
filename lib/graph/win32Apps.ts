@@ -8,9 +8,14 @@ import {
 } from "@/lib/utils/hydrationMarker";
 import { IntuneWinPackage } from "@/lib/win32/intuneWinPackage";
 import { KIT_TEMPLATE_ID_NOTE, Win32AppTemplate } from "@/templates/win32Apps";
-import { getAccessToken } from "@/lib/auth/authUtils";
 import { utf8ToBase64 } from "@/lib/utils/base64";
 import { isAuthSessionError, isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
+import {
+  AZURE_STORAGE_AUTHORIZATION_FAILED_CODE,
+  WIN32_CONTENT_FILE_ENDPOINT_HEADER,
+  WIN32_UPLOAD_RELAY_PATH,
+  WIN32_UPLOAD_URL_HEADER,
+} from "@/lib/win32/uploadContract";
 import { classifyWin32UploadRefusal, isTerminalUploadState, WIN32_UPLOAD_POLICY } from "@/lib/win32/uploadPolicy";
 
 export interface Win32LobApp {
@@ -49,8 +54,6 @@ export const WIN32_LOB_APP_TYPE = "#microsoft.graph.win32LobApp";
 export const WIN32_APP_LIST_SELECT = ["id", "displayName", "description", "notes"] as const;
 const POLL_INTERVAL_MS = 2000;
 const UPLOAD_TIMEOUT_MS = 180000;
-/** Error code that /api/win32-upload returns when Azure rejects the signed upload URL. */
-const AZURE_STORAGE_AUTHORIZATION_FAILED_CODE = "azureStorageAuthorizationFailed";
 
 /** What the relay reports when Azure Storage rejects the signed upload URL. */
 interface AzureUploadRejection {
@@ -126,8 +129,14 @@ export class Win32AppRemovalError extends Error {
   }
 }
 
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+async function waitWithClient(client: GraphClient, milliseconds: number): Promise<void> {
+  if (typeof client.wait === "function") {
+    if ((await client.wait(milliseconds)) === "cancelled") {
+      throw new RunCancelledError();
+    }
+    return;
+  }
+  await new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 /** The app that a create posts. */
@@ -201,7 +210,7 @@ async function waitForUploadState(
     if (contentFile.uploadState && isTerminalUploadState(contentFile.uploadState)) {
       throw new Win32UploadStateError(contentFile.uploadState);
     }
-    await sleep(POLL_INTERVAL_MS);
+    await waitWithClient(client, POLL_INTERVAL_MS);
   }
   throw new Error(`Timed out waiting for Win32 content state ${desiredState}.`);
 }
@@ -213,7 +222,7 @@ async function waitForUploadState(
 export type Win32UploadRelay = (request: RequestInit) => Promise<Response>;
 
 /** The browser posts to the relay route of this site. */
-const fetchUploadRelay: Win32UploadRelay = (request) => fetch("/api/win32-upload", request);
+const fetchUploadRelay: Win32UploadRelay = (request) => fetch(WIN32_UPLOAD_RELAY_PATH, request);
 let uploadRelay = fetchUploadRelay;
 
 /**
@@ -236,14 +245,14 @@ async function uploadToAzureStorage(
   content: Blob
 ): Promise<void> {
   // The relay confirms the upload target with this token, so it must be the token of the client's requests.
-  const accessToken = client.hasTokenProvider ? await client.getAccessToken() : await getAccessToken();
+  const accessToken = await client.getAccessToken();
   const response = await uploadRelay({
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/octet-stream",
-      "x-intune-content-file-endpoint": contentFileEndpoint,
-      "x-intune-upload-url": uploadUri,
+      [WIN32_CONTENT_FILE_ENDPOINT_HEADER]: contentFileEndpoint,
+      [WIN32_UPLOAD_URL_HEADER]: uploadUri,
     },
     body: content,
   });

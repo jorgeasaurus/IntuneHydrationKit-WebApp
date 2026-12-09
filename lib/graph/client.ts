@@ -13,6 +13,7 @@ import {
   retryWithBackoff,
 } from "@/lib/utils/retry";
 import { BatchRequest, BatchResult } from "./batch";
+import { parseGraphErrorBody } from "./graphError";
 
 /**
  * Controls that a hydration run attaches to the client.
@@ -173,30 +174,12 @@ export class GraphClient {
       try {
         const responseText = await response.text();
         if (responseText) {
-          const errorData = JSON.parse(responseText);
-          // Standard Graph API error format: { error: { message: "..." } }
-          if (errorData.error?.message) {
-            errorMessage = errorData.error.message;
+          const parsed = parseGraphErrorBody(JSON.parse(responseText));
+          if (parsed.message) {
+            errorMessage = parsed.message;
           }
-          // Intune-specific error format: { Message: "..." }
-          else if (errorData.Message) {
-            errorMessage = errorData.Message;
-          }
-          // Intune error format with nested details: { error: { code: "...", details: [...] } }
-          else if (errorData.error?.code) {
-            errorMessage = `${errorData.error.code}: ${errorData.error.details?.[0]?.message || errorData.error.message || "Unknown error"}`;
-          }
-
-          // Extract error code, walking innererror recursively for the most specific code
-          if (errorData.error?.code) {
-            errorCode = errorData.error.code;
-            let inner = errorData.error.innererror;
-            while (inner && typeof inner === "object") {
-              if (typeof inner.code === "string") {
-                errorCode = inner.code;
-              }
-              inner = inner.innererror;
-            }
+          if (parsed.code) {
+            errorCode = parsed.code;
           }
 
           // Log full error for debugging

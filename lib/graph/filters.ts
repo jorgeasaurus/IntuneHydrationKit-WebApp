@@ -15,6 +15,14 @@ export async function getAllFilters(client: GraphClient): Promise<DeviceFilter[]
   );
 }
 
+/** Return a copy of the device filter with the hydration marker in its description. */
+export function buildFilterCreateBody(filter: DeviceFilter): DeviceFilter {
+  return {
+    ...filter,
+    description: addHydrationMarker(filter.description),
+  };
+}
+
 /**
  * Create a new device filter
  */
@@ -22,8 +30,5 @@ export async function createFilter(
   client: GraphClient,
   filter: DeviceFilter
 ): Promise<DeviceFilter> {
-  return client.post<DeviceFilter>("/deviceManagement/assignmentFilters", {
-    ...filter,
-    description: addHydrationMarker(filter.description),
-  });
+  return client.post<DeviceFilter>("/deviceManagement/assignmentFilters", buildFilterCreateBody(filter));
 }

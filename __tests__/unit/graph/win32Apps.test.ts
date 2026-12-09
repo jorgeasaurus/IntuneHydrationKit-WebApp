@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockGetAccessToken } = vi.hoisted(() => ({
-  mockGetAccessToken: vi.fn(),
-}));
-
-vi.mock("@/lib/auth/authUtils", () => ({
-  getAccessToken: mockGetAccessToken,
-}));
+const mockGetAccessToken = vi.fn();
 
 import type { GraphClient } from "@/lib/graph/client";
 import {
@@ -46,7 +40,7 @@ describe("createWin32AppFromPackage", () => {
       .mockResolvedValueOnce({ uploadState: "commitFileSuccess" });
     const patch = vi.fn().mockResolvedValue({});
     const deleteApp = vi.fn().mockResolvedValue(undefined);
-    const client = { post, postAction, get, patch, delete: deleteApp };
+    const client = { post, postAction, get, patch, delete: deleteApp, getAccessToken: mockGetAccessToken };
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -270,6 +264,7 @@ describe("createWin32AppFromPackage", () => {
     const appOf = (endpoint: string) => Number(/mobileApps\/app-(\d+)/.exec(endpoint)?.[1]);
     const script = (app: number) => apps[app - 1] ?? {};
     const client = {
+      getAccessToken: mockGetAccessToken,
       post: vi.fn(async (endpoint: string, body: unknown) => {
         record("POST", endpoint);
         if (endpoint === APPS_ENDPOINT) {
@@ -666,7 +661,7 @@ describe("createWin32AppFromPackage", () => {
     const patch = vi.fn().mockResolvedValue({});
     const deleteApp = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 201 })));
-    return { post, postAction, get, patch, delete: deleteApp };
+    return { post, postAction, get, patch, delete: deleteApp, getAccessToken: mockGetAccessToken };
   }
 
   it.each(["commitFilePending", "commitFileSuccess"])(

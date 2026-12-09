@@ -181,8 +181,8 @@ function Test-WinGetAlreadyInstalledNoUpgradeOutput {
 }`;
 
 /** Get-WinGetBootstrapScriptFragment: finds winget.exe and installs App Installer when it is missing. */
-function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string): string {
-  return `function Get-WinGetExecutablePath {
+/** Shared preamble for Get-WinGetExecutablePath across wrapper and detection scripts. */
+const WINGET_LOCATOR_PREAMBLE = `function Get-WinGetExecutablePath {
     [CmdletBinding()]
     param()
 
@@ -244,7 +244,10 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
         }
 
         return $null
-    }
+    }`;
+
+function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string): string {
+  return `${WINGET_LOCATOR_PREAMBLE}
 
     function Install-WinGetSystemBootstrap {
         [CmdletBinding()]
@@ -425,69 +428,7 @@ const DETECTION_LOG_FUNCTION = `function Write-WinGetDetectionLog {
 }`;
 
 /** Finds winget.exe for detection. Unlike the wrapper fragment, it never installs App Installer. */
-const DETECTION_WINGET_PATH_FRAGMENT = `function Get-WinGetExecutablePath {
-    [CmdletBinding()]
-    param()
-
-    $programDataRoot = if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { 'C:\\ProgramData' } else { $env:ProgramData }
-    $programDataWingetRoot = Join-Path -Path $programDataRoot -ChildPath 'Microsoft.DesktopAppInstaller'
-    $programDataWingetExe = Join-Path -Path $programDataWingetRoot -ChildPath 'winget.exe'
-    $isSystem = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\\SYSTEM'
-
-    function Test-WinGetExecutable {
-        param(
-            [Parameter(Mandatory)]
-            [string]$Path
-        )
-
-        if (-not (Test-Path -Path $Path -PathType Leaf)) {
-            return $false
-        }
-
-        try {
-            $versionOutput = & $Path --version 2>&1
-            return $LASTEXITCODE -eq 0 -or $versionOutput -match 'v?\\d+\\.\\d+'
-        } catch {
-            return $false
-        }
-    }
-
-    function Get-UserWinGetExecutablePath {
-        [CmdletBinding()]
-        param()
-
-        $command = Get-Command -Name 'winget.exe' -ErrorAction SilentlyContinue
-        if ($command -and -not [string]::IsNullOrWhiteSpace($command.Source) -and (Test-WinGetExecutable -Path $command.Source)) {
-            return $command.Source
-        }
-
-        $searchPatterns = [System.Collections.Generic.List[string]]::new()
-
-        if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
-            $searchPatterns.Add((Join-Path -Path $env:LOCALAPPDATA -ChildPath 'Microsoft\\WindowsApps\\winget.exe'))
-        }
-
-        if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
-            $searchPatterns.Add((Join-Path -Path $env:ProgramFiles -ChildPath 'WindowsApps\\Microsoft.DesktopAppInstaller_*__8wekyb3d8bbwe\\winget.exe'))
-        }
-
-        if (-not [string]::IsNullOrWhiteSpace(\${env:ProgramFiles(x86)})) {
-            $searchPatterns.Add((Join-Path -Path \${env:ProgramFiles(x86)} -ChildPath 'WindowsApps\\Microsoft.DesktopAppInstaller_*__8wekyb3d8bbwe\\winget.exe'))
-        }
-
-        foreach ($pattern in $searchPatterns) {
-            if ([string]::IsNullOrWhiteSpace($pattern)) {
-                continue
-            }
-
-            $candidateFiles = @(Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue | Sort-Object -Property FullName -Descending)
-            if ($candidateFiles.Count -gt 0 -and (Test-WinGetExecutable -Path $candidateFiles[0].FullName)) {
-                return $candidateFiles[0].FullName
-            }
-        }
-
-        return $null
-    }
+const DETECTION_WINGET_PATH_FRAGMENT = `${WINGET_LOCATOR_PREAMBLE}
 
     if (-not $isSystem) {
         $userWingetExe = Get-UserWinGetExecutablePath

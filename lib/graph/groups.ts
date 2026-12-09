@@ -21,6 +21,13 @@ function getMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Return a copy of the group with the hydration marker in its description. */
+export function buildGroupCreateBody(group: DeviceGroup): DeviceGroup {
+  return {
+    ...group,
+    description: normalizeHydrationMarkerSeparator(group.description),
+  };
+}
 /** Graph can answer 404 for a group that it created a moment ago, so 404 is retried with the default rule. */
 function isOwnerAddRetryable(error: unknown): boolean {
   return getStatus(error) === 404 || isRetryableError(error);
@@ -46,10 +53,7 @@ export async function createGroup(
   client: GraphClient,
   group: DeviceGroup
 ): Promise<DeviceGroup> {
-  return client.post<DeviceGroup>("/groups", {
-    ...group,
-    description: normalizeHydrationMarkerSeparator(group.description),
-  });
+  return client.post<DeviceGroup>("/groups", buildGroupCreateBody(group));
 }
 
 /**
@@ -135,16 +139,13 @@ export async function createGroupWithServicePrincipalOwner(
   group: DeviceGroup,
   servicePrincipalId: string
 ): Promise<{ group: DeviceGroup; ownerError?: string }> {
-  const markedGroup: DeviceGroup = {
-    ...group,
-    description: normalizeHydrationMarkerSeparator(group.description),
-  };
+  const groupBody = buildGroupCreateBody(group);
   const ownerUrl = `${getGraphEndpoint()}/v1.0/servicePrincipals/${servicePrincipalId}`;
 
   try {
     const { object, recovered } = await client.postCreate<DeviceGroup>(
       "/groups",
-      { ...markedGroup, "owners@odata.bind": [ownerUrl] },
+      { ...groupBody, "owners@odata.bind": [ownerUrl] },
       "v1.0",
       isCreatedGroup
     );
@@ -152,9 +153,9 @@ export async function createGroupWithServicePrincipalOwner(
     return { group: object, ownerError: await ensureOwner(client, object.id!, servicePrincipalId, ownerUrl) };
   } catch (error) {
     if (!CREATE_WITH_OWNER_REFUSED.includes(getStatus(error) ?? 0)) throw error;
-    console.warn(`[Groups] Create with owner refused for "${markedGroup.displayName}". Creating the group without the owner.`, error);
+    console.warn(`[Groups] Create with owner refused for "${groupBody.displayName}". Creating the group without the owner.`, error);
   }
 
-  const created = await client.post<DeviceGroup>("/groups", markedGroup, "v1.0", isCreatedGroup);
+  const created = await client.post<DeviceGroup>("/groups", groupBody, "v1.0", isCreatedGroup);
   return { group: created, ownerError: await addOwner(client, created.id!, ownerUrl) };
 }

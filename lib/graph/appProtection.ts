@@ -6,6 +6,7 @@ import { GraphClient } from "./client";
 import { AppProtectionPolicy, TenantAppProtectionPolicy } from "@/types/graph";
 import { DEFAULT_SCOPE_TAG_IDS } from "./endpoints";
 import { addHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
+import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
 
 export type AppProtectionPlatform = "iOS" | "android";
 
@@ -330,16 +331,27 @@ async function createAppProtectionPolicyWithRecovery(
   try {
     return await client.post<AppProtectionPolicy>(endpoint, policyBody);
   } catch (error) {
-    const recoveredPolicy = await getAppProtectionPolicyByName(client, policyBody.displayName);
-    if (recoveredPolicy) {
-      console.warn(
-        `[AppProtection] Recovered from create error for "${policyBody.displayName}" by finding the policy in tenant after POST failure.`
-      );
-      return {
-        ...policyBody,
-        ...recoveredPolicy,
-        "@odata.type": policyBody["@odata.type"],
-      };
+    if (isRunCancelledError(error) || isAuthSessionError(error)) {
+      throw error;
+    }
+    const status = (error as { status?: number } | null)?.status;
+    if (status !== undefined && status >= 400 && status < 500) {
+      throw error;
+    }
+    try {
+      const recoveredPolicy = await getAppProtectionPolicyByName(client, policyBody.displayName);
+      if (recoveredPolicy) {
+        console.warn(
+          `[AppProtection] Recovered from create error for "${policyBody.displayName}" by finding the policy in tenant after POST failure.`
+        );
+        return {
+          ...policyBody,
+          ...recoveredPolicy,
+          "@odata.type": policyBody["@odata.type"],
+        };
+      }
+    } catch {
+      // Preserve the original POST error when the recovery lookup also fails.
     }
 
     throw error;
@@ -357,7 +369,7 @@ async function createiOSAppProtectionPolicy(
 
   return createAppProtectionPolicyWithRecovery(
     client,
-    "/deviceAppManagement/iosManagedAppProtections",
+    APP_PROTECTION_PLATFORM_ENDPOINTS.iOS,
     policyBody
   );
 }
@@ -373,7 +385,7 @@ async function createAndroidAppProtectionPolicy(
 
   return createAppProtectionPolicyWithRecovery(
     client,
-    "/deviceAppManagement/androidManagedAppProtections",
+    APP_PROTECTION_PLATFORM_ENDPOINTS.android,
     policyBody
   );
 }
