@@ -32,6 +32,8 @@ vi.mock("@/lib/hydration/policyDetection", async () => {
 
 import { executeTasksInBatches } from "@/lib/hydration/batchExecutor";
 import { CONDITIONAL_ACCESS_POLICIES_ENDPOINT } from "@/lib/graph/conditionalAccess";
+import { fetchDynamicGroups, fetchStaticGroups } from "@/lib/templates/loader";
+import { serveTemplateFiles } from "../../helpers/templateFiles";
 
 type ConditionalAccessTemplate = Record<string, unknown>;
 type MockGraphClient = ExecutionContext["client"] & {
@@ -748,5 +750,89 @@ describe("executeTasksInBatches", () => {
         expect(onTaskError).toHaveBeenCalledWith(task, expect.any(Error));
       }
     );
+  });
+
+  it("normalizes the marker separator in batch bodies for bundled dynamic and static group templates", async () => {
+    const dynamicGroupName = "[IHD] Intune - Autopilot Devices";
+    const staticGroupName = "[IHD] Intune - Assignment Ring Pilot Users";
+    const restoreFetch = serveTemplateFiles();
+    const [dynamicGroups, staticGroups] = await Promise.all([
+      fetchDynamicGroups(),
+      fetchStaticGroups(),
+    ]).finally(restoreFetch);
+
+    const dynamicTemplate = dynamicGroups.find((group) => group.displayName === dynamicGroupName);
+    const staticTemplate = staticGroups.find((group) => group.displayName === staticGroupName);
+    expect(dynamicTemplate?.description).toBe(
+      "All devices enrolled via Windows Autopilot Imported by Intune Hydration Kit"
+    );
+    expect(staticTemplate?.description).toBe(
+      "Users targeted for the pilot phase of Windows Update for Business and Driver Updates Imported by Intune Hydration Kit"
+    );
+    expect(staticTemplate?.requiresServicePrincipalOwner).toBeFalsy();
+
+    mockGetCachedTemplates.mockImplementation((category?: string) =>
+      category === "groups" ? [...dynamicGroups, ...staticGroups] : undefined
+    );
+
+    const tasks: HydrationTask[] = [
+      {
+        id: "batch-create-bundled-dynamic-group",
+        category: "groups",
+        operation: "create",
+        itemName: dynamicGroupName,
+        status: "pending",
+      },
+      {
+        id: "batch-create-bundled-static-group",
+        category: "groups",
+        operation: "create",
+        itemName: staticGroupName,
+        status: "pending",
+      },
+    ];
+    const client = createBatchClient({
+      batchResult: {
+        responses: [
+          { id: "req-0", status: 201, body: { id: "dynamic-group-id" } },
+          { id: "req-1", status: 201, body: { id: "static-group-id" } },
+        ],
+      },
+    });
+    const context = createCreateContext(client, { cachedIntuneGroups: [] });
+
+    const results = await executeTasksInBatches(tasks, context);
+
+    expect(results.map((result) => result.success)).toEqual([true, true]);
+    expect(client.batch).toHaveBeenCalledTimes(1);
+    expect(client.batch).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          method: "POST",
+          url: "/groups",
+          body: expect.objectContaining({
+            displayName: dynamicGroupName,
+            description: "All devices enrolled via Windows Autopilot - Imported by Intune Hydration Kit",
+            groupTypes: ["DynamicMembership"],
+          }),
+        }),
+        expect.objectContaining({
+          method: "POST",
+          url: "/groups",
+          body: expect.objectContaining({
+            displayName: staticGroupName,
+            description:
+              "Users targeted for the pilot phase of Windows Update for Business and Driver Updates - Imported by Intune Hydration Kit",
+            groupTypes: [],
+          }),
+        }),
+      ],
+      "v1.0"
+    );
+
+    const requests = client.batch.mock.calls[0][0] as Array<{ body: { description: string } }>;
+    for (const request of requests) {
+      expect(request.body.description.endsWith(" - Imported by Intune Hydration Kit")).toBe(true);
+    }
   });
 });

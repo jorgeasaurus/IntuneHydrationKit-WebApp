@@ -51,7 +51,7 @@ import {
   getLicenseSkipReason,
   getOIBPolicyType,
 } from "./utils";
-import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
+import { addHydrationMarker, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
 import {
   buildCISGroupPolicyConfigurationPayload,
   buildCISSecurityIntentPayload,
@@ -224,7 +224,7 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
         body: {
           "@odata.type": "#microsoft.graph.group",
           displayName: simpleTemplate.displayName,
-          description: addHydrationMarker(simpleTemplate.description),
+          description: normalizeHydrationMarkerSeparator(simpleTemplate.description),
           groupTypes: [],
           mailEnabled: false,
           mailNickname: simpleTemplate.displayName.replace(/[^a-zA-Z0-9]/g, ""),
@@ -237,7 +237,7 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
         body: {
           "@odata.type": "#microsoft.graph.group",
           displayName: simpleTemplate.displayName,
-          description: addHydrationMarker(simpleTemplate.description),
+          description: normalizeHydrationMarkerSeparator(simpleTemplate.description),
           groupTypes: ["DynamicMembership"],
           mailEnabled: false,
           mailNickname: simpleTemplate.displayName.replace(/[^a-zA-Z0-9]/g, ""),
@@ -255,7 +255,7 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
     type: "body",
     body: {
       ...fullTemplate,
-      description: addHydrationMarker(fullTemplate.description),
+      description: normalizeHydrationMarkerSeparator(fullTemplate.description),
     },
   };
 }
