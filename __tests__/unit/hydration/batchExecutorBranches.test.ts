@@ -630,8 +630,10 @@ describe("batchExecutor branch coverage", () => {
     mockSleepWithExecutionControl.mockResolvedValueOnce("cancelled");
 
     const throttledTask = createTask("fast-throttle", "groups", "delete", "[IHD] Throttled Group");
-    const successOne = createTask("fast-success-1", "groups", "delete", "[IHD] Success Group One");
-    const successTwo = createTask("fast-success-2", "groups", "delete", "[IHD] Success Group Two");
+    // Five successes fill the first batch of 6 with the throttled task.
+    const successTasks = [1, 2, 3, 4, 5].map((n) =>
+      createTask(`fast-success-${n}`, "groups", "delete", `[IHD] Success Group ${n}`)
+    );
     const cancelledTask = createTask("fast-cancelled", "groups", "delete", "[IHD] Cancelled Group");
 
     const clientDelete = vi.fn(
@@ -665,26 +667,16 @@ describe("batchExecutor branch coverage", () => {
           mailNickname: "throttledgroup",
           securityEnabled: true,
         },
-        {
-          id: "success-group-one-id",
-          "@odata.type": "#microsoft.graph.group",
-          displayName: "[IHD] Success Group One",
+        ...[1, 2, 3, 4, 5].map((n) => ({
+          id: `success-group-${n}-id`,
+          "@odata.type": "#microsoft.graph.group" as const,
+          displayName: `[IHD] Success Group ${n}`,
           description: "Imported by Intune Hydration Kit",
           groupTypes: [],
           mailEnabled: false,
-          mailNickname: "successgroupone",
+          mailNickname: `successgroup${n}`,
           securityEnabled: true,
-        },
-        {
-          id: "success-group-two-id",
-          "@odata.type": "#microsoft.graph.group",
-          displayName: "[IHD] Success Group Two",
-          description: "Imported by Intune Hydration Kit",
-          groupTypes: [],
-          mailEnabled: false,
-          mailNickname: "successgrouptwo",
-          securityEnabled: true,
-        },
+        })),
         {
           id: "cancelled-group-id",
           "@odata.type": "#microsoft.graph.group",
@@ -699,7 +691,7 @@ describe("batchExecutor branch coverage", () => {
     };
 
     const results = await executeDeletesInParallel(
-      [throttledTask, successOne, successTwo, cancelledTask],
+      [throttledTask, ...successTasks, cancelledTask],
       serveCachedObjects(context)
     );
 
@@ -710,16 +702,7 @@ describe("batchExecutor branch coverage", () => {
         skipped: false,
         error: "[429] TooManyRequests",
       }),
-      expect.objectContaining({
-        task: successOne,
-        success: true,
-        skipped: false,
-      }),
-      expect.objectContaining({
-        task: successTwo,
-        success: true,
-        skipped: false,
-      }),
+      ...successTasks.map((task) => expect.objectContaining({ task, success: true, skipped: false })),
       expect.objectContaining({
         task: cancelledTask,
         success: false,
@@ -730,7 +713,7 @@ describe("batchExecutor branch coverage", () => {
     // One cooldown after the throttled batch; no second retry loop around client.delete.
     expect(mockSleepWithExecutionControl).toHaveBeenCalledTimes(1);
     expect(mockSleepWithExecutionControl).toHaveBeenCalledWith(5000, context);
-    expect(clientDelete).toHaveBeenCalledTimes(3);
+    expect(clientDelete).toHaveBeenCalledTimes(6);
     expect(clientDelete).not.toHaveBeenCalledWith("/groups/cancelled-group-id", "v1.0");
   });
 });

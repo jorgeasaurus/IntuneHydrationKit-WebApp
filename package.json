@@ -1,6 +1,6 @@
 {
   "name": "intune-hydration-kit-webapp",
-  "version": "2.6.115",
+  "version": "2.6.116",
   "private": true,
   "scripts": {
     "dev": "next dev",

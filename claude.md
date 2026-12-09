@@ -136,7 +136,7 @@ interface HydrationTask {
 
 **Execution Flow**:
 1. Create task queue from selected targets
-2. Execute batchable tasks through Graph `$batch` requests (`lib/graph/batch.ts`, `lib/config/batchConfig.ts`): 20 requests per batch (15 for OpenIntuneBaseline and CIS), 1 second between batches. Delete mode sends batchable deletes with limited parallelism (3 concurrent requests, 500 ms between groups). Tasks that cannot be batched run one at a time.
+2. Execute batchable tasks through Graph `$batch` requests (`lib/graph/batch.ts`, `lib/config/batchConfig.ts`): 20 requests per batch (15 for OpenIntuneBaseline and CIS), 1 second between batches. Delete mode sends batchable deletes with limited parallelism (6 concurrent requests, 500 ms between groups). Tasks that cannot be batched run one at a time.
 3. For each task:
    - Check if object already exists (create mode) or needs deletion (delete mode)
    - Apply operation via Microsoft Graph API
@@ -648,7 +648,7 @@ These items are still wanted but are not in the app as built:
 - **Mitigation**: Require explicit confirmation for delete mode, show list of objects to be deleted, only delete kit-created objects
 
 **Risk**: Graph API throttling breaks execution
-- **Mitigation**: Implement exponential backoff, respect Retry-After headers, Graph `$batch` with fixed batch sizes and delays, and limited delete parallelism (3 concurrent requests)
+- **Mitigation**: Implement exponential backoff, respect Retry-After headers, Graph `$batch` with fixed batch sizes and delays, and limited delete parallelism (6 concurrent requests)
 
 **Risk**: User lacks required permissions
 - **Mitigation**: Pre-flight permission check, clear error messages, link to permission documentation
