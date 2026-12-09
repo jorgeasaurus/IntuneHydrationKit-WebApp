@@ -159,6 +159,39 @@ describe("executeDeletesInParallel resolve step", () => {
     expect(results.map((result) => result.task)).toEqual(tasks);
   });
 
+  it("starts no resolve while paused and completes every task in order after resume", async () => {
+    const cache = policies(20);
+    let paused = false;
+    const pauseWaits: boolean[] = [];
+    const graph = createLatencyGraphClient({ objects: () => cache });
+    const originalGet = graph.client.get.bind(graph.client);
+    (graph.client as unknown as { get: unknown }).get = vi.fn((endpoint: string, version?: ApiVersion) => {
+      if (endpoint === `${POLICIES}/policy-0`) paused = true;
+      return originalGet(endpoint, version);
+    });
+    const tasks = cache.map((_, index) => deleteTask(index));
+
+    const execution = executeDeletesInParallel(
+      tasks,
+      deleteContext(cache, graph, {
+        isPreview: true,
+        shouldPause: () => paused,
+        onPauseWait: (waiting) => pauseWaits.push(waiting),
+      })
+    );
+    await vi.waitFor(() => expect(pauseWaits).toContain(true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const startedWhilePaused = new Set(graph.getEndpoints.map((endpoint) => Number(/policy-(\d+)/.exec(endpoint)![1])));
+    paused = false;
+    const results = await execution;
+
+    expect([...startedWhilePaused].every((index) => index < DELETE_RESOLVE_CONCURRENCY)).toBe(true);
+    expect(results.map((result) => result.task)).toEqual(tasks);
+    expect(results.every((result) => result.success)).toBe(true);
+    // Each wait that starts also ends, so the run records one pause.
+    expect(pauseWaits.filter((waiting) => waiting)).toHaveLength(pauseWaits.filter((waiting) => !waiting).length);
+  });
+
   it("reports resolve progress in the status and in the console", async () => {
     const cache = policies(120);
     const graph = createLatencyGraphClient({ objects: () => cache, maxDelayMs: 0 });
