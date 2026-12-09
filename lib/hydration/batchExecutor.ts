@@ -1514,8 +1514,9 @@ export async function executeDeletesInParallel(
       apiVersion: "beta",
     });
 
-    // Delay between batches (except for last batch); extra cooldown after throttling
-    if (i + parallelRequests < toDelete.length) {
+    // Delay between batches (except for last batch); extra cooldown after throttling.
+    // A preview sends no DELETE request, so it does not wait.
+    if (!context.isPreview && i + parallelRequests < toDelete.length) {
       const batchDelay = hadThrottling ? 5000 : delayBetweenBatches;
       if (hadThrottling) {
         console.log(`[FastDelete] Throttling detected - cooling down for ${batchDelay}ms before next batch`);
