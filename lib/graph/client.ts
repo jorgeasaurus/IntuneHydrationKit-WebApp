@@ -323,10 +323,25 @@ export class GraphClient {
     version: "v1.0" | "beta" = "beta",
     isCreatedObject?: IsCreatedObject
   ): Promise<T> {
+    return (await this.postCreate<T>(endpoint, data, version, isCreatedObject)).object;
+  }
+
+  /**
+   * The same create as post. `recovered` is true when Graph did not answer the create and the
+   * object was found by the lookup: the object then has only the fields of the list read, and
+   * no proof that Graph applied the whole body (for example an `owners@odata.bind`).
+   */
+  async postCreate<T>(
+    endpoint: string,
+    data: unknown,
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
+  ): Promise<{ object: T; recovered: boolean }> {
     const url = `${this.baseUrl}/${version}${endpoint}`;
 
     try {
-      return await this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isNotProcessedError);
+      const object = await this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isNotProcessedError);
+      return { object, recovered: false };
     } catch (error) {
       if (!isOutcomeUnknownError(error)) throw error;
       if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
@@ -342,7 +357,7 @@ export class GraphClient {
       }
       if (found) {
         console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${found.id})`);
-        return found as T;
+        return { object: found as T, recovered: true };
       }
       throw addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND);
     }

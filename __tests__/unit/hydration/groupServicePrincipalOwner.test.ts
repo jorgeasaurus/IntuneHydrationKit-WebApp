@@ -72,6 +72,9 @@ function serveTenant(options: {
   createServicePrincipal?: () => Response;
   createGroup?: Array<(body: Json) => Response>;
   addOwner?: Array<() => Response>;
+  /** Groups that GET /groups lists, for the lookup after a create whose response was lost. */
+  groups?: Json[];
+  owners?: () => Response;
 } = {}): Sent[] {
   const sent: Sent[] = [];
   const next = <T,>(queue: T[] | undefined, used: number): T | undefined => queue?.[Math.min(used, queue.length - 1)];
@@ -106,7 +109,11 @@ function serveTenant(options: {
     }),
     http.get(`${GRAPH_BASE}/:version/groups`, async ({ request }) => {
       await record(request);
-      return HttpResponse.json({ value: [] });
+      return HttpResponse.json({ value: options.groups ?? [] });
+    }),
+    http.get(`${GRAPH_BASE}/v1.0/groups/:id/owners`, async ({ request }) => {
+      await record(request);
+      return options.owners?.() ?? HttpResponse.json({ value: [] });
     }),
     http.post(`${GRAPH_BASE}/v1.0/groups/:id/owners/$ref`, async ({ request }) => {
       await record(request);
@@ -486,6 +493,81 @@ describe("group that needs the Intune Provisioning Client service principal as a
     expect(tasks[0]).toMatchObject({ status: "failed", errorStatus: 500 });
     expect(tasks[0].createdObject).toBeUndefined();
     expect(getSmokeOutcome(tasks[0], false)).toBe("failed");
+  });
+
+  describe("create with owner whose response was lost (500) and that the lookup finds", () => {
+    const RECOVERED = { id: "recovered-group", displayName: PREPARATION, description: "d Imported by Intune Hydration Kit" };
+    const ownerReads = (sent: Sent[]) => sent.filter((request) => request.method === "GET" && request.url.includes("/owners"));
+
+    it("adds the owner when the recovered group has no owner", async () => {
+      const sent = serveTenant({ createGroup: [refused(500)], groups: [RECOVERED] });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(groupCreates(sent)).toHaveLength(1);
+      expect(ownerReads(sent).map((request) => request.url)).toEqual(["/v1.0/groups/recovered-group/owners?$select=id"]);
+      expect(ownerAdds(sent)).toEqual([
+        { method: "POST", url: "/v1.0/groups/recovered-group/owners/$ref", body: { "@odata.id": OWNER_URL } },
+      ]);
+      expect(tasks[0]).toMatchObject({ status: "success", createdObject: { id: "recovered-group" } });
+      expect(tasks[0].warning).toBeUndefined();
+    });
+
+    it("sends no owner add when the recovered group has the owner", async () => {
+      const sent = serveTenant({
+        createGroup: [refused(500)],
+        groups: [RECOVERED],
+        owners: () => HttpResponse.json({ value: [{ id: "someone-else" }, { id: SP_ID }] }),
+      });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(ownerReads(sent)).toHaveLength(1);
+      expect(ownerAdds(sent)).toEqual([]);
+      expect(tasks[0]).toMatchObject({ status: "success", createdObject: { id: "recovered-group" } });
+      expect(tasks[0].warning).toBeUndefined();
+    });
+
+    it("reports the group as created with a warning when the owner add fails", async () => {
+      const sent = serveTenant({ createGroup: [refused(500)], groups: [RECOVERED], addOwner: [refused(403)] });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(groupCreates(sent)).toHaveLength(1);
+      expect(ownerAdds(sent)).toHaveLength(1);
+      expect(tasks[0]).toMatchObject({
+        status: "success",
+        createdObject: { id: "recovered-group" },
+        warning: "Created, but the service principal owner was not added: [403] Refused with 403",
+      });
+    });
+
+    it("adds the owner when the owner list cannot be read", async () => {
+      const sent = serveTenant({ createGroup: [refused(500)], groups: [RECOVERED], owners: refused(403) });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(ownerAdds(sent)).toHaveLength(1);
+      expect(tasks[0]).toMatchObject({ status: "success", createdObject: { id: "recovered-group" } });
+      expect(tasks[0].warning).toBeUndefined();
+    });
+
+    it("does not take a group with the same name and no hydration marker", async () => {
+      const sent = serveTenant({ createGroup: [refused(500)], groups: [{ ...RECOVERED, description: "Made by an administrator" }] });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(groupCreates(sent)).toHaveLength(1);
+      expect(ownerReads(sent)).toEqual([]);
+      expect(ownerAdds(sent)).toEqual([]);
+      expect(tasks[0]).toMatchObject({ status: "failed", errorStatus: 500 });
+      expect(tasks[0].createdObject).toBeUndefined();
+    });
   });
 
   it("fails when Graph refuses the create with the owner and the create without it", async () => {
