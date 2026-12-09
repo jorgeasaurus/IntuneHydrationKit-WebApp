@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useMsal } from "@azure/msal-react";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { Button } from "@/components/ui/button";
 import { SensitiveData } from "@/components/SensitiveData";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -328,14 +328,12 @@ export function TenantConfig(): React.JSX.Element {
     setPrerequisiteResult: setWizardPrerequisiteResult,
     nextStep,
   } = useWizardState();
-  const { accounts, instance } = useMsal();
+  const activeAccount = useActiveAccount();
   const [isLoading, setIsLoading] = useState(false);
   const [prerequisiteStatus, setPrerequisiteStatus] =
     useState<PrerequisiteCheckStatus>(
       state.prerequisiteResult ? getStatusFromResult(state.prerequisiteResult) : "pending"
     );
-  const [prerequisiteResult, setPrerequisiteResult] =
-    useState<PrerequisiteCheckResult | null>(state.prerequisiteResult ?? null);
   const [validationTrace, setValidationTrace] = useState<ValidationTraceState>(() =>
     state.prerequisiteResult
       ? createTraceFromResult(state.prerequisiteResult)
@@ -343,7 +341,7 @@ export function TenantConfig(): React.JSX.Element {
   );
   const userLocale = useSyncExternalStore(subscribeToUserLocale, getUserLocale, getServerLocale);
 
-  const activeAccount = instance.getActiveAccount() ?? accounts[0] ?? null;
+  const prerequisiteResult = state.prerequisiteResult ?? null;
   const tenantId = activeAccount?.tenantId ?? "";
   const homeAccountId = activeAccount?.homeAccountId ?? "";
   const operatorUsername = activeAccount?.username;
@@ -371,7 +369,6 @@ export function TenantConfig(): React.JSX.Element {
           [progress.step]: progress.status,
         }));
       });
-      setPrerequisiteResult(result);
       setWizardPrerequisiteResult(result);
       setPrerequisiteStatus(getStatusFromResult(result));
       setValidationTrace(createTraceFromResult(result));
@@ -379,7 +376,6 @@ export function TenantConfig(): React.JSX.Element {
       const errorResult = createErrorResult(error);
       console.error("Failed to validate prerequisites:", error);
       setPrerequisiteStatus("error");
-      setPrerequisiteResult(errorResult);
       setWizardPrerequisiteResult(errorResult);
       setValidationTrace(createTraceFromResult(errorResult));
     } finally {
@@ -396,7 +392,7 @@ export function TenantConfig(): React.JSX.Element {
     // tenant in the same session) - stale results from tenant A must never
     // gate execution against tenant B.
     const cachedOrgId = state.prerequisiteResult?.organization?.id;
-    // Single source of truth: `tenantId` derives from the accounts array this
+    // Single source of truth: `tenantId` derives from the active account this
     // effect depends on, so the staleness check can never read an untracked value.
     const isStale = Boolean(cachedOrgId && tenantId && cachedOrgId !== tenantId);
     if (!state.prerequisiteResult || isStale) {
@@ -404,18 +400,8 @@ export function TenantConfig(): React.JSX.Element {
     }
   }, [homeAccountId, tenantId, runPrerequisiteValidation, state.prerequisiteResult]);
 
-  useEffect(() => {
-    if (!state.prerequisiteResult) {
-      return;
-    }
-
-    setPrerequisiteResult(state.prerequisiteResult);
-    setPrerequisiteStatus(getStatusFromResult(state.prerequisiteResult));
-    setValidationTrace(createTraceFromResult(state.prerequisiteResult));
-  }, [state.prerequisiteResult]);
-
   async function handleRecheck(): Promise<void> {
-    if (accounts.length === 0) return;
+    if (!activeAccount) return;
     await runPrerequisiteValidation(false);
   }
 
@@ -552,7 +538,7 @@ export function TenantConfig(): React.JSX.Element {
         />
 
         <TenantValidationNotices
-          hasAccount={accounts.length > 0}
+          hasAccount={activeAccount !== null}
           prerequisiteStatus={prerequisiteStatus}
           prerequisiteResult={prerequisiteResult}
         />

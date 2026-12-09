@@ -161,17 +161,25 @@ function getTaskOutcome(task: HydrationTask, isPreview: boolean): ResultOutcome 
 
 function isIssueTask(task: HydrationTask, isPreview: boolean): boolean {
   const outcome = getTaskOutcome(task, isPreview);
-  return isPreview
-    ? outcome === "failed" || outcome === "blocked" || outcome === "cancelled" || outcome === "warning" || outcome === "unfinished"
-    : outcome === "blocked" ||
-        outcome === "cancelled" ||
-        outcome === "failed" ||
-        outcome === "warning" ||
-        outcome === "unfinished";
+  return (
+    outcome === "failed" ||
+    outcome === "blocked" ||
+    outcome === "cancelled" ||
+    outcome === "warning" ||
+    outcome === "unfinished"
+  );
 }
 
-function getOutcomeCount(tasks: HydrationTask[], outcome: ResultOutcome, isPreview: boolean): number {
-  return tasks.filter((task) => getTaskOutcome(task, isPreview) === outcome).length;
+function countCategoryOutcomes(
+  categoryTasks: HydrationTask[],
+  isPreview: boolean
+): Partial<Record<ResultOutcome, number>> {
+  const counts: Partial<Record<ResultOutcome, number>> = {};
+  for (const task of categoryTasks) {
+    const taskOutcome = getTaskOutcome(task, isPreview);
+    counts[taskOutcome] = (counts[taskOutcome] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export function ResultsSummary({
@@ -201,6 +209,29 @@ export function ResultsSummary({
     () => Array.from(new Set([...Object.keys(summary.categoryBreakdown), ...tasks.map((task) => task.category)])),
     [summary.categoryBreakdown, tasks],
   );
+
+  const tasksByCategory = useMemo(() => {
+    const grouped = new Map<
+      string,
+      { sortedTasks: HydrationTask[]; outcomeCounts: Partial<Record<ResultOutcome, number>> }
+    >();
+    const raw = new Map<string, HydrationTask[]>();
+    for (const task of tasks) {
+      const list = raw.get(task.category) ?? [];
+      list.push(task);
+      raw.set(task.category, list);
+    }
+    for (const [category, list] of raw) {
+      const sortedTasks = [...list].sort(
+        (left, right) => Number(isIssueTask(right, isPreview)) - Number(isIssueTask(left, isPreview))
+      );
+      grouped.set(category, {
+        sortedTasks,
+        outcomeCounts: countCategoryOutcomes(sortedTasks, isPreview),
+      });
+    }
+    return grouped;
+  }, [isPreview, tasks]);
 
   const sortedCategories = [...categoryNames].sort((left, right) =>
     Number(issueData.categories.has(right)) - Number(issueData.categories.has(left))
@@ -276,9 +307,9 @@ export function ResultsSummary({
         <CardContent className="pt-6">
           <Accordion type="multiple" value={openCategories} onValueChange={setOpenCategories} className="space-y-3">
             {visibleCategories.map((category) => {
-              const categoryTasks = tasks.filter((task) => task.category === category).sort((left, right) =>
-                Number(isIssueTask(right, isPreview)) - Number(isIssueTask(left, isPreview))
-              );
+              const entry = tasksByCategory.get(category);
+              const categoryTasks = entry?.sortedTasks ?? [];
+              const outcomeCounts = entry?.outcomeCounts ?? {};
               const filteredTasks = issuesOnly
                 ? categoryTasks.filter((task) => isIssueTask(task, isPreview))
                 : categoryTasks;
@@ -305,7 +336,7 @@ export function ResultsSummary({
                       <div className="flex flex-wrap gap-1.5">
                         {outcomes.map((outcome) => {
                           const presentation = OUTCOME_STYLES[outcome];
-                          const count = getOutcomeCount(categoryTasks, outcome, isPreview);
+                          const count = outcomeCounts[outcome] ?? 0;
                           return (
                             <span
                               key={outcome}
@@ -488,9 +519,7 @@ function ResultStatistics({
           {isPreview ? labels.unchanged : "Skipped"}
         </p>
         <p className="mt-1 text-2xl font-semibold text-slate-200">
-          {isPreview
-            ? getOutcomeCount(tasks, "unchanged", true)
-            : getOutcomeCount(tasks, "skipped", false)}
+          {countCategoryOutcomes(tasks, isPreview)[isPreview ? "unchanged" : "skipped"] ?? 0}
         </p>
       </div>
       {summary.stats.updated !== undefined && (

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMsal } from "@azure/msal-react";
 import { useRouter } from "next/navigation";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { useHydrationExecution } from "@/hooks/useHydrationExecution";
 import { useRunHistoryRecorder } from "@/hooks/useRunHistoryRecorder";
 import { useWizardState } from "@/hooks/useWizardState";
@@ -130,8 +130,7 @@ export function useDashboardRun() {
   const [hasForeignInterruptedRun, setHasForeignInterruptedRun] = useState(false);
   /** Polite screen reader text for the start of a run that continues an earlier run. */
   const [runStartMessage, setRunStartMessage] = useState("");
-  const { instance, accounts } = useMsal();
-  const activeAccount = instance.getActiveAccount() ?? accounts[0] ?? null;
+  const activeAccount = useActiveAccount();
   const activeHomeAccountId = activeAccount?.homeAccountId ?? null;
   const activeTenantId = activeAccount?.tenantId ?? null;
   const execution = useHydrationExecution();

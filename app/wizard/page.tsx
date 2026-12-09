@@ -4,7 +4,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useMsal } from "@azure/msal-react";
 import { useRouter } from "next/navigation";
 import { AppNavigation } from "@/components/AppNavigation";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -19,6 +18,7 @@ import { WizardOperatorBrief } from "@/components/wizard/WizardOperatorBrief";
 import { ReviewConfirm } from "@/components/wizard/ReviewConfirm";
 import { Button } from "@/components/ui/button";
 import { useWizardState } from "@/hooks/useWizardState";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
 import { signOut } from "@/lib/auth/authUtils";
 import {
@@ -89,7 +89,7 @@ function ActiveWizardStep({ currentStep }: { currentStep: number }) {
 
 function WizardContent() {
   const { state, setCurrentStep } = useWizardState();
-  const { accounts } = useMsal();
+  const activeAccount = useActiveAccount();
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -166,7 +166,7 @@ function WizardContent() {
         description={(
           <>
             Signed in as{" "}
-            <SensitiveData value={accounts[0]?.username} fallback="Connected operator" />
+            <SensitiveData value={activeAccount?.username} fallback="Connected operator" />
           </>
         )}
         actions={(
@@ -352,11 +352,7 @@ function WizardContent() {
         {stepAnnouncement}
       </p>
 
-      <SettingsModal
-        key={showSettings ? "settings-open" : "settings-closed"}
-        open={showSettings}
-        onOpenChange={setShowSettings}
-      />
+      <SettingsModal open={showSettings} onOpenChange={setShowSettings} />
     </div>
   );
 }

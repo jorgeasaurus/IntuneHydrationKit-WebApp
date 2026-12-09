@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { NavigationBrand } from "@/components/NavigationBrand";
+import { MicrosoftLogo } from "@/components/MicrosoftLogo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,11 +14,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { isSignInReplaced, signIn } from "@/lib/auth/authUtils";
-import { toast } from "sonner";
-import { useWizardState } from "@/hooks/useWizardState";
+import { useSignInAction } from "@/hooks/useSignInAction";
 import { Terminal, Github, Menu } from "lucide-react";
-import { resetHydrationFlow } from "@/lib/hydration/resetHydrationFlow";
 
 const SECTION_LINKS = [
   { hash: "#features", label: "Features" },
@@ -29,7 +27,7 @@ export function Navigation() {
   const isAuthenticated = useIsAuthenticated();
   const pathname = usePathname();
   const router = useRouter();
-  const { resetWizard } = useWizardState();
+  const { openWizard, signInAndOpenWizard } = useSignInAction();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // The modal menu locks page scroll while open, so a menu link navigates
   // only after the menu has closed and released the lock.
@@ -40,26 +38,11 @@ export function Navigation() {
     { href: "/templates", label: "Template Docs" },
   ];
 
-  const handleSignInClick = async () => {
-    try {
-      await signIn();
-      toast.success("Successfully signed in!");
-      resetHydrationFlow(sessionStorage, resetWizard);
-      router.push("/wizard");
-    } catch (error) {
-      // A newer click replaced this attempt, and its popup is still open.
-      if (isSignInReplaced(error)) return;
-      toast.error("Failed to sign in. Please try again.");
-      console.error("Sign in error:", error);
-    }
-  };
-
   const handleGetStarted = () => {
     if (isAuthenticated) {
-      resetHydrationFlow(sessionStorage, resetWizard);
-      router.push("/wizard");
+      openWizard();
     } else {
-      handleSignInClick();
+      void signInAndOpenWizard();
     }
   };
 
@@ -176,12 +159,7 @@ export function Navigation() {
                     </>
                   ) : (
                     <>
-                      <svg className="size-4" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <rect x="1" y="1" width="9" height="9" fill="#f25022" />
-                        <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
-                        <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
-                        <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
-                      </svg>
+                      <MicrosoftLogo className="size-4" />
                       Sign In
                     </>
                   )}

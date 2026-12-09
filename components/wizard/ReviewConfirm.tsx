@@ -32,10 +32,6 @@ import { AlertTriangle, CheckCircle2, Eye, ShieldAlert, Sparkles } from "lucide-
 
 const CLOUD_ENVIRONMENT_LABELS = {
   global: "Global (Commercial)",
-  usgov: "US Government (GCC High)",
-  usgovdod: "US Government (DoD)",
-  germany: "Germany",
-  china: "China (21Vianet)",
 } as const;
 
 function getModeLabel(operationMode: "create" | "delete" | undefined, isPreview: boolean): string {

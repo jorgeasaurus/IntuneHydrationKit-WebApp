@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useMsal } from "@azure/msal-react";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { subscribeSignOut } from "@/lib/auth/sessionEvents";
 import {
   clearRunHistoryEntries,
@@ -16,8 +16,7 @@ import {
  * guest tenant profiles share one homeAccountId.
  */
 export function useRunHistory() {
-  const { instance, accounts } = useMsal();
-  const account = instance.getActiveAccount() ?? accounts[0] ?? null;
+  const account = useActiveAccount();
   const homeAccountId = account?.homeAccountId ?? null;
   const tenantId = account?.tenantId ?? null;
   const [storage] = useState(getRunHistoryStorage);

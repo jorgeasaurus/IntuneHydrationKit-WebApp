@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { TaskCategory } from "@/types/hydration";
 import {
@@ -35,8 +35,10 @@ interface UseTargetSelectionBulkActionsOptions {
   ensureBaselineManifest: () => Promise<OIBManifest | null>;
   ensureCISManifest: () => Promise<CISBaselineManifest | null>;
   ensureAllCategoryItems: (categories: TaskCategory[]) => Promise<Record<string, CategoryItem[]>>;
-  /** Start an async selection change. The check is false when a profile apply replaced the selection. */
+  /** Start an async selection change. The check is false when a profile apply or Deselect All replaced the selection. */
   startSelectionUpdate: () => () => boolean;
+  /** Cancel pending async selection loads when a user clears the selection. */
+  invalidatePendingSelectionUpdates: () => void;
 }
 
 export function useTargetSelectionBulkActions({
@@ -56,8 +58,10 @@ export function useTargetSelectionBulkActions({
   ensureCISManifest,
   ensureAllCategoryItems,
   startSelectionUpdate,
+  invalidatePendingSelectionUpdates,
 }: UseTargetSelectionBulkActionsOptions) {
   const [selectedPlatformFilters, setSelectedPlatformFilters] = useState<Set<string>>(new Set());
+  const activePlatformFiltersRef = useRef<Set<string>>(new Set());
 
   const handleSelectAll = async () => {
     const isCurrent = startSelectionUpdate();
@@ -76,15 +80,22 @@ export function useTargetSelectionBulkActions({
       setTargets(prev => [...new Set([...prev, ...matchingTargetIds])]);
       setExpandedCategories(prev => new Set([...prev, ...matchingTargetIds]));
 
-      const newSelected: Record<string, Set<string>> = {};
+      const additions: Record<string, string[]> = {};
       for (const [cat, items] of Object.entries(categoryItems)) {
         const matchingNames = getMatchingItemNames(items, search);
         if (matchingNames.length > 0) {
-          const current = selectedItems[cat] || new Set();
-          newSelected[cat] = new Set([...current, ...matchingNames]);
+          additions[cat] = matchingNames;
         }
       }
-      setSelectedItems(prev => ({ ...prev, ...newSelected }));
+      if (Object.keys(additions).length > 0) {
+        setSelectedItems((prev) => {
+          const next = { ...prev };
+          for (const [cat, names] of Object.entries(additions)) {
+            next[cat] = new Set([...(prev[cat] || []), ...names]);
+          }
+          return next;
+        });
+      }
 
       if (baselineManifest && matchingTargetIdSet.has("baseline")) {
         const matchingPolicies = getBaselinePolicyPathsMatchingSearch(baselineManifest.files, search);
@@ -188,6 +199,7 @@ export function useTargetSelectionBulkActions({
   };
 
   const handleDeselectAll = () => {
+    invalidatePendingSelectionUpdates();
     const search = searchQuery.toLowerCase().trim();
 
     if (search) {
@@ -227,23 +239,21 @@ export function useTargetSelectionBulkActions({
 
   const togglePlatformFilter = async (platformId: OSPlatformFilterId) => {
     const isCurrent = startSelectionUpdate();
-    const isCurrentlySelected = selectedPlatformFilters.has(platformId);
-    setSelectedPlatformFilters(prev => {
-      const next = new Set(prev);
-      if (isCurrentlySelected) {
-        next.delete(platformId);
-      } else {
-        next.add(platformId);
-      }
-      return next;
-    });
+    const isCurrentlySelected = activePlatformFiltersRef.current.has(platformId);
+    const nextPlatformFilters = new Set(activePlatformFiltersRef.current);
+    if (isCurrentlySelected) {
+      nextPlatformFilters.delete(platformId);
+    } else {
+      nextPlatformFilters.add(platformId);
+    }
+    activePlatformFiltersRef.current = nextPlatformFilters;
+    setSelectedPlatformFilters(nextPlatformFilters);
 
     if (!isCurrentlySelected) {
       const platformCategories = PLATFORM_CATEGORIES[platformId];
       const platformCategorySet = new Set<TaskCategory>(platformCategories);
       const targetSet = new Set(targets);
       const categoriesToEnable: TaskCategory[] = [];
-      const newSelectedItems: Record<string, Set<string>> = {};
 
       const loadableCategories = platformCategories.filter(
         cat => cat !== "baseline" && cat !== "cisBaseline"
@@ -264,8 +274,9 @@ export function useTargetSelectionBulkActions({
       const loadedCISManifest = platformCategorySet.has("cisBaseline")
         ? cisManifest || await ensureCISManifest()
         : cisManifest;
-      if (!isCurrent()) return;
+      if (!isCurrent() || !activePlatformFiltersRef.current.has(platformId)) return;
 
+      const additions: Record<string, string[]> = {};
       for (const category of platformCategories) {
         if (category === "baseline" || category === "cisBaseline") continue;
 
@@ -275,8 +286,7 @@ export function useTargetSelectionBulkActions({
           if (!targetSet.has(category)) {
             categoriesToEnable.push(category);
           }
-          const current = selectedItems[category] || new Set();
-          newSelectedItems[category] = new Set([...current, ...matchingItems.map(i => i.displayName)]);
+          additions[category] = matchingItems.map(i => i.displayName);
         }
       }
 
@@ -286,8 +296,7 @@ export function useTargetSelectionBulkActions({
           if (!targetSet.has("baseline")) {
             categoriesToEnable.push("baseline");
           }
-          const current = selectedItems.baseline || new Set();
-          newSelectedItems.baseline = new Set([...current, ...matchingBaseline]);
+          additions.baseline = matchingBaseline;
         }
       }
 
@@ -306,11 +315,19 @@ export function useTargetSelectionBulkActions({
         setExpandedCategories(prev => new Set([...prev, ...categoriesToEnable]));
       }
 
-      setSelectedItems(prev => ({ ...prev, ...newSelectedItems }));
+      if (Object.keys(additions).length > 0) {
+        setSelectedItems((prev) => {
+          const next = { ...prev };
+          for (const [cat, names] of Object.entries(additions)) {
+            next[cat] = new Set([...(prev[cat] || []), ...names]);
+          }
+          return next;
+        });
+      }
       return;
     }
 
-    const remainingPlatforms = [...selectedPlatformFilters].filter(p => p !== platformId) as OSPlatformFilterId[];
+    const remainingPlatforms = [...nextPlatformFilters] as OSPlatformFilterId[];
     const newSelectedItems: Record<string, Set<string>> = {};
 
     for (const [cat, items] of Object.entries(categoryItems)) {

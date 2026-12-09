@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
-import { useMsal } from "@azure/msal-react";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { subscribeSignOut } from "@/lib/auth/sessionEvents";
 import { WizardState, OperationMode, TaskCategory, TenantConfig, CISCategoryId, BaselineSelection, CategorySelections } from "@/types/hydration";
 import { PrerequisiteCheckResult } from "@/types/prerequisites";
@@ -40,8 +40,7 @@ const initialState: WizardState = {
  * Without this, a confirmed wizard from the previous session can start a live run on /dashboard.
  */
 function useResetOnSessionChange(reset: () => void): void {
-  const { instance, accounts } = useMsal();
-  const account = instance.getActiveAccount() ?? accounts[0];
+  const account = useActiveAccount();
   // Guest tenant profiles share one homeAccountId, so the tenant is part of the key.
   const accountKey = account ? `${account.homeAccountId}|${account.tenantId}` : null;
   const previousAccountKey = useRef(accountKey);

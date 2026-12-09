@@ -300,11 +300,7 @@ function RunNavigation({
         </>
       }
     />
-    <SettingsModal
-      key={showSettings ? "settings-open" : "settings-closed"}
-      open={showSettings}
-      onOpenChange={setShowSettings}
-    />
+    <SettingsModal open={showSettings} onOpenChange={setShowSettings} />
     </>
   );
 }
