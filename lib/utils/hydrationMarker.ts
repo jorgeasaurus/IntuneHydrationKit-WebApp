@@ -65,6 +65,22 @@ export function isRunVisibleName(name: string | undefined | null, shape: "prefix
   return shape === "prefix" ? name.startsWith(runPrefix.prefix) : name.endsWith(getImportSuffix());
 }
 
+const caseInsensitiveEqual = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * True when a tenant object name is the same name as a name of the run. In strict mode only
+ * an exact name matches, so an object whose name differs in case or punctuation is never
+ * taken as the run's own. Otherwise `looseEqual` decides (case-insensitive by default).
+ */
+export function namesMatch(
+  tenantName: string | undefined | null,
+  runName: string,
+  looseEqual: (a: string, b: string) => boolean = caseInsensitiveEqual
+): boolean {
+  if (typeof tenantName !== "string") return false;
+  return runPrefix.strict ? tenantName === runName : looseEqual(tenantName, runName);
+}
+
 // Current marker (used when creating new objects)
 export const HYDRATION_MARKER = "Imported by Intune Hydration Kit";
 
@@ -122,10 +138,7 @@ export function hasNotificationTemplateMarker(
 ): boolean {
   const prefix = getImportPrefix();
   if (!displayName?.startsWith(prefix)) return false;
-  const lowerName = displayName.toLowerCase();
-  return kitTemplateNames.some(
-    (name) => name.startsWith(prefix) && name.toLowerCase() === lowerName
-  );
+  return kitTemplateNames.some((name) => name.startsWith(prefix) && namesMatch(displayName, name));
 }
 
 /**

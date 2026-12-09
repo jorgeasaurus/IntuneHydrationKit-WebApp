@@ -39,7 +39,7 @@ import {
   type NotificationTemplate,
 } from "@/lib/graph/notifications";
 import { getCachedTemplates, type ComplianceTemplate } from "@/lib/templates/loader";
-import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix } from "@/lib/utils/hydrationMarker";
+import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { HydrationTask } from "@/types/hydration";
 import { getGraphErrorInfo } from "./graphError";
@@ -342,11 +342,13 @@ function stripImportPrefix(name: string): string {
 }
 
 /**
- * Match a tenant object by name: exact (case-insensitive), then punctuation-tolerant,
- * then the same name without the [IHD] prefix on either side. Partial matches are
- * not used, because a partial match can select a different object.
+ * Match a tenant object by name. In strict prefix mode only the exact name matches.
+ * Otherwise: exact (case-insensitive), then punctuation-tolerant, then the same name
+ * without the [IHD] prefix on either side. Partial matches are not used, because a
+ * partial match can select a different object.
  */
 function findDeleteMatch<T>(items: T[], name: string, getName: (item: T) => string | undefined): T | undefined {
+  if (isStrictPrefix()) return items.find((item) => namesMatch(getName(item), name));
   const exact = findExistingByName(items, name, getName);
   if (exact) return exact;
   const strippedName = stripImportPrefix(name).toLowerCase();

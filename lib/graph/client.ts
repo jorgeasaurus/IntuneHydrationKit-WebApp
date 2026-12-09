@@ -1,6 +1,6 @@
 import { assertActiveAccountMatches, getAccessToken as getMsalAccessToken } from "@/lib/auth/authUtils";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
-import { isRunVisibleName } from "@/lib/utils/hydrationMarker";
+import { isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 import { GraphResponse } from "@/types/graph";
 import {
   RetryWait,
@@ -383,7 +383,7 @@ export class GraphClient {
 
   /**
    * Look for objects that create requests to a collection made. The objects are matched
-   * by the name (name or displayName) in each body, case-insensitive, and by
+   * by the name (name or displayName) in each body (see namesMatch), and by
    * `isCreatedObject`. By default, in strict prefix mode only objects with the run prefix match.
    * Waits before each read, because a new object can take time to appear.
    * Returns one entry per body (undefined when not found), and reports each found object to
@@ -404,12 +404,11 @@ export class GraphClient {
       const items = await this.getCollection<FoundObject>(endpoint, version);
       names.forEach((name, index) => {
         if (!name || found[index]) return;
-        const lower = name.value.toLowerCase();
         found[index] = items.find((item) => {
           const itemName = item[name.key];
           return (
             typeof itemName === "string" &&
-            itemName.toLowerCase() === lower &&
+            namesMatch(itemName, name.value) &&
             typeof item.id === "string" &&
             (isCreatedObject ? isCreatedObject(item) : isRunVisibleName(itemName))
           );

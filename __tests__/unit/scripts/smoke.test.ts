@@ -36,13 +36,15 @@ import { getCISSampleTemplates, seedHostileTenant } from "@/scripts/smoke/hostil
 import { getSmokeOutcome, getSubCode } from "@/scripts/smoke/results";
 import { main, parseSmokeArgs, runSmoke, type SmokeRunRequest, type SmokeRunResult } from "@/scripts/smoke/run-smoke";
 
-/** Set by the delete-plan test to make the strict name filter let every name through (a strict-mode bug). */
+/** Set by the delete-plan test to make the strict name rules let every look-alike name through (a strict-mode bug). */
 const strictFilter = vi.hoisted(() => ({ broken: false }));
 vi.mock("@/lib/utils/hydrationMarker", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/utils/hydrationMarker")>();
   return {
     ...actual,
     isRunVisibleName: (...args: Parameters<typeof actual.isRunVisibleName>) => strictFilter.broken || actual.isRunVisibleName(...args),
+    namesMatch: (...args: Parameters<typeof actual.namesMatch>) =>
+      strictFilter.broken ? args[0]?.toLowerCase() === args[1].toLowerCase() : actual.namesMatch(...args),
   };
 });
 
