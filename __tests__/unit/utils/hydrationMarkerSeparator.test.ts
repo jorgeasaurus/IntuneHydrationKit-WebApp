@@ -6,6 +6,7 @@ import {
   HYDRATION_MARKER_LEGACY,
   addHydrationMarker,
   hasHydrationMarker,
+  normalizeHydrationMarkerSeparator,
 } from "@/lib/utils/hydrationMarker";
 import { listFiles, REPO_ROOT } from "@/scripts/lib/templateCatalog";
 
@@ -43,6 +44,31 @@ describe("hydration marker separator rule", () => {
     expect(addHydrationMarker("Group description")).toBe(`Group description - ${HYDRATION_MARKER}`);
     expect(addHydrationMarker("")).toBe(HYDRATION_MARKER);
     expect(addHydrationMarker(undefined)).toBe(HYDRATION_MARKER);
+  });
+
+  it("normalizes only a trailing plain space before the current marker", () => {
+    expect(
+      normalizeHydrationMarkerSeparator(`Autopilot device preparation assignment group ${HYDRATION_MARKER}`)
+    ).toBe(`Autopilot device preparation assignment group - ${HYDRATION_MARKER}`);
+    expect(
+      normalizeHydrationMarkerSeparator(`Group - with hyphen ${HYDRATION_MARKER}`)
+    ).toBe(`Group - with hyphen - ${HYDRATION_MARKER}`);
+    expect(
+      normalizeHydrationMarkerSeparator(`Already hyphenated - ${HYDRATION_MARKER}`)
+    ).toBe(`Already hyphenated - ${HYDRATION_MARKER}`);
+    expect(normalizeHydrationMarkerSeparator("Unmarked description")).toBe(
+      `Unmarked description - ${HYDRATION_MARKER}`
+    );
+    expect(normalizeHydrationMarkerSeparator("")).toBe(HYDRATION_MARKER);
+    expect(normalizeHydrationMarkerSeparator(undefined)).toBe(HYDRATION_MARKER);
+    expect(normalizeHydrationMarkerSeparator(HYDRATION_MARKER)).toBe(HYDRATION_MARKER);
+    expect(normalizeHydrationMarkerSeparator(` ${HYDRATION_MARKER}`)).toBe(` ${HYDRATION_MARKER}`);
+    expect(normalizeHydrationMarkerSeparator(`Prefix ${HYDRATION_MARKER} suffix`)).toBe(
+      `Prefix ${HYDRATION_MARKER} suffix`
+    );
+    expect(normalizeHydrationMarkerSeparator(`Legacy ${HYDRATION_MARKER_LEGACY}`)).toBe(
+      `Legacy ${HYDRATION_MARKER_LEGACY}`
+    );
   });
 
   it("has no new plain-space separator before ${HYDRATION_MARKER} in source files", () => {

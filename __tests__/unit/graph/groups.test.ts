@@ -38,7 +38,7 @@ describe("graph/groups", () => {
     );
   });
 
-  it("creates groups with the shared hyphen separator and keeps existing markers unchanged", async () => {
+  it("creates groups with the shared hyphen separator, normalizes a trailing loader space separator, and keeps legacy markers unchanged", async () => {
     const post = vi.fn().mockResolvedValue(makeGroup({ id: "created" }));
     const client = { post } as unknown as GraphClient;
     const withoutMarker = makeGroup({ description: "Existing description" });
@@ -59,7 +59,7 @@ describe("graph/groups", () => {
     expect(post).toHaveBeenNthCalledWith(
       2,
       "/groups",
-      expect.objectContaining({ description: `Already tagged ${HYDRATION_MARKER}` })
+      expect.objectContaining({ description: `Already tagged - ${HYDRATION_MARKER}` })
     );
     expect(post).toHaveBeenNthCalledWith(
       3,
@@ -121,6 +121,31 @@ describe("graph/groups", () => {
     expect(isCreatedGroup({ id: "found-2", displayName: group.displayName, description: `d - ${HYDRATION_MARKER}` })).toBe(true);
     expect(isCreatedGroup({ id: "found-3", displayName: group.displayName, description: `d ${HYDRATION_MARKER_LEGACY}` })).toBe(true);
     expect(isCreatedGroup({ id: "found-4", displayName: group.displayName, description: "Made by hand" })).toBe(false);
+  });
+
+  it("normalizes a trailing loader space separator in createGroupWithServicePrincipalOwner", async () => {
+    const postCreate = vi.fn().mockResolvedValue({
+      object: makeGroup({ id: "prep-group" }),
+      recovered: false,
+    });
+    const client = { postCreate } as unknown as GraphClient;
+    const group = makeGroup({
+      displayName: "[IHD] Windows Autopilot device preparation",
+      description: `Autopilot device preparation assignment group ${HYDRATION_MARKER}`,
+      groupTypes: [],
+    });
+
+    await createGroupWithServicePrincipalOwner(client, group, "sp-1");
+
+    expect(postCreate).toHaveBeenCalledWith(
+      "/groups",
+      expect.objectContaining({
+        description: `Autopilot device preparation assignment group - ${HYDRATION_MARKER}`,
+        "owners@odata.bind": ["https://graph.microsoft.com/v1.0/servicePrincipals/sp-1"],
+      }),
+      "v1.0",
+      expect.any(Function)
+    );
   });
 
   it("sets only the marker in createGroupWithServicePrincipalOwner when the description is empty", async () => {

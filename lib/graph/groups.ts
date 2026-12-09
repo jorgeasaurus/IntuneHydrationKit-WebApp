@@ -5,7 +5,7 @@
 import { GraphClient, type IsCreatedObject } from "./client";
 import { getGraphEndpoint } from "./endpoints";
 import { DeviceGroup } from "@/types/graph";
-import { IMPORT_PREFIX, addHydrationMarker, getImportPrefix, hasHydrationMarker, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
+import { IMPORT_PREFIX, getImportPrefix, hasHydrationMarker, isRunVisibleName, isStrictPrefix, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
 import { isRetryableError, isRunCancelledError } from "@/lib/utils/retry";
 
 /** App ID of the Intune Provisioning Client. Its service principal must own the Autopilot device preparation group. */
@@ -48,7 +48,7 @@ export async function createGroup(
 ): Promise<DeviceGroup> {
   return client.post<DeviceGroup>("/groups", {
     ...group,
-    description: addHydrationMarker(group.description),
+    description: normalizeHydrationMarkerSeparator(group.description),
   });
 }
 
@@ -137,7 +137,7 @@ export async function createGroupWithServicePrincipalOwner(
 ): Promise<{ group: DeviceGroup; ownerError?: string }> {
   const markedGroup: DeviceGroup = {
     ...group,
-    description: addHydrationMarker(group.description),
+    description: normalizeHydrationMarkerSeparator(group.description),
   };
   const ownerUrl = `${getGraphEndpoint()}/v1.0/servicePrincipals/${servicePrincipalId}`;
 

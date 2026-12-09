@@ -11,10 +11,17 @@ import { GraphClient } from "@/lib/graph/client";
 import { executeTasks } from "@/lib/hydration/engine";
 import { deriveExecutionOutcome } from "@/lib/hydration/executionOutcome";
 import { createSummary, generateJSONReport } from "@/lib/hydration/reporter";
+import { executeGroupTask } from "@/lib/hydration/taskExecutors/groupTask";
 import type { ExecutionContext } from "@/lib/hydration/types";
-import { cacheTemplates, clearCategoryCache } from "@/lib/templates/loader";
+import {
+  cacheTemplates,
+  clearCategoryCache,
+  fetchDynamicGroups,
+  fetchStaticGroups,
+} from "@/lib/templates/loader";
 import { getSmokeOutcome } from "@/scripts/smoke/results";
 import type { HydrationTask } from "@/types/hydration";
+import { serveTemplateFiles } from "../../helpers/templateFiles";
 
 // GraphClient and the engine run for real. Only the HTTP responses of Graph are fixed.
 const GRAPH_BASE = "https://graph.microsoft.com";
@@ -689,5 +696,63 @@ describe("group that needs the Intune Provisioning Client service principal as a
     expect(groupCreates(sent)).toEqual([]);
     expect(tasks[0].status).not.toBe("failed");
     expect(tasks[0].warning).toBeUndefined();
+  });
+
+  describe("bundled group templates loaded through the real template loader", () => {
+    it("sends the Autopilot device preparation static group with the shared hyphen separator", async () => {
+      const restoreFetch = serveTemplateFiles();
+      const staticGroups = await fetchStaticGroups().finally(restoreFetch);
+      const prepTemplate = staticGroups.find((group) => group.displayName === PREPARATION);
+
+      expect(prepTemplate?.description).toBe(
+        "Autopilot device preparation assignment group Imported by Intune Hydration Kit"
+      );
+
+      cacheTemplates("groups", staticGroups);
+      const sent = serveTenant();
+      const result = await executeGroupTask(task(PREPARATION), context());
+
+      expect(result.success).toBe(true);
+      expect(result.skipped).toBe(false);
+      expect(result.warning).toBeUndefined();
+      expect(groupCreates(sent)).toEqual([
+        expect.objectContaining({
+          method: "POST",
+          url: "/v1.0/groups",
+          body: expect.objectContaining({
+            displayName: PREPARATION,
+            description: "Autopilot device preparation assignment group - Imported by Intune Hydration Kit",
+            [OWNER_BIND]: [OWNER_URL],
+          }),
+        }),
+      ]);
+    });
+
+    it("sends a bundled dynamic group template with the shared hyphen separator", async () => {
+      const dynamicGroupName = "[IHD] Intune - Autopilot Devices";
+      const restoreFetch = serveTemplateFiles();
+      const dynamicGroups = await fetchDynamicGroups().finally(restoreFetch);
+      const dynamicTemplate = dynamicGroups.find((group) => group.displayName === dynamicGroupName);
+
+      expect(dynamicTemplate?.description).toBe(
+        "All devices enrolled via Windows Autopilot Imported by Intune Hydration Kit"
+      );
+
+      cacheTemplates("groups", dynamicGroups);
+      const sent = serveTenant();
+      const result = await executeGroupTask(task(dynamicGroupName), context());
+
+      expect(result.success).toBe(true);
+      expect(result.skipped).toBe(false);
+      expect(groupCreates(sent)).toEqual([
+        expect.objectContaining({
+          method: "POST",
+          body: expect.objectContaining({
+            displayName: dynamicGroupName,
+            description: "All devices enrolled via Windows Autopilot - Imported by Intune Hydration Kit",
+          }),
+        }),
+      ]);
+    });
   });
 });
