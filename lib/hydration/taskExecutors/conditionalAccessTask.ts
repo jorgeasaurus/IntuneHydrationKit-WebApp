@@ -80,10 +80,15 @@ export async function executeConditionalAccessTask(
     try {
       created = await createConditionalAccessPolicy(client, fullCATemplate);
     } catch (error) {
-      // A license or service refusal is not a failure of the run. Graph created nothing.
-      const blockReason = error instanceof Error ? getConditionalAccessBlockReason({ message: error.message }) : null;
+      // A license or service refusal (HTTP 400 only, as in the module) is not a failure of
+      // the run. Graph created nothing.
+      const errorInfo = getGraphErrorInfo(error);
+      const blockReason =
+        errorInfo.errorStatus === 400 && error instanceof Error
+          ? getConditionalAccessBlockReason({ message: error.message })
+          : null;
       if (!blockReason) throw error;
-      return { task, success: false, skipped: true, skipKind: "blocked", error: blockReason, ...getGraphErrorInfo(error) };
+      return { task, success: false, skipped: true, skipKind: "blocked", error: blockReason, ...errorInfo };
     }
     requireTenantCache(context, "cachedConditionalAccessPolicies").push({
       id: created.id ?? "",

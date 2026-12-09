@@ -658,4 +658,95 @@ describe("executeTasksInBatches", () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  describe("refusal texts (the same rule as the module: only a 400 response is a refusal)", () => {
+    const PRIVATE_PREVIEW_TEXT = "1101: The tenant must be explicitly authorized to use the private preview feature: AccountRecovery.";
+    const PRIVATE_PREVIEW_REASON = "Requires tenant authorization for Microsoft Graph private preview feature: AccountRecovery";
+    const POLICY_NAME = "[IHD] Block all agent identities from accessing resources";
+    const ITEM_NAME = "[IHD] Refused Item";
+    const settingsCatalogTemplate = { displayName: ITEM_NAME, name: ITEM_NAME, description: "d", platforms: "windows10", technologies: "mdm", settings: [] };
+
+    // The template of each category that sends its creates through the batch create branch.
+    // Compliance and the other categories always use the sequential path.
+    const BATCH_CREATE_TEMPLATES = {
+      conditionalAccess: () => accountRecoveryConditionalAccessTemplate(POLICY_NAME),
+      groups: () => ({ displayName: ITEM_NAME, description: "d", membershipRule: '(device.deviceOSType -eq "Windows")' }),
+      filters: () => ({ displayName: ITEM_NAME, description: "d", platform: "windows10AndLater", rule: '(device.osVersion -startsWith "10.0")' }),
+      baseline: () => ({ ...settingsCatalogTemplate, _oibPolicyType: "SettingsCatalog", _oibFilePath: "WINDOWS/SettingsCatalog/refused.json" }),
+      cisBaseline: () => ({ ...settingsCatalogTemplate, _cisFilePath: "cis/refused.json" }),
+    } as const;
+
+    // 1267 and 1342 apply to Conditional Access only. 1101 applies to every category.
+    type BatchCreateCategory = keyof typeof BATCH_CREATE_TEMPLATES;
+    const CASES: Array<[category: BatchCreateCategory, innerMessage: string, reason: string]> = [
+      ["conditionalAccess", "1267: Cannot create or update Conditional Access policies that target agents. This capability requires a Microsoft Agent 365 or Microsoft 365 E7 license.", "Requires a Microsoft Agent 365 or Microsoft 365 E7 license"],
+      ["conditionalAccess", "1342: Targeting 'AllAgentIdUsers' in the users condition is no longer supported.", "Microsoft Graph no longer accepts the 'AllAgentIdUsers' users condition that this template uses, so the policy cannot be created until the template is updated"],
+      ...(Object.keys(BATCH_CREATE_TEMPLATES) as BatchCreateCategory[]).map(
+        (category): [BatchCreateCategory, string, string] => [category, PRIVATE_PREVIEW_TEXT, PRIVATE_PREVIEW_REASON]
+      ),
+    ];
+
+    function refusedCreate(category: BatchCreateCategory, status: number, innerMessage: string) {
+      mockGetCachedTemplates.mockImplementation((templateCategory?: string) =>
+        templateCategory === category ? [BATCH_CREATE_TEMPLATES[category]()] : undefined
+      );
+      mockGetAllTemplateCacheKeys.mockReturnValue(["intune-hydration-templates-cisBaseline"]);
+      mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+      const task: HydrationTask = {
+        id: `refused-${category}-${status}`,
+        category,
+        operation: "create",
+        itemName: category === "conditionalAccess" ? POLICY_NAME : ITEM_NAME,
+        status: "pending",
+      };
+      const client = createBatchClient({
+        batchResult: {
+          responses: [
+            { id: "req-0", status, body: { error: { code: "BadRequest", message: "Bad request", innerError: { message: innerMessage } } } },
+          ],
+        },
+      });
+      const onTaskComplete = vi.fn();
+      const onTaskError = vi.fn();
+      const context = createCreateContext(client, {
+        cachedIntuneGroups: [],
+        cachedFilters: [],
+        cachedSettingsCatalogPolicies: [],
+        onTaskComplete,
+        onTaskError,
+      });
+      return { task, context, onTaskComplete, onTaskError };
+    }
+
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
+    });
+
+    it.each(CASES)("skips a %s create with a 400 refusal as blocked: %s", async (category, innerMessage, reason) => {
+      const { task, context, onTaskError } = refusedCreate(category, 400, innerMessage);
+
+      const results = await executeTasksInBatches([task], context);
+
+      expect((context.client as MockGraphClient).batch).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([expect.objectContaining({ success: false, skipped: true, skipKind: "blocked", error: reason, errorStatus: 400 })]);
+      expect(task).toMatchObject({ status: "skipped", skipKind: "blocked", error: reason });
+      expect(onTaskError).not.toHaveBeenCalled();
+    });
+
+    it.each(CASES.flatMap(([category, innerMessage]) => [403, 404].map((status) => [category, status, innerMessage] as const)))(
+      "fails a %s create with status %i and a refusal text: %s",
+      async (category, status, innerMessage) => {
+        const { task, context, onTaskError } = refusedCreate(category, status, innerMessage);
+
+        const results = await executeTasksInBatches([task], context);
+
+        expect((context.client as MockGraphClient).batch).toHaveBeenCalledTimes(1);
+        expect(results).toEqual([expect.objectContaining({ success: false, skipped: false, errorStatus: status })]);
+        expect(task.status).toBe("failed");
+        expect(task.skipKind).toBeUndefined();
+        expect(onTaskError).toHaveBeenCalledWith(task, expect.any(Error));
+      }
+    );
+  });
 });

@@ -983,12 +983,16 @@ async function executeBatchGroup(
           if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
             logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
           }
+          // Only a 400 response is a tenant refusal, as in the module (Get-TenantRefusalSkipReason).
           const privatePreviewFeatureName = getPrivatePreviewFeatureName(error);
-          const skipReason = privatePreviewFeatureName
-            ? getPrivatePreviewSkipReason(privatePreviewFeatureName)
-            : task.category === "conditionalAccess"
-              ? getConditionalAccessBlockReason(error)
-              : null;
+          const skipReason =
+            response.status !== 400
+              ? null
+              : privatePreviewFeatureName
+                ? getPrivatePreviewSkipReason(privatePreviewFeatureName)
+                : task.category === "conditionalAccess"
+                  ? getConditionalAccessBlockReason(error)
+                  : null;
           const errorInfo = getGraphErrorInfo(error);
           if (skipReason) {
             markTaskSkipped(task, "blocked", skipReason);
