@@ -34,7 +34,9 @@ jobs:
 
           repo="$GITHUB_REPOSITORY"
 
-          existing="$(gh pr list --repo "$repo" --base main --head dev --state open --json number --jq 'length')"
+          # --head matches the branch name only, so a fork's dev branch matches too. Count only this repository's dev.
+          existing="$(gh pr list --repo "$repo" --base main --head dev --state open --limit 1000 --json number,isCrossRepository,headRepository,headRepositoryOwner \
+            | jq --arg repo "$repo" '[.[] | select(.isCrossRepository == false and "\(.headRepositoryOwner.login)/\(.headRepository.name)" == $repo)] | length')"
           if [ "$existing" -gt 0 ]; then
             echo "An open dev -> main pull request already exists."
             exit 0
