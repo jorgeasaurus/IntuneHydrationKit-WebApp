@@ -11,6 +11,8 @@
  *   take effect during a wait.
  */
 
+import { classifyWin32UploadRefusal } from "@/lib/win32/uploadPolicy";
+
 /** Retries after the first attempt. The specification sets 3. */
 export const MAX_RETRIES = 3;
 
@@ -184,6 +186,8 @@ export function isRetryableError(error: unknown): boolean {
       console.log(`[Retry] 400 ResourceNotFound - resource does not exist, not retrying`);
       return false;
     }
+    // Intune adds the zero operation ID to these 400s too, but the same request gets the same answer.
+    if (classifyWin32UploadRefusal(error)) return false;
     const transientPatterns = [
       "an error has occurred",
       "operation id (for customer support): 00000000-0000-0000-0000-000000000000",

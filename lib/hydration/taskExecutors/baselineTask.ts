@@ -7,6 +7,7 @@
 import { HydrationTask } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
+import { getGraphErrorInfo } from "../graphError";
 import {
   createSettingsCatalogPolicy,
   createDeviceConfigurationPolicy,
@@ -155,7 +156,7 @@ export async function executeBaselineTask(
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.error(`[Baseline Task] Failed to create policy: "${policyName}"`, error);
-      return { task, success: false, skipped: false, error: errorMessage };
+      return { task, success: false, skipped: false, error: errorMessage, ...getGraphErrorInfo(error) };
     }
 
   }

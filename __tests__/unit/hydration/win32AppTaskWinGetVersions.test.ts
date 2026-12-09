@@ -116,7 +116,7 @@ describe("executeWin32AppTask for WinGet versions", () => {
     vi.unstubAllGlobals();
     sessionStorage.clear();
     mockGetWin32LobApps.mockResolvedValue([]);
-    mockCreateWin32AppFromPackage.mockResolvedValue({ id: "created-app", displayName: "created" });
+    mockCreateWin32AppFromPackage.mockResolvedValue({ app: { id: "created-app", displayName: "created" }, attempts: 1 });
   });
 
   it("uploads the prebuilt package of a starter app for the latest version, with the same calls as before", async () => {

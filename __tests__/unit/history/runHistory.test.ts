@@ -47,6 +47,17 @@ describe('run history', () => {
     expect(generateCSVReport(stored.tasks, outcome, false, stored.summary!).split('\n')).toHaveLength(13)
   })
 
+  it('keeps the app attempts of a task for the reports', () => {
+    const entry = buildEntry(OWNER_A, 2)
+    entry.tasks[0] = { ...entry.tasks[0], attempts: 2 }
+    addRunHistoryEntry(sessionStorage, entry)
+
+    const [stored] = readRunHistory(sessionStorage, OWNER_A)
+    expect(stored.tasks[0].attempts).toBe(2)
+    const outcome = stored.outcome === 'failed' ? 'cancelled' : stored.outcome
+    expect(generateMarkdownReport(stored.summary!, stored.tasks, outcome, false)).toContain('   - App attempts: 2')
+  })
+
   it('replaces an entry with the same run ID instead of adding a copy', () => {
     const entry = buildEntry(OWNER_A, 2)
     addRunHistoryEntry(sessionStorage, entry)

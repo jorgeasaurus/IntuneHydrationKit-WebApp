@@ -556,6 +556,48 @@ describe('reporter', () => {
     })
   })
 
+  describe('app attempts', () => {
+    const appTask: HydrationTask = {
+      id: 'task-win32',
+      category: 'win32Apps',
+      operation: 'create',
+      itemName: '7-Zip - [IHD]',
+      status: 'success',
+      attempts: 2,
+    }
+
+    it('reports the app attempts of a task in the JSON and markdown reports', () => {
+      const json = JSON.parse(generateJSONReport(mockSummary, [appTask], 'succeeded', false))
+      expect(json.tasks[0].attempts).toBe(2)
+      expect(generateMarkdownReport(mockSummary, [appTask], 'succeeded', false)).toContain('   - App attempts: 2')
+    })
+
+    it('leaves app attempts out for a task without them', () => {
+      const json = JSON.parse(generateJSONReport(mockSummary, mockTasks, 'succeeded', false))
+      expect(json.tasks.every((task: Record<string, unknown>) => !('attempts' in task))).toBe(true)
+      expect(generateMarkdownReport(mockSummary, mockTasks, 'succeeded', false)).not.toContain('App attempts')
+    })
+
+    it('adds the app attempts as a CSV column before the created object URL, empty for a task without them', () => {
+      const lines = generateCSVReport([appTask, ...mockTasks], 'completedWithIssues', false, mockSummary).split('\n')
+      const rows: string[][] = lines.map((line) => JSON.parse(`[${line}]`))
+      const [headers, appRow, ...otherRows] = rows
+      // New columns go before the created object URL, which stays the last column.
+      expect(headers.at(-2)).toBe('App Attempts')
+      expect(headers.at(-1)).toBe('Created Object Portal URL')
+      expect(appRow.at(-2)).toBe('2')
+      expect(otherRows.map((row) => row.at(-2))).toEqual(['', '', '', ''])
+      for (const row of rows) expect(row).toHaveLength(headers.length)
+    })
+
+    it('keeps the app attempts column in an empty CSV', () => {
+      const rows: string[][] = generateCSVReport([], 'cancelled', true, mockSummary).split('\n').map((line) => JSON.parse(`[${line}]`))
+      expect(rows[0].at(-2)).toBe('App Attempts')
+      expect(rows[1]).toHaveLength(rows[0].length)
+      expect(rows[1].at(-2)).toBe('')
+    })
+  })
+
   describe('portal links', () => {
     const objectLink = {
       href: 'https://entra.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/abc',

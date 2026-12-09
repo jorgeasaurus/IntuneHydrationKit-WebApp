@@ -136,7 +136,7 @@ interface HydrationTask {
 
 **Execution Flow**:
 1. Create task queue from selected targets
-2. Execute batchable tasks through Graph `$batch` requests (`lib/graph/batch.ts`, `lib/config/batchConfig.ts`): 20 requests per batch (15 for OpenIntuneBaseline and CIS), 1 second between batches. Delete mode sends batchable deletes with limited parallelism (3 concurrent requests, 500 ms between groups). Tasks that cannot be batched run one at a time.
+2. Execute batchable tasks through Graph `$batch` requests (`lib/graph/batch.ts`, `lib/config/batchConfig.ts`): 20 requests per batch (15 for OpenIntuneBaseline and CIS), 1 second between batches. Delete mode sends batchable deletes with limited parallelism (6 concurrent requests, 500 ms between groups). Tasks that cannot be batched run one at a time.
 3. For each task:
    - Check if object already exists (create mode) or needs deletion (delete mode)
    - Apply operation via Microsoft Graph API
@@ -281,7 +281,9 @@ interface HydrationSummary {
 - The IntuneHydrationKit PowerShell module is the single source of the templates. `public/IntuneTemplates` and `public/CISIntuneBaselines` are generated. Do not edit them by hand. To change a template, change it in the module.
 - `npm run sync:templates` copies the templates from the module at the commit in `public/IntuneTemplates/.module-ref`. `npm run sync:templates -- --ref main` moves the pin.
 - `npm run check:templates` compares the template files with the module manifest at the pinned commit and fails when a template has a scope tag other than `"0"`. CI runs it before the type check. Known differences from the module are the `OVERRIDES`, `EXCLUDED_FILES`, and `EXCLUDED_CATEGORIES` (the module's `MobileApps` templates) lists in `scripts/lib/templateCatalog.js`; each entry must have a reason.
+- `templates/generated/moduleContract.json` is written by `npm run sync:templates` from the module manifest. It holds the module version, the import keys, the Graph scopes, and the Win32 upload retry policy (`win32Upload`: same-URL retry delays, app attempts, the waits for a deleted app to be gone, and the texts of the refused-renewal 400 and the content-not-committed 400, read by `lib/win32/uploadPolicy.ts`). Do not edit it by hand. `npm run check:templates` fails when it differs from the module manifest at the pinned commit.
 - `templates/moduleParity.json` maps each task category to the module import keys and lists the intentional differences between the web app and the module. `__tests__/unit/parity/moduleParity.test.ts` fails when a task category, a module import key, or a Graph scope has no match and no entry in that file.
+- `__tests__/unit/parity/templateKeyCoverage.test.ts` fails when a group or filter template has a property that no code in `lib/` reads, or when a template has a `require*` property that no code reads and that is not listed there as a Graph property. Read the property in `lib/`, or add it to the allow-list in that test with a reason.
 - `npm run generate:templates` writes the file lists and counts (`templates/generated/templateCatalog.json` and the two `manifest.json` files) from the files in `public/`. It runs before each build. Do not keep a file list or a count by hand.
 - Load templates through `lib/templates/loader.ts` before execution.
 - Keep shared types in their Graph domain modules. Do not add TypeScript mirrors for policy templates in `public/IntuneTemplates`. Other template types can use TypeScript when needed.
@@ -308,6 +310,7 @@ interface HydrationSummary {
 **Win32 Apps**:
 - Win32 app definitions are in `templates/win32Apps.ts`. The `.intunewin` packages are bundled in `public/win32-apps`.
 - The browser cannot write to the Intune Azure Storage upload URL because that storage does not send CORS headers. The `/api/win32-upload` server route relays the encrypted package to the signed Azure Blob URL.
+- Create, delete and `scripts/smoke/deletePlan.ts` find tenant apps only through `getWin32LobApps` and `matchWin32Apps` in `lib/graph/win32Apps.ts`. Do not match app names or markers in other code. Do not add a server-side `isof()` filter to the list. `__tests__/unit/parity/win32CreateDeleteRoundTrip.test.ts` must stay.
 
 ### 8. Differential & Drift Detection
 
@@ -645,7 +648,7 @@ These items are still wanted but are not in the app as built:
 - **Mitigation**: Require explicit confirmation for delete mode, show list of objects to be deleted, only delete kit-created objects
 
 **Risk**: Graph API throttling breaks execution
-- **Mitigation**: Implement exponential backoff, respect Retry-After headers, Graph `$batch` with fixed batch sizes and delays, and limited delete parallelism (3 concurrent requests)
+- **Mitigation**: Implement exponential backoff, respect Retry-After headers, Graph `$batch` with fixed batch sizes and delays, and limited delete parallelism (6 concurrent requests)
 
 **Risk**: User lacks required permissions
 - **Mitigation**: Pre-flight permission check, clear error messages, link to permission documentation

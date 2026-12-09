@@ -24,6 +24,7 @@ import type { ConflictItem, ConflictReport } from "./conflicts";
 import { resolveExistingForCreate } from "./conflicts";
 import { compareWithTemplate, formatDifference, type ObjectComparison } from "./drift/compare";
 import { buildFilterCreateBody, buildGroupCreateBody } from "./existingObjects";
+import { getGraphErrorInfo } from "./graphError";
 import type { ExecutionContext, ExecutionResult } from "./types";
 import type { DeviceFilter, DeviceGroup } from "@/types/graph";
 import type { FilterTemplate, GroupTemplate } from "@/lib/templates/loader";
@@ -116,8 +117,8 @@ function skip(task: HydrationTask, skipKind: "noOp" | "blocked", reason: string)
   return { task, success: true, skipped: true, skipKind, error: reason };
 }
 
-function fail(task: HydrationTask, reason: string): ExecutionResult {
-  return { task, success: false, skipped: false, error: reason };
+function fail(task: HydrationTask, reason: string, error?: unknown): ExecutionResult {
+  return { task, success: false, skipped: false, error: reason, ...getGraphErrorInfo(error) };
 }
 
 /**
@@ -143,7 +144,7 @@ export async function updateExistingObject(task: HydrationTask, context: Executi
   } catch (error) {
     if (isRunCancelledError(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    return fail(task, `The object could not be read again before the update, so it was not updated: ${message}`);
+    return fail(task, `The object could not be read again before the update, so it was not updated: ${message}`, error);
   }
   if (!hasHydrationMarker(fresh.description as string | undefined)) {
     return skip(task, "blocked", UPDATE_REASONS.noMarker);
@@ -167,7 +168,7 @@ export async function updateExistingObject(task: HydrationTask, context: Executi
   } catch (error) {
     if (isRunCancelledError(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    return fail(task, `Update failed: ${message}`);
+    return fail(task, `Update failed: ${message}`, error);
   }
   task.update = update;
   return { task, success: true, skipped: false };

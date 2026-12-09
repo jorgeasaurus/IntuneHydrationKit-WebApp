@@ -1,4 +1,8 @@
 import wingetAppList from "./wingetApps.json";
+import { getImportSuffix, IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
+
+/** Name suffix of the app definitions. A run with another prefix gets its own suffix (getWin32AppTemplates). */
+const DEFAULT_NAME_SUFFIX = ` - ${IMPORT_PREFIX.trimEnd()}`;
 
 /** The WinGet package of an app, for the generated wrapper scripts. */
 export interface Win32AppWinGetPackage {
@@ -103,7 +107,7 @@ function createWinGetAppBase(definition: WinGetStarterAppDefinition): Win32AppTe
   return {
     id,
     packageIdentifier,
-    displayName: `${displayName} - [IHD]`,
+    displayName: `${displayName}${DEFAULT_NAME_SUFFIX}`,
     packageFileName: `${id}.intunewin`,
     publisher,
     developer: publisher,
@@ -205,7 +209,7 @@ export const KIT_TEMPLATE_ID_NOTE = "IntuneHydrationKitTemplateId:";
 export const AUTOPILOT_BRANDING_WIN32_APP: Win32AppTemplate = {
   id: "autopilot-branding",
   packageIdentifier: "mtniehaus.AutopilotBranding",
-  displayName: "Autopilot Branding (Cleanup) - [IHD]",
+  displayName: `Autopilot Branding (Cleanup)${DEFAULT_NAME_SUFFIX}`,
   packageUrl: "/win32-apps/autopilot-branding.intunewin",
   packageFileName: "autopilot-branding.intunewin",
   detectionScriptUrl: "/win32-apps/autopilot-branding/Detect-AutopilotBranding.ps1",
@@ -300,12 +304,18 @@ const WIN32_APP_TEMPLATES: readonly Win32AppTemplate[] = [
   ...WINGET_CATALOG_WIN32_APPS,
 ];
 
+/** The apps with the name suffix of the run: "7-Zip - [IHD]", or "7-Zip - [smokeweb]" for a "[smokeweb] " run. */
 export function getWin32AppTemplates(): readonly Win32AppTemplate[] {
-  return WIN32_APP_TEMPLATES;
+  const suffix = getImportSuffix();
+  if (suffix === DEFAULT_NAME_SUFFIX) return WIN32_APP_TEMPLATES;
+  return WIN32_APP_TEMPLATES.map((template) => ({
+    ...template,
+    displayName: `${template.displayName.slice(0, -DEFAULT_NAME_SUFFIX.length)}${suffix}`,
+  }));
 }
 
 export function getWin32AppTemplateByName(
   name: string,
 ): Win32AppTemplate | undefined {
-  return WIN32_APP_TEMPLATES.find((template) => template.displayName === name);
+  return getWin32AppTemplates().find((template) => template.displayName === name);
 }

@@ -3,12 +3,13 @@ import { ExecutionContext, ExecutionResult } from "../types";
 import {
   createWin32AppFromPackage,
   getIncompleteWin32AppId,
-  getWin32AppDisplayNameVariants,
+  getWin32AppAttempts,
   getWin32LobApps,
   isLegacyOwnedWin32App,
   isOwnedWin32App,
+  matchWin32Apps,
 } from "@/lib/graph/win32Apps";
-import type { Win32LobApp } from "@/lib/graph/win32Apps";
+import type { Win32AppMatches, Win32LobApp } from "@/lib/graph/win32Apps";
 import { AUTOPILOT_BRANDING_WIN32_APP, getWin32AppTemplateByName } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { readIntuneWinPackage } from "@/lib/win32/intuneWinPackage";
@@ -27,7 +28,8 @@ import {
 } from "@/lib/winget/versionCatalog";
 import { bytesToBase64 } from "@/lib/utils/base64";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
-import { isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { getGraphErrorInfo } from "@/lib/hydration/graphError";
 
 const DELETE_VISIBILITY_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
 const RECENT_WIN32_APPS_STORAGE_KEY = "intune-hydration-recent-win32-apps";
@@ -42,6 +44,24 @@ interface RecentWin32App {
 interface OwnedMatchingAppsResult {
   apps: Win32LobApp[];
   hasNameMatch: boolean;
+}
+
+/** One read of the delete lookup, with the counts that its log line reports. */
+interface DeleteLookupRead extends OwnedMatchingAppsResult {
+  win32AppCount: number;
+  nameMatchCount: number;
+}
+
+type DeleteLookupResult = "found" | "blocked" | "notFound";
+
+function getDeleteLookupResult(ownedCount: number, hasNameMatch: boolean): DeleteLookupResult {
+  if (ownedCount > 0) return "found";
+  return hasNameMatch ? "blocked" : "notFound";
+}
+
+/** The counts of a lookup read. Names and counts only: no description or notes text. */
+function formatLookupCounts(read: DeleteLookupRead): string {
+  return `${read.win32AppCount} Win32 apps, ${read.nameMatchCount} name matches, ${read.apps.length} owned`;
 }
 
 function isRecentWin32App(value: unknown): value is RecentWin32App {
@@ -135,8 +155,7 @@ async function getRecentOwnedApp(
       `/deviceAppManagement/mobileApps/${recent.id}`,
       "beta"
     );
-    const displayNameVariants = new Set(getWin32AppDisplayNameVariants(displayName));
-    if (displayNameVariants.has(app.displayName.toLowerCase()) && isOwnedWin32App(app)) {
+    if (matchWin32Apps([app], displayName).owned.length > 0) {
       return { app, notVisible: false };
     }
   } catch (error) {
@@ -226,7 +245,8 @@ function getCreatePlan(template: Win32AppTemplate, task: HydrationTask): CreateP
     if (isDefaultAutopilotBrandingCustomization(customization)) return prebuiltPlan(template);
     return {
       kind: "autopilotBranding",
-      template: getCustomizedAutopilotBrandingTemplate(customization),
+      // The app keeps the name of the task's template, which has the run suffix.
+      template: { ...getCustomizedAutopilotBrandingTemplate(customization), displayName: template.displayName },
       customization,
     };
   }
@@ -286,7 +306,7 @@ function fetchTemplateDetectionScript(url: string): Promise<string> {
 }
 
 interface MatchingAppsResult {
-  apps: Win32LobApp[];
+  matches: Win32AppMatches;
   /** True when an app that this session created is in no Graph answer yet. */
   recentAppNotVisible: boolean;
 }
@@ -296,19 +316,17 @@ async function getMatchingApps(
   context: ExecutionContext
 ): Promise<MatchingAppsResult> {
   const recent = await getRecentOwnedApp(template.displayName, context);
-  const displayNameVariants = new Set(getWin32AppDisplayNameVariants(template.displayName));
   if (!context.cachedWin32LobApps) {
     context.cachedWin32LobApps = await getWin32LobApps(context.client);
   }
-  const matchingApps = context.cachedWin32LobApps.filter((app) =>
-    displayNameVariants.has(app.displayName.toLowerCase())
-  );
+  const listed = matchWin32Apps(context.cachedWin32LobApps, template.displayName);
 
+  // The recent app is a name match with the kit markers (getRecentOwnedApp checked it).
   const recentApp = recent.app;
-  if (recentApp && !matchingApps.some((app) => app.id === recentApp.id)) {
-    matchingApps.unshift(recentApp);
-  }
-  return { apps: matchingApps, recentAppNotVisible: recent.notVisible && matchingApps.length === 0 };
+  const matches = recentApp && !listed.nameMatches.some((app) => app.id === recentApp.id)
+    ? { nameMatches: [recentApp, ...listed.nameMatches], owned: [recentApp, ...listed.owned] }
+    : listed;
+  return { matches, recentAppNotVisible: recent.notVisible && matches.nameMatches.length === 0 };
 }
 
 /**
@@ -329,16 +347,21 @@ async function getCreateConflicts(
     context.cachedWin32LobApps = undefined;
     result = await getMatchingApps(template, context);
   }
-  return result.apps;
+  const { nameMatches } = result.matches;
+  console.log(
+    `[Win32] Create lookup for "${template.displayName}": ${context.cachedWin32LobApps?.length ?? 0} Win32 apps, ` +
+      `${nameMatches.length} name matches, result ${nameMatches.length > 0 ? "exists" : "absent"}.`
+  );
+  return nameMatches;
 }
 
 async function getOwnedMatchingApps(
   template: Win32AppTemplate,
   context: ExecutionContext
-): Promise<OwnedMatchingAppsResult> {
-  const { apps: matchingApps } = await getMatchingApps(template, context);
-  const ownershipResults = await Promise.all(matchingApps.map(async (app) => {
-    if (isOwnedWin32App(app)) return app;
+): Promise<DeleteLookupRead> {
+  const { matches } = await getMatchingApps(template, context);
+  const ownershipResults = await Promise.all(matches.nameMatches.map(async (app) => {
+    if (matches.owned.includes(app)) return app;
     if (!template.legacyOwnership) return null;
 
     try {
@@ -354,7 +377,9 @@ async function getOwnedMatchingApps(
   }));
   return {
     apps: ownershipResults.filter((app) => app !== null),
-    hasNameMatch: matchingApps.length > 0,
+    hasNameMatch: matches.nameMatches.length > 0,
+    win32AppCount: context.cachedWin32LobApps?.length ?? 0,
+    nameMatchCount: matches.nameMatches.length,
   };
 }
 
@@ -362,7 +387,17 @@ async function getDeleteCandidates(
   template: Win32AppTemplate,
   context: ExecutionContext
 ): Promise<OwnedMatchingAppsResult> {
+  const name = template.displayName;
+  const totalReads = DELETE_VISIBILITY_RETRY_DELAYS_MS.length + 1;
+  const logRead = (read: number, result: DeleteLookupRead) =>
+    console.log(
+      `[Win32] Delete lookup for "${name}" (read ${read} of ${totalReads}): ${formatLookupCounts(result)}, ` +
+        `result ${getDeleteLookupResult(result.apps.length, result.hasNameMatch)}.`
+    );
+
+  let reads = 1;
   let result = await getOwnedMatchingApps(template, context);
+  logRead(reads, result);
   let hasNameMatch = result.hasNameMatch;
 
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
@@ -371,9 +406,17 @@ async function getDeleteCandidates(
     // Read the collection again: the cached one is from before the wait.
     context.cachedWin32LobApps = undefined;
     result = await getOwnedMatchingApps(template, context);
+    reads += 1;
+    logRead(reads, result);
     hasNameMatch ||= result.hasNameMatch;
   }
 
+  const lookupResult = getDeleteLookupResult(result.apps.length, hasNameMatch);
+  if (lookupResult !== "found") {
+    console.log(
+      `[Win32] Delete lookup for "${name}": ${lookupResult} after ${reads} reads. Last read: ${formatLookupCounts(result)}.`
+    );
+  }
   return { apps: result.apps, hasNameMatch };
 }
 
@@ -419,9 +462,9 @@ export async function executeWin32AppTask(
     }
     const detectionScript = createPackage.detectionScript;
     const iconBase64 = await fetchOptionalIcon(template.iconUrl);
-    let app: Win32LobApp;
+    let created: { app: Win32LobApp; attempts: number };
     try {
-      app = await createWin32AppFromPackage(
+      created = await createWin32AppFromPackage(
         context.client,
         createTemplate,
         packageFile,
@@ -433,13 +476,21 @@ export async function executeWin32AppTask(
       // for it by ID and does not make a second app before the collection lists the first.
       const incompleteAppId = getIncompleteWin32AppId(error);
       if (incompleteAppId) rememberRecentWin32App({ id: incompleteAppId, displayName: template.displayName });
+      // The engine builds the result of a thrown error without the attempts, so a failed app attempt returns it.
+      // A cancelled run and a lost sign-in stay errors: the engine reads their type.
+      const attempts = getWin32AppAttempts(error);
+      const interrupted = isRunCancelledError(error) || isAuthSessionError(error);
+      if (attempts !== null && !interrupted && error instanceof Error) {
+        return { task, success: false, skipped: false, error: error.message, attempts, ...getGraphErrorInfo(error) };
+      }
       throw error;
     }
+    const { app, attempts } = created;
     if (context.cachedWin32LobApps && app.displayName) {
       context.cachedWin32LobApps.push(app);
     }
     rememberRecentWin32App({ id: app.id, displayName: template.displayName });
-    return { task, success: true, skipped: false, createdId: app.id };
+    return { task, success: true, skipped: false, createdId: app.id, attempts };
   }
 
   if (existingApps.length === 0) {
@@ -466,7 +517,7 @@ export async function executeWin32AppTask(
     const message = error instanceof Error ? error.message : String(error);
     return deleteResolutionResult(
       task,
-      { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}` },
+      { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}`, cause: error },
       context.isPreview
     );
   }
@@ -501,7 +552,7 @@ export async function executeWin32AppTask(
       const message = error instanceof Error ? error.message : String(error);
       return deleteResolutionResult(
         task,
-        { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}` },
+        { action: "fail", reason: `Safety checks did not complete, so the app was not deleted: ${message}`, cause: error },
         context.isPreview
       );
     }

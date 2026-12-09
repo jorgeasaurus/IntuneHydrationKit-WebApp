@@ -1,5 +1,6 @@
-import { assertActiveAccountMatches, getAccessToken } from "@/lib/auth/authUtils";
+import { assertActiveAccountMatches, getAccessToken as getMsalAccessToken } from "@/lib/auth/authUtils";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
+import { isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 import { GraphResponse } from "@/types/graph";
 import {
   RetryWait,
@@ -29,6 +30,24 @@ export interface GraphRunControls {
 
 /** An object that a create request made, found by name. */
 export type FoundObject = { id: string } & Record<string, unknown>;
+
+/**
+ * Decides whether a tenant object with the name of a create is the object that the create made.
+ * The default takes a name with the run prefix (any name outside strict prefix mode).
+ */
+export type IsCreatedObject = (object: FoundObject) => boolean;
+
+/** Called with each object that a create made and that the client found after a lost response. */
+export type OnCreateRecovered = (endpoint: string, version: "v1.0" | "beta", object: FoundObject) => void;
+
+/**
+ * How the client gets its access token: from MSAL for the account confirmed in the
+ * wizard, or from a token provider (code that runs without MSAL, for example a script
+ * with an app-only token). With a provider, the MSAL account is not checked.
+ */
+export type GraphClientOptions =
+  | { tenantId: string; homeAccountId: string }
+  | { getToken: () => Promise<string> };
 
 /**
  * Waits before each read that verifies a write with an unknown outcome. A new object
@@ -66,7 +85,8 @@ export function addErrorNote(error: unknown, note: string): Error {
   return result;
 }
 
-function isNotFoundError(error: unknown): boolean {
+/** True for a Graph 404, or a 400 that says ResourceNotFound. */
+export function isNotFoundError(error: unknown): boolean {
   const { status, message } = (error ?? {}) as { status?: number; message?: string };
   return status === 404 || (status === 400 && /resourcenotfound/i.test(message ?? ""));
 }
@@ -76,12 +96,16 @@ function isNotFoundError(error: unknown): boolean {
  */
 export class GraphClient {
   private baseUrl: string;
-  private readonly expectedAccount?: { tenantId: string; homeAccountId: string };
+  private readonly options?: GraphClientOptions;
   private runControls?: GraphRunControls;
 
-  constructor(expectedAccount?: { tenantId: string; homeAccountId: string }, private readonly onBatchDispatch?: (requests: BatchRequest[]) => void) {
+  constructor(
+    options?: GraphClientOptions,
+    private readonly onBatchDispatch?: (requests: BatchRequest[]) => void,
+    private readonly onCreateRecovered?: OnCreateRecovered
+  ) {
     this.baseUrl = getGraphEndpoint();
-    this.expectedAccount = expectedAccount;
+    this.options = options;
   }
 
   /**
@@ -91,9 +115,26 @@ export class GraphClient {
     this.runControls = controls;
   }
 
-  private wait(ms: number): Promise<"completed" | "cancelled"> {
+  /** Waits through the run controls when they are attached, so cancel and pause apply. "cancelled" when the run was cancelled. */
+  wait(ms: number): Promise<"completed" | "cancelled"> {
     if (this.runControls) return this.runControls.wait(ms);
     return new Promise((resolve) => setTimeout(() => resolve("completed"), ms));
+  }
+
+  /** True when the client gets its token from a token provider instead of MSAL. */
+  get hasTokenProvider(): boolean {
+    return this.options !== undefined && "getToken" in this.options;
+  }
+
+  /**
+   * Get the access token that the client sends: from the token provider, or from MSAL
+   * after the active account is checked against the expected account.
+   */
+  async getAccessToken(): Promise<string> {
+    const options = this.options;
+    if (options && "getToken" in options) return options.getToken();
+    if (options) assertActiveAccountMatches(options.tenantId, options.homeAccountId);
+    return getMsalAccessToken();
   }
 
   /**
@@ -104,13 +145,7 @@ export class GraphClient {
   private async getHeaders(): Promise<HeadersInit> {
     for (;;) {
       try {
-        if (this.expectedAccount) {
-          assertActiveAccountMatches(
-            this.expectedAccount.tenantId,
-            this.expectedAccount.homeAccountId
-          );
-        }
-        const token = await getAccessToken();
+        const token = await this.getAccessToken();
         return {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -279,17 +314,34 @@ export class GraphClient {
    * object can exist. The client then reads the collection and looks for the object by
    * the name in the body. A found object is returned as the result. When the object is
    * not found, or cannot be looked for, the error is thrown with a note. The request is
-   * not sent again, so a retry never makes a second copy.
+   * not sent again, so a retry never makes a second copy. `isCreatedObject` replaces the
+   * default rule of the lookup, for objects that a run owns by another rule.
    */
   async post<T>(
     endpoint: string,
     data: unknown,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
   ): Promise<T> {
+    return (await this.postCreate<T>(endpoint, data, version, isCreatedObject)).object;
+  }
+
+  /**
+   * The same create as post. `recovered` is true when Graph did not answer the create and the
+   * object was found by the lookup: the object then has only the fields of the list read, and
+   * no proof that Graph applied the whole body (for example an `owners@odata.bind`).
+   */
+  async postCreate<T>(
+    endpoint: string,
+    data: unknown,
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
+  ): Promise<{ object: T; recovered: boolean }> {
     const url = `${this.baseUrl}/${version}${endpoint}`;
 
     try {
-      return await this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isNotProcessedError);
+      const object = await this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isNotProcessedError);
+      return { object, recovered: false };
     } catch (error) {
       if (!isOutcomeUnknownError(error)) throw error;
       if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
@@ -297,7 +349,7 @@ export class GraphClient {
       console.warn(`[GraphClient] POST ${endpoint} outcome unknown - looking for the object before any resend`);
       let found: FoundObject | undefined;
       try {
-        [found] = await this.findCreatedObjects(endpoint, [data], version);
+        [found] = await this.findCreatedObjects(endpoint, [data], version, isCreatedObject);
       } catch (readError) {
         if (readError instanceof RunCancelledError) throw readError;
         console.warn(`[GraphClient] Could not verify POST ${endpoint}:`, readError);
@@ -305,7 +357,7 @@ export class GraphClient {
       }
       if (found) {
         console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${found.id})`);
-        return found as T;
+        return { object: found as T, recovered: true };
       }
       throw addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND);
     }
@@ -318,9 +370,10 @@ export class GraphClient {
   async postNoRetry<T>(
     endpoint: string,
     data: unknown,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
   ): Promise<T> {
-    return this.post<T>(endpoint, data, version);
+    return this.post<T>(endpoint, data, version, isCreatedObject);
   }
 
   /**
@@ -329,29 +382,34 @@ export class GraphClient {
    * Use this only for an action that has the same result when it is sent again. The
    * request uses the normal retry policy (MAX_RETRIES, Retry-After, cancel and pause),
    * the same as GET, PATCH and DELETE. It does not do the create verification of post.
-   * Never use it to create an object in a collection.
+   * Never use it to create an object in a collection. `isRetryable` replaces the default
+   * retry rule, for an action with one more response that is safe to retry.
    */
   async postAction<T>(
     endpoint: string,
     data: unknown,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isRetryable?: (error: unknown) => boolean
   ): Promise<T> {
     const url = `${this.baseUrl}/${version}${endpoint}`;
 
-    return this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) });
+    return this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isRetryable);
   }
 
   /**
    * Look for objects that create requests to a collection made. The objects are matched
-   * by the name (name or displayName) in each body, case-insensitive.
+   * by the name (name or displayName) in each body (see namesMatch), and by
+   * `isCreatedObject`. By default, in strict prefix mode only objects with the run prefix match.
    * Waits before each read, because a new object can take time to appear.
-   * Returns one entry per body (undefined when not found). Throws when the collection
-   * cannot be read, or RunCancelledError when the run is cancelled.
+   * Returns one entry per body (undefined when not found), and reports each found object to
+   * the onCreateRecovered callback of the client. Throws when the collection cannot be read,
+   * or RunCancelledError when the run is cancelled.
    */
   async findCreatedObjects(
     endpoint: string,
     bodies: unknown[],
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    isCreatedObject?: IsCreatedObject
   ): Promise<Array<FoundObject | undefined>> {
     const names = bodies.map(getCreateName);
     const found: Array<FoundObject | undefined> = bodies.map(() => undefined);
@@ -361,15 +419,20 @@ export class GraphClient {
       const items = await this.getCollection<FoundObject>(endpoint, version);
       names.forEach((name, index) => {
         if (!name || found[index]) return;
-        const lower = name.value.toLowerCase();
         found[index] = items.find((item) => {
           const itemName = item[name.key];
-          return typeof itemName === "string" && itemName.toLowerCase() === lower && typeof item.id === "string";
+          return (
+            typeof itemName === "string" &&
+            namesMatch(itemName, name.value) &&
+            typeof item.id === "string" &&
+            (isCreatedObject ? isCreatedObject(item) : isRunVisibleName(itemName))
+          );
         });
       });
       if (names.every((name, index) => !name || found[index])) break;
     }
 
+    for (const object of found) if (object) this.onCreateRecovered?.(endpoint, version, object);
     return found;
   }
 
@@ -494,6 +557,10 @@ export class GraphClient {
 /**
  * Create a new Graph API client instance
  */
-export function createGraphClient(expectedAccount?: { tenantId: string; homeAccountId: string }, onBatchDispatch?: (requests: BatchRequest[]) => void): GraphClient {
-  return new GraphClient(expectedAccount, onBatchDispatch);
+export function createGraphClient(
+  options?: GraphClientOptions,
+  onBatchDispatch?: (requests: BatchRequest[]) => void,
+  onCreateRecovered?: OnCreateRecovered
+): GraphClient {
+  return new GraphClient(options, onBatchDispatch, onCreateRecovered);
 }

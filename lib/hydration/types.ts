@@ -48,6 +48,13 @@ export interface ExecutionContext {
   stopOnFirstError: boolean;
   /** Create runs only: update existing kit objects that differ from the template (updateResolver.ts). */
   updateExisting?: boolean;
+  /**
+   * The import prefix and strict matching that the caller expects. configureImportPrefix
+   * (hydrationMarker.ts) sets the configuration before the task queue is built; executeTasks
+   * fails before any request when a value given here is different.
+   */
+  importPrefix?: string;
+  strictPrefix?: boolean;
   onSequentialTask?: (task: HydrationTask) => void;
   onTaskStart?: (task: HydrationTask) => void;
   onTaskComplete?: (task: HydrationTask) => void;
@@ -89,6 +96,11 @@ export interface ExecutionContext {
    * that needs it fails instead of creating an object without a duplicate check.
    */
   prefetchErrors?: Partial<Record<TenantCacheKey, string>>;
+  /**
+   * The Intune Provisioning Client service principal, read one time per run by the first group
+   * that needs it as an owner. `error` is the reason when it could not be read or created.
+   */
+  groupOwnerServicePrincipal?: { id: string } | { error: string };
   // License flags for conditional skipping
   hasConditionalAccessLicense?: boolean;
   hasPremiumP2License?: boolean;
@@ -119,8 +131,13 @@ interface ExecutionResultBase {
   task: HydrationTask;
   success: boolean;
   error?: string;
+  /** HTTP status and Graph error code, when a Graph response caused the failure or the skip. */
+  errorStatus?: number;
+  errorCode?: string;
   warning?: string;
   createdId?: string;
+  /** Win32 app creates only: the apps that the create made, the published one included. */
+  attempts?: number;
 }
 
 export type ExecutionResult =

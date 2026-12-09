@@ -113,7 +113,10 @@ const taskBase = {
   update: z.object({ objectId: z.string().min(1), applied: z.boolean(), differences: z.array(z.string()) }).optional(),
   createdObject: z.object({ id: z.string().min(1), policyType: z.string().optional() }).optional(),
   error: z.string().optional(),
+  errorStatus: z.number().int().optional(),
+  errorCode: z.string().optional(),
   warning: z.string().optional(),
+  attempts: z.number().int().positive().optional(),
   startTime: isoDate.optional(),
   endTime: isoDate.optional(),
 };
@@ -197,7 +200,10 @@ function compactTask(task: HydrationTask): HydrationTask {
       ? { id: task.createdObject.id, policyType: task.createdObject.policyType }
       : undefined,
     error: task.error,
+    errorStatus: task.errorStatus,
+    errorCode: task.errorCode,
     warning: task.warning,
+    attempts: task.attempts,
     startTime: task.startTime,
     endTime: task.endTime,
   };

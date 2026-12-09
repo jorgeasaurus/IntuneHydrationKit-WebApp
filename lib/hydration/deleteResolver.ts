@@ -18,6 +18,11 @@
 import type { ApiVersion } from "@/lib/graph/batch";
 import { APP_PROTECTION_PLATFORM_ENDPOINTS } from "@/lib/graph/appProtection";
 import {
+  COMPLIANCE_SCRIPTS_ENDPOINT,
+  findComplianceScriptForDelete,
+  getComplianceScriptDisplayName,
+} from "@/lib/graph/compliance";
+import {
   CONDITIONAL_ACCESS_POLICIES_ENDPOINT,
   findHydrationConditionalAccessPolicy,
   getConditionalAccessDeleteBlockReason,
@@ -33,10 +38,11 @@ import {
   getNotificationTemplateReferences,
   type NotificationTemplate,
 } from "@/lib/graph/notifications";
-import { getCachedTemplates } from "@/lib/templates/loader";
-import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker } from "@/lib/utils/hydrationMarker";
+import { getCachedTemplates, type ComplianceTemplate } from "@/lib/templates/loader";
+import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { HydrationTask } from "@/types/hydration";
+import { getGraphErrorInfo } from "./graphError";
 import { detectCISPolicyType } from "./policyDetection";
 import { ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import {
@@ -81,7 +87,8 @@ export interface DeleteChecks {
 export type DeleteResolution =
   | { action: "delete"; target: DeleteTarget; checks: DeleteChecks }
   | { action: "skip"; skipKind: "noOp" | "blocked"; reason: string; target?: DeleteTarget; checks?: DeleteChecks }
-  | { action: "fail"; reason: string; target?: DeleteTarget };
+  /** `cause` is the error that stopped the checks. The result keeps its Graph status and code. */
+  | { action: "fail"; reason: string; target?: DeleteTarget; cause?: unknown };
 
 export const DELETE_REASONS = {
   notFound: "Not found in tenant",
@@ -95,7 +102,15 @@ export const DELETE_REASONS = {
     "Remove it from the compliance actions and enrollment notifications before you delete it.",
   filterInUse:
     "Device filter is used by one or more assignments. Remove the filter from those assignments, then delete it again.",
+  complianceScriptInUse:
+    "Graph did not delete the compliance script (HTTP 400). A compliance policy can still use it. Remove it from that policy, then delete it again.",
 } as const;
+
+/**
+ * Number of delete tasks that are resolved at the same time (GET requests only). Resolves
+ * start in task order, so tasks with the same name claim objects in task order.
+ */
+export const DELETE_RESOLVE_CONCURRENCY = 8;
 
 type CachedObject = {
   id?: string;
@@ -327,11 +342,13 @@ function stripImportPrefix(name: string): string {
 }
 
 /**
- * Match a tenant object by name: exact (case-insensitive), then punctuation-tolerant,
- * then the same name without the [IHD] prefix on either side. Partial matches are
- * not used, because a partial match can select a different object.
+ * Match a tenant object by name. In strict prefix mode only the exact name matches.
+ * Otherwise: exact (case-insensitive), then punctuation-tolerant, then the same name
+ * without the [IHD] prefix on either side. Partial matches are not used, because a
+ * partial match can select a different object.
  */
 function findDeleteMatch<T>(items: T[], name: string, getName: (item: T) => string | undefined): T | undefined {
+  if (isStrictPrefix()) return items.find((item) => namesMatch(getName(item), name));
   const exact = findExistingByName(items, name, getName);
   if (exact) return exact;
   const strippedName = stripImportPrefix(name).toLowerCase();
@@ -515,6 +532,31 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
   };
 }
 
+/**
+ * True for the compliance script task that a strict prefix delete queues after the compliance
+ * policies (taskQueue.ts). The task name is the script name of a Custom Compliance template.
+ */
+export function isComplianceScriptTask(task: HydrationTask): boolean {
+  if (!isStrictPrefix() || task.category !== "compliance") return false;
+  const templates = getCachedTemplates("compliance");
+  return (
+    Array.isArray(templates) &&
+    (templates as ComplianceTemplate[]).some((template) => getComplianceScriptDisplayName(template) === task.itemName)
+  );
+}
+
+async function findComplianceScriptObject(task: HydrationTask, context: ExecutionContext): Promise<FoundObject | null> {
+  // Compliance scripts are not prefetched; read them now.
+  const script = await findComplianceScriptForDelete(context.client, task.itemName);
+  if (!script) return null;
+  const url = `${COMPLIANCE_SCRIPTS_ENDPOINT}/${script.id}`;
+  return {
+    object: { description: script.description },
+    // Compliance policies use the script; it has no assignments of its own to check.
+    target: { id: script.id, name: script.displayName, label: "compliance script", url, apiVersion: "beta", assignmentsUrl: null },
+  };
+}
+
 async function resolve(task: HydrationTask, context: ExecutionContext): Promise<DeleteResolution> {
   if (task.category === "conditionalAccess") {
     return resolveConditionalAccess(task, context);
@@ -523,11 +565,15 @@ async function resolve(task: HydrationTask, context: ExecutionContext): Promise<
   let found: FoundObject | null;
   if (task.category === "enrollment") {
     found = await findEnrollmentObject(task, context);
+  } else if (isComplianceScriptTask(task)) {
+    found = await findComplianceScriptObject(task, context);
   } else {
     const sources = getDeleteSources(task, context);
     if (!sources) {
       return { action: "fail", reason: `Delete is not supported for category "${task.category}"` };
     }
+    // The match and the claim must run before the first await of this function. A caller
+    // that starts resolves in task order then gets the claims of a one-at-a-time loop.
     found = findInCaches(task, context, sources);
   }
 
@@ -599,7 +645,7 @@ export async function resolveDeleteTarget(task: HydrationTask, context: Executio
     if (isRunCancelledError(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[Delete] Safety checks failed for "${task.itemName}" - not deleted:`, message);
-    return { action: "fail", reason: `Safety checks did not complete, so the object was not deleted: ${message}` };
+    return { action: "fail", reason: `Safety checks did not complete, so the object was not deleted: ${message}`, cause: error };
   }
 }
 
@@ -613,7 +659,7 @@ export function deleteResolutionResult(
   isPreview: boolean
 ): ExecutionResult {
   if (resolution.action === "fail") {
-    return { task, success: false, skipped: false, error: resolution.reason };
+    return { task, success: false, skipped: false, error: resolution.reason, ...getGraphErrorInfo(resolution.cause) };
   }
   const reason = isPreview && resolution.skipKind === "blocked" ? `Would skip: ${resolution.reason}` : resolution.reason;
   return { task, success: false, skipped: true, skipKind: resolution.skipKind, error: reason };
@@ -635,7 +681,7 @@ export type DeleteRequestOutcome =
   | { status: "deleted" }
   | { status: "cancelled" }
   /** The tenant refused the delete because other objects use the object. Nothing changed. */
-  | { status: "inUse"; reason: string }
+  | { status: "inUse"; reason: string; error: Error }
   | { status: "failed"; error: Error };
 
 /**
@@ -647,6 +693,14 @@ function isFilterInUseError(target: DeleteTarget, error: Error): boolean {
   if (target.cacheKey !== "cachedFilters") return false;
   if ((error as Error & { status?: number }).status !== 400) return false;
   return /\b5001\b|associated with existing assignments/i.test(error.message);
+}
+
+/**
+ * True when Graph refused to delete a compliance script with HTTP 400. A compliance policy
+ * that still uses the script is the expected cause. The script is unchanged.
+ */
+function isComplianceScriptInUseError(target: DeleteTarget, error: Error): boolean {
+  return target.url.startsWith(`${COMPLIANCE_SCRIPTS_ENDPOINT}/`) && (error as Error & { status?: number }).status === 400;
 }
 
 /**
@@ -674,7 +728,10 @@ export async function sendDeleteRequest(
       return { status: "deleted" };
     }
     if (isFilterInUseError(target, lastError)) {
-      return { status: "inUse", reason: DELETE_REASONS.filterInUse };
+      return { status: "inUse", reason: DELETE_REASONS.filterInUse, error: lastError };
+    }
+    if (isComplianceScriptInUseError(target, lastError)) {
+      return { status: "inUse", reason: DELETE_REASONS.complianceScriptInUse, error: lastError };
     }
     return { status: "failed", error: lastError };
   }
@@ -705,8 +762,8 @@ export async function executeDeleteTask(task: HydrationTask, context: ExecutionC
     case "cancelled":
       return { task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" };
     case "inUse":
-      return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason };
+      return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason, ...getGraphErrorInfo(outcome.error) };
     case "failed":
-      return { task, success: false, skipped: false, error: outcome.error.message };
+      return { task, success: false, skipped: false, error: outcome.error.message, ...getGraphErrorInfo(outcome.error) };
   }
 }

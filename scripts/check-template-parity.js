@@ -158,6 +158,7 @@ function findTemplateDifferences({
     moduleVersion: manifest.moduleVersion,
     importKeys: manifest.importKeys,
     graphScopes: manifest.graphScopes,
+    win32Upload: manifest.win32Upload,
   };
   if (JSON.stringify(contract) !== JSON.stringify(expectedContract)) differences.push(`changed: ${MODULE_CONTRACT}`);
 

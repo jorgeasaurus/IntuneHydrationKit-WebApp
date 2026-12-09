@@ -80,6 +80,7 @@ function getTaskMarkdown(task: HydrationTask, isPreview: boolean, portalLink: Po
   ];
   if (task.error) lines.push(`   - ${task.status === "failed" ? "Error" : "Reason"}: ${task.error}`);
   if (task.warning) lines.push(`   - Warning: ${task.warning}`);
+  if (task.attempts) lines.push(`   - App attempts: ${task.attempts}`);
   if (task.match) {
     lines.push(`   - Matched object: ${task.match.name} (${task.match.id})`, `   - Match: ${task.match.matchType}`);
     if (task.match.portalUrl) lines.push(`   - Portal: ${task.match.portalUrl}`);
@@ -189,11 +190,17 @@ export function generateJSONReport(
       category: task.category,
       operation: task.operation,
       itemName: task.itemName,
+      templatePath: task.templatePath,
       status: task.status,
+      skipKind: task.skipKind,
       outcome: getReportOutcome(task, isPreview),
       error: task.status === "failed" ? task.error : undefined,
       reason: task.status !== "failed" ? task.error : undefined,
+      errorStatus: task.errorStatus,
+      errorCode: task.errorCode,
       warning: task.warning,
+      attempts: task.attempts,
+      createdObject: task.createdObject,
       match: task.match,
       drift: task.drift,
       update: task.update,
@@ -231,7 +238,10 @@ export function generateCSVReport(
     "Matched Object ID", "Matched Object Name", "Match Type", "Portal URL", "Configuration Comparison",
     "Differences", "Comparison Reason", "Updated Settings", "Tenant ID", "Run ID", "App Version", "Baseline Version",
     "Baseline Source SHA", "Run Start (UTC)", "Run End (UTC)", "Exported (UTC)", "Created", "Deleted", "Would Create",
-    "Would Delete", "Updated", "Would Update", "Created Object Portal URL",
+    "Would Delete", "Updated", "Would Update",
+    // Win32 app creates only. Empty for every other task, as the JSON and Markdown reports leave it out.
+    "App Attempts",
+    "Created Object Portal URL",
   ];
   const stats = summary ? getExportStats(summary, isPreview) : null;
   const provenance = summary?.provenance;
@@ -252,10 +262,11 @@ export function generateCSVReport(
     task.drift?.status ?? "", task.drift?.differences.join("; ") ?? "", task.drift?.reason ?? "",
     task.update?.differences.join("; ") ?? "",
     ...runValues,
+    task.attempts ?? "",
     getCSVPortalUrl(portalLinks.get(task.id)),
   ]);
   if (taskRows.length === 0) {
-    taskRows.push(["", "", "", isPreview ? "preview" : "live", outcome, ...Array<string>(16).fill(""), ...runValues, ""]);
+    taskRows.push(["", "", "", isPreview ? "preview" : "live", outcome, ...Array<string>(16).fill(""), ...runValues, "", ""]);
   }
   return [headers, ...taskRows].map((row) => row.map(escapeCSVField).join(",")).join("\n");
 }

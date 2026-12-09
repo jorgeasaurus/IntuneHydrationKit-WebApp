@@ -4,7 +4,7 @@
  * Loads templates from local IntuneTemplates directory
  */
 
-import { HYDRATION_MARKER, IMPORT_PREFIX, addImportPrefix } from "@/lib/utils/hydrationMarker";
+import { HYDRATION_MARKER, addImportPrefix, getImportPrefix, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { DEVICE_FILTER_TEMPLATE_PATHS } from "@/templates/filterManifest";
 import templateCatalog from "@/templates/generated/templateCatalog.json";
 import { DYNAMIC_GROUP_TEMPLATE_PATHS, STATIC_GROUP_TEMPLATE_PATHS } from "@/templates/groupManifest";
@@ -18,6 +18,8 @@ export interface GroupTemplate {
   description: string;
   membershipRule?: string; // Optional for static/assigned groups
   isStaticGroup?: boolean; // Flag to indicate this is a static group
+  /** The group needs the Intune Provisioning Client service principal as an owner (Autopilot device preparation). */
+  requiresServicePrincipalOwner?: boolean;
 }
 
 export interface FilterTemplate {
@@ -143,9 +145,7 @@ export async function fetchDynamicGroups(report?: TemplateLoadReport): Promise<G
     Array.isArray(data.groups)
       ? data.groups.map((group) => ({
           ...group,
-          displayName: group.displayName.startsWith(IMPORT_PREFIX)
-            ? group.displayName
-            : `${IMPORT_PREFIX}${group.displayName}`,
+          displayName: addImportPrefix(group.displayName),
           description: group.description
             ? group.description.includes(HYDRATION_MARKER)
               ? group.description
@@ -165,9 +165,7 @@ export async function fetchStaticGroups(report?: TemplateLoadReport): Promise<Gr
     Array.isArray(data.groups)
       ? data.groups.map((group) => ({
           ...group,
-          displayName: group.displayName.startsWith(IMPORT_PREFIX)
-            ? group.displayName
-            : `${IMPORT_PREFIX}${group.displayName}`,
+          displayName: addImportPrefix(group.displayName),
           description: group.description
             ? group.description.includes(HYDRATION_MARKER)
               ? group.description
@@ -211,7 +209,9 @@ export async function fetchCompliancePolicies(report?: TemplateLoadReport): Prom
     if (data["@odata.type"] || data.platforms) {
       const policy: ComplianceTemplate = {
         ...data,
-        displayName: `${IMPORT_PREFIX}${data.displayName ?? ""}`,
+        // A V2 (Settings Catalog) policy is created with `name`. Only strict prefix mode adds the prefix to it.
+        ...(isStrictPrefix() && typeof data.name === "string" ? { name: `${getImportPrefix()}${data.name}` } : {}),
+        displayName: `${getImportPrefix()}${data.displayName ?? ""}`,
         description: data.description
           ? `${data.description} ${HYDRATION_MARKER}`
           : HYDRATION_MARKER,
@@ -234,7 +234,7 @@ export async function fetchConditionalAccessPolicies(report?: TemplateLoadReport
     if (displayName) {
       const policy: ConditionalAccessTemplate = {
         ...data,
-        displayName: `${IMPORT_PREFIX}${displayName}`,
+        displayName: `${getImportPrefix()}${displayName}`,
         state: "disabled", // CA policies are always created in disabled state
         conditions: data.conditions,
         grantControls: data.grantControls,
@@ -257,7 +257,7 @@ export async function fetchAppProtectionPolicies(report?: TemplateLoadReport): P
       const policy: AppProtectionTemplate = {
         ...data,
         "@odata.type": data["@odata.type"],
-        displayName: `${IMPORT_PREFIX}${data.displayName ?? ""}`,
+        displayName: `${getImportPrefix()}${data.displayName ?? ""}`,
         description: data.description
           ? `${data.description} ${HYDRATION_MARKER}`
           : HYDRATION_MARKER,
@@ -282,7 +282,7 @@ export async function fetchEnrollmentProfiles(report?: TemplateLoadReport): Prom
       const nameField = profile.displayName ? "displayName" : "name";
       return [{
         ...profile,
-        [nameField]: `${IMPORT_PREFIX}${profile[nameField] ?? ""}`,
+        [nameField]: `${getImportPrefix()}${profile[nameField] ?? ""}`,
         description: profile.description
           ? `${profile.description} ${HYDRATION_MARKER}`
           : HYDRATION_MARKER,
@@ -644,8 +644,8 @@ function transformCISPolicy(
 
   return {
     ...policyObj,
-    displayName: `${IMPORT_PREFIX}${resolvedName}`,
-    name: `${IMPORT_PREFIX}${resolvedName}`,
+    displayName: `${getImportPrefix()}${resolvedName}`,
+    name: `${getImportPrefix()}${resolvedName}`,
     _cisCategory: file.category,
     _cisSubcategory: file.subcategory,
     _cisFilePath: file.path,
@@ -726,6 +726,17 @@ const templateCache = new Map<string, unknown[]>();
 // Keys whose cached list came from a load with failed files. Executors may still read them for the
 // current run, but the task queue must reload them instead of reusing them.
 const incompleteTemplateCacheKeys = new Set<string>();
+// Template names depend on the run prefix configuration, so the cache holds the templates of one
+// configuration only.
+let templateCacheRunPrefix = "";
+
+function syncTemplateCacheWithRunPrefix(): void {
+  const runPrefix = `${getImportPrefix()}|${isStrictPrefix()}`;
+  if (runPrefix === templateCacheRunPrefix) return;
+  templateCache.clear();
+  incompleteTemplateCacheKeys.clear();
+  templateCacheRunPrefix = runPrefix;
+}
 
 /**
  * Cache a category's template list. Pass `complete: false` when some files failed to load.
@@ -735,6 +746,7 @@ export function cacheTemplates(
   templates: unknown[],
   options: { complete?: boolean } = {}
 ): void {
+  syncTemplateCacheWithRunPrefix();
   const key = `${TEMPLATE_CACHE_PREFIX}${category}`;
   templateCache.set(key, templates);
   if (options.complete === false) incompleteTemplateCacheKeys.add(key);
@@ -748,17 +760,20 @@ export function getCachedTemplates(
   category: string,
   options: { completeOnly?: boolean } = {}
 ): unknown[] | null {
+  syncTemplateCacheWithRunPrefix();
   const key = `${TEMPLATE_CACHE_PREFIX}${category}`;
   if (options.completeOnly && incompleteTemplateCacheKeys.has(key)) return null;
   return templateCache.get(key) ?? null;
 }
 
 export function clearCategoryCache(category: string): void {
+  syncTemplateCacheWithRunPrefix();
   const key = `${TEMPLATE_CACHE_PREFIX}${category}`;
   templateCache.delete(key);
   incompleteTemplateCacheKeys.delete(key);
 }
 
 export function getAllTemplateCacheKeys(): string[] {
+  syncTemplateCacheWithRunPrefix();
   return Array.from(templateCache.keys());
 }

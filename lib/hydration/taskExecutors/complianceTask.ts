@@ -14,7 +14,9 @@ import {
 import { createV2CompliancePolicy } from "../policyCreators";
 import { requireTenantCache } from "../utils";
 import { namesMatchIgnoringImportPrefix } from "../existingObjects";
+import { getGraphErrorInfo } from "../graphError";
 import { getCachedTemplates, ComplianceTemplate } from "@/lib/templates/loader";
+import { isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 
 type V2ComplianceTemplate = ComplianceTemplate & {
   name?: string;
@@ -22,7 +24,6 @@ type V2ComplianceTemplate = ComplianceTemplate & {
   technologies?: string;
 };
 
-const namesMatch = namesMatchIgnoringImportPrefix;
 
 /** A V2 (Settings Catalog) compliance template has platforms or technologies and no OData type. */
 export function isV2ComplianceTemplate(
@@ -51,7 +52,7 @@ export async function executeComplianceTask(
   const cachedCompliance = getCachedTemplates("compliance");
   if (cachedCompliance && Array.isArray(cachedCompliance)) {
     template = (cachedCompliance as ComplianceTemplate[]).find((c) =>
-      namesMatch(c.displayName, requestedName)
+      namesMatchIgnoringImportPrefix(c.displayName, requestedName)
     );
   }
 
@@ -62,7 +63,7 @@ export async function executeComplianceTask(
 
     if (isV2ComplianceTemplate(template)) {
       const v2CompliancePolicies = requireTenantCache(context, "cachedV2CompliancePolicies");
-      const exists = v2CompliancePolicies.some((policy) => namesMatch(policy.name, template.displayName));
+      const exists = v2CompliancePolicies.some((policy) => namesMatchIgnoringImportPrefix(policy.name, template.displayName));
       if (exists) {
         return {
           task,
@@ -94,7 +95,7 @@ export async function executeComplianceTask(
 
     // Check if policy already exists
     const compliancePolicies = requireTenantCache(context, "cachedCompliancePolicies");
-    const exists = compliancePolicies.some((policy) => namesMatch(policy.displayName, template.displayName));
+    const exists = compliancePolicies.some((policy) => namesMatchIgnoringImportPrefix(policy.displayName, template.displayName));
     if (exists) {
       return {
         task,
@@ -139,7 +140,7 @@ export async function executeComplianceTask(
             "/deviceManagement/deviceCompliancePolicies"
           );
           const createdPolicy = policies?.value?.find(
-            p => p.displayName?.toLowerCase() === template.displayName.toLowerCase()
+            p => isRunVisibleName(p.displayName) && namesMatch(p.displayName, template.displayName)
           );
           return {
             task,
@@ -157,6 +158,7 @@ export async function executeComplianceTask(
         success: false,
         skipped: false,
         error: errorMessage,
+        ...getGraphErrorInfo(error),
       };
     }
   }

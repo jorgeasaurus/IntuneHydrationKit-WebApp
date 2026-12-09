@@ -9,15 +9,19 @@
 import { findHydrationConditionalAccessPolicy } from "@/lib/graph/conditionalAccess";
 import type { DeviceFilter, DeviceGroup } from "@/types/graph";
 import type { FilterTemplate, GroupTemplate } from "@/lib/templates/loader";
+import { IMPORT_PREFIX, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import type { ExecutionContext } from "./types";
 import { normalizeName } from "./utils";
 
+const LOWER_DEFAULT_PREFIX = IMPORT_PREFIX.toLowerCase();
+
 function stripLowerImportPrefix(lowerName: string): string {
-  return lowerName.startsWith("[ihd] ") ? lowerName.slice(6) : lowerName;
+  return lowerName.startsWith(LOWER_DEFAULT_PREFIX) ? lowerName.slice(LOWER_DEFAULT_PREFIX.length) : lowerName;
 }
 
-/** Group with the same name (case-insensitive), with or without the [IHD] prefix. */
+/** Group with the same name (case-insensitive), with or without the [IHD] prefix. Exact in strict prefix mode. */
 export function findExistingGroup<T extends { displayName?: string }>(groups: T[], templateName: string): T | undefined {
+  if (isStrictPrefix()) return groups.find((group) => namesMatch(group.displayName, templateName));
   const targetName = templateName.toLowerCase();
   const targetNameStripped = stripLowerImportPrefix(targetName);
   return groups.find((group) => {
@@ -27,10 +31,9 @@ export function findExistingGroup<T extends { displayName?: string }>(groups: T[
   });
 }
 
-/** Device filter with the same name (case-insensitive). */
+/** Device filter with the same name (case-insensitive, exact in strict prefix mode). */
 export function findExistingFilter<T extends { displayName?: string }>(filters: T[], templateName: string): T | undefined {
-  const targetName = templateName.toLowerCase();
-  return filters.find((filter) => filter.displayName?.toLowerCase() === targetName);
+  return filters.find((filter) => namesMatch(filter.displayName, templateName));
 }
 
 /** Compliance and App Protection names match case-insensitively, with or without the [IHD] prefix. */

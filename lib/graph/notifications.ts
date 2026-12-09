@@ -43,7 +43,7 @@ export async function getAllNotificationTemplates(client: GraphClient): Promise<
 export interface NotificationTemplateCreateResult {
   created: TenantNotificationTemplate;
   /** Localized messages that Graph did not create. Empty when every message was created. */
-  failedMessages: Array<{ locale: string; error: string }>;
+  failedMessages: Array<{ locale: string; error: string; cause: unknown }>;
 }
 
 /**
@@ -71,6 +71,7 @@ export async function createNotificationTemplate(
       failedMessages.push({
         locale: message.locale || "unknown locale",
         error: error instanceof Error ? error.message : String(error),
+        cause: error,
       });
     }
   }

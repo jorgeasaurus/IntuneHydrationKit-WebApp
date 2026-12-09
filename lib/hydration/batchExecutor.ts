@@ -25,9 +25,16 @@ import {
   isRunCancelledError,
 } from "@/lib/utils/retry";
 import { getBatchConfig } from "@/lib/config/batchConfig";
+import { mapInOrder } from "@/lib/utils/concurrency";
 import { HydrationTask, BatchProgress } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult, CISPolicyType, ActivityMessage, TenantCacheKey } from "./types";
-import { DeleteTarget, deleteResolutionResult, resolveDeleteTarget, sendDeleteRequest } from "./deleteResolver";
+import {
+  DELETE_RESOLVE_CONCURRENCY,
+  DeleteTarget,
+  deleteResolutionResult,
+  resolveDeleteTarget,
+  sendDeleteRequest,
+} from "./deleteResolver";
 import { detectCISPolicyType } from "./policyDetection";
 import { cleanSettingsCatalogPolicy, cleanPolicyRecursively } from "./cleaners";
 import { findBaselineMatch, recordBaselineMatch } from "./baselineEvidence";
@@ -70,6 +77,7 @@ import {
 } from "./conditionalAccessBatch";
 import { DeviceGroup, DeviceFilter } from "@/types/graph";
 import { markTaskSkipped } from "./taskTransitions";
+import { getGraphErrorInfo, setTaskGraphError, type GraphErrorInfo } from "./graphError";
 import { recordCreatedObject } from "./createdObject";
 import { getTaskCategoryLabel } from "./categoryLabels";
 
@@ -196,6 +204,11 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
   if (existingGroup) {
     console.log(`[BatchExecutor:groups] ✗ Group already exists: "${task.itemName}"`);
     return { type: "skip", reason: "Group already exists" };
+  }
+
+  // The sequential executor sets the service principal owner in the create request (groupTask.ts).
+  if ("requiresServicePrincipalOwner" in template && template.requiresServicePrincipalOwner) {
+    return { type: "error", reason: "The group needs a service principal owner" };
   }
 
   console.log(`[BatchExecutor:groups] ✓ Will create group: "${task.itemName}"`)
@@ -902,8 +915,9 @@ async function executeBatchGroup(
           const message = notProcessed
             ? `${errorMessage} (Graph did not accept the batch request after ${MAX_RETRIES} retries. The items were not created.)`
             : errorMessage;
+          const errorInfo = getGraphErrorInfo(error);
           for (const item of currentItems) {
-            failPreparedTask(item, message, results, context);
+            failPreparedTask(item, message, results, context, errorInfo);
           }
         }
         currentItems = [];
@@ -961,7 +975,9 @@ async function executeBatchGroup(
           if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
             logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
           }
-          unknownOutcomes.push({ item, error: new Error(error.message) });
+          // The same shape as a GraphClient error, so the task keeps the status and the code.
+          const graphError = Object.assign(new Error(error.message), { status: error.status, code: error.code });
+          unknownOutcomes.push({ item, error: graphError });
         } else {
           const error = extractBatchError(response);
           if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
@@ -973,14 +989,16 @@ async function executeBatchGroup(
             : task.category === "conditionalAccess"
               ? getConditionalAccessBlockReason(error)
               : null;
+          const errorInfo = getGraphErrorInfo(error);
           if (skipReason) {
             markTaskSkipped(task, "blocked", skipReason);
+            setTaskGraphError(task, errorInfo);
             task.endTime = new Date();
-            results.push({ task, success: false, skipped: true, skipKind: "blocked", error: skipReason });
+            results.push({ task, success: false, skipped: true, skipKind: "blocked", error: skipReason, ...errorInfo });
             context.onTaskComplete?.(task);
             continue;
           }
-          failPreparedTask(item, error.message, results, context);
+          failPreparedTask(item, error.message, results, context, errorInfo);
           // Count throttle failures that exhausted retries
           if (response.status === 429 || isThrottleErrorMessage(error.message)) {
             batchThrottleCount++;
@@ -1076,12 +1094,14 @@ function failPreparedTask(
   { task }: PreparedBatchTask,
   message: string,
   results: ExecutionResult[],
-  context: ExecutionContext
+  context: ExecutionContext,
+  errorInfo: GraphErrorInfo
 ): void {
   task.status = "failed";
   task.error = message;
+  setTaskGraphError(task, errorInfo);
   task.endTime = new Date();
-  results.push({ task, success: false, skipped: false, error: message });
+  results.push({ task, success: false, skipped: false, error: message, ...errorInfo });
   context.onTaskError?.(task, new Error(message));
 }
 
@@ -1139,7 +1159,7 @@ async function resolveUnknownCreateOutcomes(
         return;
       }
       const note = found ? OUTCOME_UNKNOWN_NOT_FOUND : OUTCOME_UNKNOWN_UNVERIFIED;
-      failPreparedTask(item, addErrorNote(error, note).message, results, context);
+      failPreparedTask(item, addErrorNote(error, note).message, results, context, getGraphErrorInfo(error));
     });
   }
   return "completed";
@@ -1325,10 +1345,16 @@ async function policyExistsInCache(
  * Based on NukeTune's proven fast deletion pattern
  * Using conservative settings to avoid 400 errors from overwhelmed backend
  */
+/** Result of the safety checks of one task: the object to delete, or the result of a task that is not deleted. */
+type DeleteCheck = { target: DeleteTarget } | { result: ExecutionResult };
+
 const FAST_DELETE_CONFIG = {
-  /** Number of concurrent delete requests (NukeTune uses 3) */
-  parallelRequests: 3,
-  /** Delay between batches of parallel requests (ms) */
+  /**
+   * Number of concurrent delete requests. In a 2026-12-08 dev-tenant test (200 DELETEs per run),
+   * 3 to 15 concurrent requests with the 500 ms wait got no 429. Without the wait, 5 and 10 got 429s.
+   */
+  parallelRequests: 6,
+  /** Delay between batches of parallel requests (ms). Keep it: the runs without it were throttled. */
   delayBetweenBatches: 500,
 };
 
@@ -1354,47 +1380,66 @@ export async function executeDeletesInParallel(
   const toDelete: Array<{ task: HydrationTask; target: DeleteTarget }> = [];
   const notDeleted: ExecutionResult[] = [];
 
-  let checkedCount = 0;
-  for (const task of tasks) {
-    if ((await waitWhilePaused(context)) === "cancelled") {
-      markPendingTasksCancelled(tasks, results, context);
-      return results;
-    }
-    checkedCount++;
-    // Emit progress every 10 items or on last item
-    if (checkedCount % 10 === 0 || checkedCount === tasks.length) {
-      emitStatus(context, `Checking assignments: ${checkedCount}/${tasks.length} items...`, "progress", "delete");
-    }
+  // Resolve up to DELETE_RESOLVE_CONCURRENCY tasks at the same time (GET requests only).
+  // mapInOrder starts the resolves in task order and gives the results by task index.
+  let cancelled = false;
+  let resolvedCount = 0;
+  const checks = await mapInOrder(
+    tasks,
+    DELETE_RESOLVE_CONCURRENCY,
+    async (task): Promise<DeleteCheck | undefined> => {
+      let check: DeleteCheck;
+      if (task.category === "conditionalAccess") {
+        // Conditional Access deletion must read the policy state again on the sequential path.
+        check = {
+          result: {
+            task,
+            success: false,
+            skipped: true,
+            skipKind: "blocked",
+            error: "Conditional Access deletion must use the sequential safety check",
+          },
+        };
+      } else {
+        try {
+          const resolution = await resolveDeleteTarget(task, context);
+          check =
+            resolution.action === "delete"
+              ? { target: resolution.target }
+              : { result: deleteResolutionResult(task, resolution, context.isPreview) };
+        } catch (error) {
+          if (!isRunCancelledError(error)) throw error;
+          cancelled = true;
+          return undefined;
+        }
+        if (context.shouldCancel?.()) {
+          cancelled = true;
+          return undefined;
+        }
+      }
 
-    if (task.category === "conditionalAccess") {
-      // Conditional Access deletion must read the policy state again on the sequential path.
-      notDeleted.push({
-        task,
-        success: false,
-        skipped: true,
-        skipKind: "blocked",
-        error: "Conditional Access deletion must use the sequential safety check",
-      });
-      continue;
+      resolvedCount++;
+      if (resolvedCount % 10 === 0 || resolvedCount === tasks.length) {
+        emitStatus(context, `Checking assignments: ${resolvedCount}/${tasks.length} items...`, "progress", "delete");
+      }
+      if (resolvedCount % 50 === 0 || resolvedCount === tasks.length) {
+        console.log(`[FastDelete] Resolved ${resolvedCount}/${tasks.length}`);
+      }
+      return check;
+    },
+    async () => {
+      if (!cancelled && (await waitWhilePaused(context)) === "cancelled") cancelled = true;
+      return !cancelled;
     }
-
-    let resolution: Awaited<ReturnType<typeof resolveDeleteTarget>>;
-    try {
-      resolution = await resolveDeleteTarget(task, context);
-    } catch (error) {
-      if (!isRunCancelledError(error)) throw error;
-      markPendingTasksCancelled(tasks, results, context);
-      return results;
-    }
-    if (context.shouldCancel?.()) {
-      markPendingTasksCancelled(tasks, results, context);
-      return results;
-    }
-    if (resolution.action === "delete") {
-      toDelete.push({ task, target: resolution.target });
-    } else {
-      notDeleted.push(deleteResolutionResult(task, resolution, context.isPreview));
-    }
+  );
+  if (cancelled) {
+    markPendingTasksCancelled(tasks, results, context);
+    return results;
+  }
+  for (const [index, check] of checks.entries()) {
+    if (!check) continue;
+    if ("target" in check) toDelete.push({ task: tasks[index], target: check.target });
+    else notDeleted.push(check.result);
   }
 
   console.log(`[FastDelete] ${toDelete.length} to delete, ${notDeleted.length} not deleted`);
@@ -1406,6 +1451,7 @@ export async function executeDeletesInParallel(
     const { task } = result;
     task.startTime = checkTime;
     task.endTime = checkTime;
+    setTaskGraphError(task, result);
     if (result.skipped) {
       markTaskSkipped(task, result.skipKind, result.error);
       context.onTaskComplete?.(task);
@@ -1462,17 +1508,23 @@ export async function executeDeletesInParallel(
             task.endTime = new Date();
             context.onTaskComplete?.(task);
             return { task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" };
-          case "inUse":
+          case "inUse": {
+            const errorInfo = getGraphErrorInfo(outcome.error);
             markTaskSkipped(task, "blocked", outcome.reason);
+            setTaskGraphError(task, errorInfo);
             task.endTime = new Date();
             context.onTaskComplete?.(task);
-            return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason };
-          case "failed":
+            return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason, ...errorInfo };
+          }
+          case "failed": {
+            const errorInfo = getGraphErrorInfo(outcome.error);
             task.status = "failed";
             task.error = outcome.error.message;
+            setTaskGraphError(task, errorInfo);
             task.endTime = new Date();
             context.onTaskError?.(task, outcome.error);
-            return { task, success: false, skipped: false, error: outcome.error.message };
+            return { task, success: false, skipped: false, error: outcome.error.message, ...errorInfo };
+          }
         }
       })
     );
@@ -1494,8 +1546,9 @@ export async function executeDeletesInParallel(
       apiVersion: "beta",
     });
 
-    // Delay between batches (except for last batch); extra cooldown after throttling
-    if (i + parallelRequests < toDelete.length) {
+    // Delay between batches (except for last batch); extra cooldown after throttling.
+    // A preview sends no DELETE request, so it does not wait.
+    if (!context.isPreview && i + parallelRequests < toDelete.length) {
       const batchDelay = hadThrottling ? 5000 : delayBetweenBatches;
       if (hadThrottling) {
         console.log(`[FastDelete] Throttling detected - cooling down for ${batchDelay}ms before next batch`);

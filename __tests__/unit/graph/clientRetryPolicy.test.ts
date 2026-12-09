@@ -183,6 +183,7 @@ describe('GraphClient retry policy', () => {
 
   describe('POST action', () => {
     const FILE = '/deviceAppManagement/mobileApps/app-1/microsoft.graph.win32LobApp/contentVersions/1/files/file-1'
+    const CONTENT_VERSIONS = '/deviceAppManagement/mobileApps/app-1/microsoft.graph.win32LobApp/contentVersions'
 
     it.each(['renewUpload', 'commit'])('retries a 5xx on %s and returns the next response, without a create check', async (action) => {
       let posts = 0
@@ -233,6 +234,68 @@ describe('GraphClient retry policy', () => {
 
       await expect(client.postAction(`${FILE}/commit`, {})).rejects.toMatchObject({ status: 400 })
       expect(posts).toBe(1)
+    })
+
+    /** Intune's 400 body from run 48127398997. The zero operation ID made it look transient. */
+    function intune400(message: string) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: 'BadRequest',
+            message: JSON.stringify({
+              _version: 3,
+              Message: `${message} - Operation ID (for customer support): 00000000-0000-0000-0000-000000000000 - Activity ID: 11111111-1111-1111-1111-111111111111`,
+              CustomApiErrorPhrase: '',
+              RetryAfter: null,
+            }, null, 2),
+          },
+        },
+        { status: 400 }
+      )
+    }
+
+    it('does not retry the 400 that refuses a SAS renewal', async () => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta${FILE}/renewUpload`, () => {
+          posts++
+          return intune400("SAS renewal can not be started until status for SAS request or prior a renewal has transitioned to 'Success'.")
+        })
+      )
+      const { client, wait } = createClient()
+
+      await expect(client.postAction(`${FILE}/renewUpload`, {})).rejects.toMatchObject({ status: 400 })
+      expect(posts).toBe(1)
+      expect(wait).not.toHaveBeenCalled()
+    })
+
+    it('does not retry the 400 that says the first content version is not committed', async () => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta${CONTENT_VERSIONS}`, () => {
+          posts++
+          return intune400('The mobile app content cannot be updated before the first content version is committed.')
+        })
+      )
+      const { client, wait } = createClient()
+
+      await expect(client.postAction(CONTENT_VERSIONS, {})).rejects.toMatchObject({ status: 400 })
+      expect(posts).toBe(1)
+      expect(wait).not.toHaveBeenCalled()
+    })
+
+    it('still retries another 400 with the zero operation ID', async () => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta${FILE}/renewUpload`, () => {
+          posts++
+          return intune400('An internal server error has occurred.')
+        })
+      )
+      const { client } = createClient()
+
+      await expect(client.postAction(`${FILE}/renewUpload`, {})).rejects.toMatchObject({ status: 400 })
+      expect(posts).toBe(4)
     })
 
     it('stops when the run is cancelled during a retry wait', async () => {

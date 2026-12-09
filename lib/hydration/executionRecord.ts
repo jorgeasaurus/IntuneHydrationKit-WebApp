@@ -57,7 +57,10 @@ const taskBaseShape = {
   // Strict for the same reason: a retry pins the same WinGet version as the first attempt.
   wingetVersion: winGetVersionChoiceSchema.optional(),
   error: z.string().optional(),
+  errorStatus: z.number().int().optional(),
+  errorCode: z.string().optional(),
   warning: z.string().optional(),
+  attempts: z.number().int().positive().optional(),
   startTime: dateSchema.optional(),
   endTime: dateSchema.optional(),
 };

@@ -4,6 +4,7 @@ import {
   executeDeletesInParallel,
   isBatchableCategory,
 } from "@/lib/hydration/batchExecutor";
+import { DELETE_RESOLVE_CONCURRENCY } from "@/lib/hydration/deleteResolver";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import type { HydrationTask } from "@/types/hydration";
 import { serveCachedObjects } from "../../helpers/tenantObjectReads";
@@ -14,21 +15,21 @@ describe("executeDeletesInParallel", () => {
   });
 
   it("stops assignment checks when cancellation arrives during preparation", async () => {
-    const tasks: HydrationTask[] = ["One", "Two"].map((name) => ({
-      id: `baseline-${name.toLowerCase()}`,
+    const tasks: HydrationTask[] = Array.from({ length: DELETE_RESOLVE_CONCURRENCY + 2 }, (_, index) => ({
+      id: `baseline-${index}`,
       category: "baseline",
       operation: "delete",
-      itemName: `[IHD] Baseline ${name}`,
+      itemName: `[IHD] Baseline ${index}`,
       status: "pending",
     }));
-    let resolveAssignmentCheck!: (value: { value: unknown[] }) => void;
+    const pendingReads: Array<() => void> = [];
     let cancelled = false;
     const client = {
       delete: vi.fn(),
       get: vi.fn(
         () =>
           new Promise<{ value: unknown[] }>((resolve) => {
-            resolveAssignmentCheck = resolve;
+            pendingReads.push(() => resolve({ value: [] }));
           }),
       ),
       post: vi.fn(),
@@ -49,14 +50,17 @@ describe("executeDeletesInParallel", () => {
     };
 
     const execution = executeDeletesInParallel(tasks, context);
-    await vi.waitFor(() => expect(client.get).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(client.get).toHaveBeenCalledTimes(DELETE_RESOLVE_CONCURRENCY),
+    );
     cancelled = true;
-    resolveAssignmentCheck({ value: [] });
+    pendingReads.splice(0).forEach((resolveRead) => resolveRead());
     const results = await execution;
 
-    expect(client.get).toHaveBeenCalledTimes(1);
+    // The resolves in progress complete; no resolve starts after the cancel.
+    expect(client.get).toHaveBeenCalledTimes(DELETE_RESOLVE_CONCURRENCY);
     expect(client.delete).not.toHaveBeenCalled();
-    expect(results).toHaveLength(2);
+    expect(results).toHaveLength(tasks.length);
     expect(results.every((result) => result.skipKind === "cancelled")).toBe(
       true,
     );

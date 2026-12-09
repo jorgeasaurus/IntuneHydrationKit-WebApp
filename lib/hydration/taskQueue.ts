@@ -29,6 +29,8 @@ import {
   cacheTemplates,
   type TemplateLoadReport,
 } from "@/lib/templates/loader";
+import { getComplianceScriptDisplayName } from "@/lib/graph/compliance";
+import { isStrictPrefix } from "@/lib/utils/hydrationMarker";
 
 type TemplateItem = { displayName: string } & Record<string, unknown>;
 type QueueOptions = Omit<BuildTaskQueueOptions, "selectedCategories" | "operationMode">;
@@ -46,7 +48,8 @@ function attachAutopilotBrandingCustomization(
   const customization = options?.categorySelections?.win32Apps?.autopilotBranding;
   if (operationMode !== "create" || !customization) return tasks;
   return tasks.map((task) =>
-    task.category === "win32Apps" && task.itemName === Templates.AUTOPILOT_BRANDING_WIN32_APP.displayName
+    task.category === "win32Apps" &&
+    Templates.getWin32AppTemplateByName(task.itemName)?.id === Templates.AUTOPILOT_BRANDING_WIN32_APP.id
       ? { ...task, autopilotBranding: customization }
       : task,
   );
@@ -416,6 +419,15 @@ export async function buildTaskQueueAsync(
                 : undefined,
           status: "pending",
         });
+      }
+    }
+
+    // A strict prefix delete also removes the compliance script of each Custom Compliance
+    // template. Its task comes after the compliance policies, because they use the script.
+    if (category === "compliance" && operationMode === "delete" && isStrictPrefix()) {
+      for (const item of items) {
+        const itemName = getComplianceScriptDisplayName(item);
+        if (itemName) tasks.push({ id: `task-${taskId++}`, category, operation: operationMode, itemName, status: "pending" });
       }
     }
   }

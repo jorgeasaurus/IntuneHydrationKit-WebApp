@@ -114,7 +114,7 @@ describe("executeWin32AppTask for a customized Autopilot Branding app", () => {
     vi.unstubAllGlobals();
     sessionStorage.clear();
     mockGetWin32LobApps.mockResolvedValue([]);
-    mockCreateWin32AppFromPackage.mockResolvedValue({ id: "created-app", displayName: template.displayName });
+    mockCreateWin32AppFromPackage.mockResolvedValue({ app: { id: "created-app", displayName: template.displayName }, attempts: 1 });
   });
 
   it("uploads a package built in the browser with a truthful description and notes", async () => {

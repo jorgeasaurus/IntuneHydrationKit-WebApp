@@ -26,5 +26,28 @@
     "Organization.Read.All",
     "Policy.Read.All",
     "Policy.ReadWrite.ConditionalAccess"
-  ]
+  ],
+  "win32Upload": {
+    "terminalStateSuffixes": [
+      "Failed",
+      "TimedOut"
+    ],
+    "sameUrlAuthRetryDelaysMs": [
+      2000,
+      4000,
+      8000,
+      16000,
+      16000
+    ],
+    "appAttempts": 3,
+    "appRemovalWaitDelaysMs": [
+      2000,
+      4000,
+      8000,
+      16000,
+      30000
+    ],
+    "renewalRefusedMessage": "SAS renewal can not be started",
+    "contentNotCommittedMessage": "cannot be updated before the first content version is committed"
+  }
 }

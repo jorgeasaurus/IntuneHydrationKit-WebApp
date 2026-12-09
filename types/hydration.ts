@@ -125,7 +125,13 @@ interface HydrationTaskBase {
    */
   wingetVersion?: string;
   error?: string;
+  /** HTTP status of the Graph response that caused the failure or the blocked skip. */
+  errorStatus?: number;
+  /** Graph error code of that response. */
+  errorCode?: string;
   warning?: string;
+  /** Win32 app creates only: the apps that the create made, the published one included. */
+  attempts?: number;
   startTime?: Date;
   endTime?: Date;
 }

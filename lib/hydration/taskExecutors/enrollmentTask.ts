@@ -14,6 +14,7 @@ import {
   EnrollmentProfile,
 } from "@/lib/graph/enrollment";
 import { getCachedTemplates } from "@/lib/templates/loader";
+import { isRunVisibleName } from "@/lib/utils/hydrationMarker";
 import { hasODataUnsafeChars } from "../utils";
 
 function findEnrollmentTemplate(itemName: string): EnrollmentProfile | undefined {
@@ -54,9 +55,11 @@ export async function executeEnrollmentTask(
         (!settingsCatalogPolicies || settingsCatalogPolicies.length === 0) &&
         hasODataUnsafeChars(profileName)
       ) {
-        settingsCatalogPolicies = await client.getCollection<{ id: string; name: string; description?: string }>(
-          "/deviceManagement/configurationPolicies?$select=id,name,description"
-        );
+        settingsCatalogPolicies = (
+          await client.getCollection<{ id: string; name: string; description?: string }>(
+            "/deviceManagement/configurationPolicies?$select=id,name,description"
+          )
+        ).filter((policy) => isRunVisibleName(policy.name));
         context.cachedSettingsCatalogPolicies = settingsCatalogPolicies;
       }
 
