@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ExecutionContext, ExecutionResult, ActivityMessage } from "@/lib/hydration/types";
+import type { ExecutionContext, ExecutionResult } from "@/lib/hydration/types";
+import type { ActivityMessage } from "@/types/hydration";
 import type { HydrationTask } from "@/types/hydration";
 
 const {

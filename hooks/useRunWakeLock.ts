@@ -3,17 +3,16 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
   getExecutionState,
+  isWorkingExecutionPhase,
   subscribeExecutionState,
-  type ExecutionState,
+  type ExecutionPhase,
 } from "@/lib/hydration/executionStateStore";
 
-const WAKE_LOCK_PHASES: ReadonlySet<ExecutionState["phase"]> = new Set(["building", "running", "cancelling"]);
-
-function getPhase(): ExecutionState["phase"] {
+function getPhase(): ExecutionPhase {
   return getExecutionState().phase;
 }
 
-function getServerPhase(): ExecutionState["phase"] {
+function getServerPhase(): ExecutionPhase {
   return "idle";
 }
 
@@ -26,7 +25,7 @@ function getServerPhase(): ExecutionState["phase"] {
  */
 export function useRunWakeLock(): void {
   const phase = useSyncExternalStore(subscribeExecutionState, getPhase, getServerPhase);
-  const shouldHoldLock = WAKE_LOCK_PHASES.has(phase);
+  const shouldHoldLock = isWorkingExecutionPhase(phase);
 
   useEffect(() => {
     if (!shouldHoldLock || typeof navigator === "undefined" || !("wakeLock" in navigator)) return;

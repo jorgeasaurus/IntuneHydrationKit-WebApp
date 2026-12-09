@@ -160,6 +160,9 @@ describe("architecture module boundaries", () => {
         if ((file.startsWith("components/") || file.startsWith("hooks/")) && target.startsWith("app/")) {
           violations.push(`${file} -> ${target} (components/ and hooks/ must not import app/)`);
         }
+        if (file.startsWith("components/") && target === "lib/hydration/types.ts") {
+          violations.push(`${file} -> ${target} (components/ must not import internal lib/hydration/types.ts)`);
+        }
       }
     }
 

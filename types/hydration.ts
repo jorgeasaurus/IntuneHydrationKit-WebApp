@@ -47,6 +47,26 @@ export const REPORTABLE_EXECUTION_OUTCOMES = [
   "cancelled",
 ] as const;
 
+export const ACTIVITY_MESSAGE_TYPES = [
+  "info",
+  "progress",
+  "success",
+  "warning",
+  "error",
+] as const;
+
+export type ActivityMessageType = (typeof ACTIVITY_MESSAGE_TYPES)[number];
+
+/** Activity message shown in the execution dashboard log. */
+export interface ActivityMessage {
+  id: string;
+  timestamp: Date;
+  message: string;
+  type: ActivityMessageType;
+  /** Optional category for grouping (for example "prefetch", "delete", "create"). */
+  category?: string;
+}
+
 export type ExecutionOutcome = (typeof EXECUTION_OUTCOMES)[number];
 export type ReportableExecutionOutcome = (typeof REPORTABLE_EXECUTION_OUTCOMES)[number];
 

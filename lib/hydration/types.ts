@@ -4,7 +4,7 @@
  */
 
 import type { GraphClient } from "@/lib/graph/client";
-import type { HydrationTask, OperationMode, BatchProgress, TaskCategory, CISCategoryId, BaselineSelection, CategorySelections, SkipKind } from "@/types/hydration";
+import type { ActivityMessage, HydrationTask, OperationMode, BatchProgress, TaskCategory, CISCategoryId, BaselineSelection, CategorySelections, SkipKind } from "@/types/hydration";
 import type {
   DeviceGroup,
   DeviceFilter,
@@ -13,28 +13,6 @@ import type {
 import type { BaselinePolicy } from "@/lib/templates/loader";
 import type { Win32LobApp } from "@/lib/graph/win32Apps";
 import type { TenantNotificationTemplate } from "@/lib/graph/notifications";
-
-export const ACTIVITY_MESSAGE_TYPES = [
-  "info",
-  "progress",
-  "success",
-  "warning",
-  "error",
-] as const;
-
-export type ActivityMessageType = (typeof ACTIVITY_MESSAGE_TYPES)[number];
-
-/**
- * Activity message for status updates
- */
-export interface ActivityMessage {
-  id: string;
-  timestamp: Date;
-  message: string;
-  type: ActivityMessageType;
-  /** Optional category for grouping (e.g., "prefetch", "delete", "create") */
-  category?: string;
-}
 
 /**
  * Task execution context

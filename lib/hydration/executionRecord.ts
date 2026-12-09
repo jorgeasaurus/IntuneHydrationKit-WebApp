@@ -5,11 +5,11 @@ import {
 } from "@/lib/storageKeys";
 import { deriveExecutionOutcome } from "@/lib/hydration/executionOutcome";
 import { summaryMatchesExecution } from "@/lib/hydration/reporter";
-import { ACTIVITY_MESSAGE_TYPES } from "@/lib/hydration/types";
 import { runLicensesSchema, runScopeSchema } from "@/lib/hydration/runScope";
 import { autopilotBrandingCustomizationSchema } from "@/lib/win32/autopilotBrandingConfig";
 import { winGetVersionChoiceSchema } from "@/lib/winget/versionCatalog";
 import {
+  ACTIVITY_MESSAGE_TYPES,
   CLOUD_ENVIRONMENTS,
   OPERATION_MODES,
   NON_SKIPPED_TASK_STATUSES,

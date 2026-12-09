@@ -6,7 +6,8 @@ import oibManifest from '@/public/IntuneTemplates/OpenIntuneBaseline/manifest.js
 import type { BatchProgress, HydrationSummary, HydrationTask, WizardState } from '@/types/hydration'
 import type { AppSettings } from '@/types/hydration'
 import type { PrerequisiteCheckResult } from '@/types/prerequisites'
-import type { ActivityMessage, ExecutionContext } from '@/lib/hydration/types'
+import type { ExecutionContext } from '@/lib/hydration/types'
+import type { ActivityMessage } from '@/types/hydration'
 
 const {
   mockUseWizardState,

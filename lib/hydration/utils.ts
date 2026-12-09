@@ -12,8 +12,8 @@ import {
   type BaselinePolicy,
   type CISBaselinePolicy,
 } from "@/lib/templates/loader";
-import type { HydrationTask } from "@/types/hydration";
-import type { ActivityMessage, CISPolicyType, ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
+import type { ActivityMessage, HydrationTask } from "@/types/hydration";
+import type { CISPolicyType, ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { markTaskSkipped } from "./taskTransitions";
 
 export const LICENSE_SKIP_REASONS = {

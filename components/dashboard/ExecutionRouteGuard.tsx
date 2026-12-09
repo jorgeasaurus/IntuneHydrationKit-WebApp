@@ -4,7 +4,12 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useIsAuthenticated, useMsal } from "@azure/msal-react";
 import { isLeavingForSignOut } from "@/lib/auth/sessionEvents";
-import { getExecutionState, resetExecutionSession, subscribeExecutionState } from "@/lib/hydration/executionStateStore";
+import {
+  getExecutionState,
+  isActiveExecutionPhase,
+  resetExecutionSession,
+  subscribeExecutionState,
+} from "@/lib/hydration/executionStateStore";
 
 interface ExecutionRouteGuardProps {
   children: ReactNode;
@@ -25,12 +30,7 @@ export function ExecutionRouteGuard({ children }: ExecutionRouteGuardProps): Rea
     configuration.tenantId === account.tenantId,
   );
   const mustDiscard = Boolean(configuration && (!isAuthenticated || (account && !ownerMatches)));
-  const isActive =
-    ownerMatches &&
-    (executionState.phase === "building" ||
-      executionState.phase === "running" ||
-      executionState.phase === "paused" ||
-      executionState.phase === "cancelling");
+  const isActive = ownerMatches && isActiveExecutionPhase(executionState.phase);
   const shouldReturnToDashboard = isActive && pathname !== "/dashboard";
 
   useEffect(() => {

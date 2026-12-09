@@ -21,7 +21,7 @@ import { useRunCompletionNotification } from "@/hooks/useRunCompletionNotificati
 import { useRunWakeLock } from "@/hooks/useRunWakeLock";
 import { useSettings } from "@/hooks/useSettings";
 import { getCreatedObjectLinks, type PortalLink } from "@/lib/utils/portalLinks";
-import type { ActivityMessage } from "@/lib/hydration/types";
+import type { ActivityMessage } from "@/types/hydration";
 import type { ExecutionState } from "@/lib/hydration/executionStateStore";
 import type {
   BatchProgress,

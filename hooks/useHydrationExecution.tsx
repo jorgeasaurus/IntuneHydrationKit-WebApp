@@ -6,7 +6,7 @@ import { createGraphClient } from "@/lib/graph/client";
 import { executeTasks } from "@/lib/hydration/engine";
 import { buildTaskQueueAsync, getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
 import type { ExecutionContext } from "@/lib/hydration/types";
-import { ActivityMessage } from "@/lib/hydration/types";
+import type { ActivityMessage } from "@/types/hydration";
 import { createSummary } from "@/lib/hydration/reporter";
 import { useWizardState } from "./useWizardState";
 import { getBatchConfig } from "@/lib/config/batchConfig";

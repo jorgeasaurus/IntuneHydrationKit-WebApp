@@ -1,7 +1,7 @@
 import { subscribeSignOut } from "@/lib/auth/sessionEvents";
-import type { ActivityMessage } from "@/lib/hydration/types";
 import type { RunLicenses, RunScope } from "@/lib/hydration/runScope";
 import type {
+  ActivityMessage,
   BatchProgress,
   CloudEnvironment,
   ExecutionOutcome,
@@ -9,6 +9,23 @@ import type {
   HydrationTask,
   OperationMode,
 } from "@/types/hydration";
+
+export type ExecutionPhase = "idle" | "building" | "running" | "paused" | "cancelling" | "completed";
+
+/** True while a run is active in any non-terminal phase (building, running, paused, cancelling). */
+export function isActiveExecutionPhase(phase: ExecutionPhase): boolean {
+  return phase !== "idle" && phase !== "completed";
+}
+
+/** True while a run actively performs work (building, running, cancelling). A paused run is not working. */
+export function isWorkingExecutionPhase(phase: ExecutionPhase): boolean {
+  return phase === "building" || phase === "running" || phase === "cancelling";
+}
+
+/** True while tasks are executing or paused after queue build (running, paused, cancelling). */
+export function isRunningExecutionPhase(phase: ExecutionPhase): boolean {
+  return phase === "running" || phase === "paused" || phase === "cancelling";
+}
 
 export interface ExecutionRunConfiguration {
   tenantId: string;
@@ -29,7 +46,7 @@ export interface ExecutionState {
   runId: number | null;
   configuration: ExecutionRunConfiguration | null;
   tasks: HydrationTask[];
-  phase: "idle" | "building" | "running" | "paused" | "cancelling" | "completed";
+  phase: ExecutionPhase;
   startTime: Date | null;
   endTime: Date | null;
   summary: HydrationSummary | null;

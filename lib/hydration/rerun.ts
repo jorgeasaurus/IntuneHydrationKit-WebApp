@@ -8,12 +8,15 @@
  */
 
 import { isExecutionCheckpoint, type ExecutionRecord } from "@/lib/hydration/executionRecord";
-import type { ExecutionRunConfiguration, ExecutionState } from "@/lib/hydration/executionStateStore";
+import {
+  isActiveExecutionPhase,
+  type ExecutionRunConfiguration,
+  type ExecutionState,
+} from "@/lib/hydration/executionStateStore";
 import type { RunScope } from "@/lib/hydration/runScope";
 import type { RunLockState } from "@/lib/hydration/runLock";
 import { buildTaskQueueAsync, getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
-import type { ActivityMessage } from "@/lib/hydration/types";
-import type { CloudEnvironment, HydrationTask, OperationMode } from "@/types/hydration";
+import type { ActivityMessage, CloudEnvironment, HydrationTask, OperationMode } from "@/types/hydration";
 
 export type RerunKind = "retry" | "resume" | "live";
 
@@ -154,7 +157,7 @@ export function getRerunAvailability({
   const source: RerunSource | null =
     restoredRecord ??
     (phase === "completed" && liveRun.configuration ? { ...liveRun.configuration, tasks: liveRun.tasks } : null);
-  const isRunActive = phase !== "idle" && phase !== "completed";
+  const isRunActive = isActiveExecutionPhase(phase);
   const disabledReason = !source
     ? null
     : isRunActive

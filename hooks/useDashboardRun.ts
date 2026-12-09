@@ -11,13 +11,20 @@ import {
   clearHydrationSession,
   isExecutionCheckpoint,
   readExecutionRecord,
-  writeExecutionRecord,
   type ExecutionRecord,
 } from "@/lib/hydration/executionRecord";
 import { getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
-import type { CloudEnvironment, ExecutionOutcome, HydrationSummary, HydrationTask, OperationMode, WizardState } from "@/types/hydration";
-import { getExecutionState, type ExecutionState } from "@/lib/hydration/executionStateStore";
-import { prepareRestoredRecord, startRunCheckpoints } from "@/lib/hydration/runCheckpoint";
+import type { ActivityMessage, CloudEnvironment, ExecutionOutcome, HydrationSummary, HydrationTask, OperationMode, WizardState } from "@/types/hydration";
+import {
+  getExecutionState,
+  isActiveExecutionPhase,
+  type ExecutionState,
+} from "@/lib/hydration/executionStateStore";
+import {
+  persistTerminalRecord,
+  prepareRestoredRecord,
+  startRunCheckpoints,
+} from "@/lib/hydration/runCheckpoint";
 import { claimRunLock, watchRunLock, type RunLockState } from "@/lib/hydration/runLock";
 import { downloadReport, generateJSONReport, generateReportFilename } from "@/lib/hydration/reporter";
 import { formatFileTimestamp } from "@/lib/utils/dateFormat";
@@ -29,7 +36,6 @@ import {
   getSavedRecordAction,
   type RerunKind,
 } from "@/lib/hydration/rerun";
-import type { ActivityMessage } from "@/lib/hydration/types";
 
 interface DashboardRun {
   tenantId?: string;
@@ -190,41 +196,20 @@ export function useDashboardRun() {
   }, [hasCheckedRecord, hasForeignInterruptedRun, restoredRecord, router, phase, startExecution, state.confirmed]);
 
   useEffect(() => {
-    if (!isCompleted || !outcome || !endTime || !configuration) return;
-    const baseRecord = {
-      tenantId: configuration.tenantId,
-      homeAccountId: configuration.homeAccountId,
-      tenantName: configuration.tenantName,
-      cloudEnvironment: configuration.cloudEnvironment,
-      operationMode: configuration.operationMode,
-      isPreview: configuration.isPreview,
-      selectedObjectCount: configuration.selectedObjectCount,
-      scope: configuration.scope,
-      licenses: configuration.licenses,
+    if (!isCompleted) return;
+    persistTerminalRecord(sessionStorage, {
+      phase,
+      configuration,
       tasks,
       activityLog,
       startTime,
       endTime,
       pausedMs,
-    };
-    if (outcome === "failed") {
-      if (!fatalError) return;
-      writeExecutionRecord(sessionStorage, {
-        ...baseRecord,
-        outcome,
-        summary: null,
-        fatalError,
-      });
-      return;
-    }
-    if (!summary || !startTime) return;
-    writeExecutionRecord(sessionStorage, {
-      ...baseRecord,
       outcome,
       summary,
-      fatalError: null,
+      fatalError,
     });
-  }, [activityLog, endTime, fatalError, isCompleted, outcome, pausedMs, startTime, configuration, summary, tasks]);
+  }, [activityLog, endTime, fatalError, isCompleted, outcome, pausedMs, phase, startTime, configuration, summary, tasks]);
 
   const displayRun = restoredRecord ? getRestoredDashboardRun(restoredRecord) : getLiveDashboardRun(execution, state);
   const displayCompleted = Boolean(restoredRecord) || isCompleted;
@@ -313,7 +298,7 @@ export function useDashboardRun() {
     if (claim.state !== "claimed") setLockCheck({ tenantId: source.tenantId, state: currentLockState });
     if (getRunLockBlockReason(kind, currentLockState)) return;
     const currentPhase = getExecutionState().phase;
-    if (currentPhase !== "idle" && currentPhase !== "completed") {
+    if (isActiveExecutionPhase(currentPhase)) {
       release?.();
       return;
     }

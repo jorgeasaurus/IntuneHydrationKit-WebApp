@@ -8,7 +8,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useWizardState } from "@/hooks/useWizardState";
 import type { WizardState } from "@/types/hydration";
 import { clearExecutionRecord } from "@/lib/hydration/executionRecord";
-import { getExecutionState, resetExecutionSession, subscribeExecutionState } from "@/lib/hydration/executionStateStore";
+import {
+  getExecutionState,
+  isActiveExecutionPhase,
+  resetExecutionSession,
+  subscribeExecutionState,
+} from "@/lib/hydration/executionStateStore";
 import { SensitiveData } from "@/components/SensitiveData";
 import { BaselineChangeReview } from "@/components/wizard/BaselineChangeReview";
 import { ExecutionApprovalCard } from "@/components/wizard/ExecutionApprovalCard";
@@ -135,7 +140,7 @@ export function ReviewConfirm(): React.JSX.Element {
   const [existingObjects, setExistingObjects] = useState<ExistingObjectsState>(INITIAL_EXISTING_OBJECTS_STATE);
   const router = useRouter();
   const executionState = useSyncExternalStore(subscribeExecutionState, getExecutionState, getExecutionState);
-  const hasActiveExecution = executionState.phase !== "idle" && executionState.phase !== "completed";
+  const hasActiveExecution = isActiveExecutionPhase(executionState.phase);
   const hasVisibleActiveExecution = hasActiveExecution && executionState.configuration !== null;
 
   function handleStart(): void {
