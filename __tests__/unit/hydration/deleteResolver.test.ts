@@ -275,6 +275,17 @@ describe("device filter that assignments use", () => {
     expect(result).toMatchObject({ success: false, skipped: false });
   });
 
+  it("fails when the in-use text comes with a status other than 400", async () => {
+    const context = createContext({
+      cachedFilters: [{ id: "used-id", displayName: "[IHD] Used", description: MARKER }] as never,
+    });
+    vi.mocked(context.client.delete).mockRejectedValue(inUseError(403, IN_USE_MESSAGE.replace("[400]", "[403]")));
+
+    const result = await executeDeleteTask(createTask("filters", "[IHD] Used"), context);
+
+    expect(result).toMatchObject({ success: false, skipped: false, errorStatus: 403 });
+  });
+
   it("still fails when the same text comes from another object type", async () => {
     const context = createContext({
       cachedIntuneGroups: [{ id: "group-id", displayName: "[IHD] Group", description: MARKER }] as never,
