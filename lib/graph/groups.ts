@@ -158,6 +158,6 @@ export async function createGroupWithServicePrincipalOwner(
     console.warn(`[Groups] Create with owner refused for "${group.displayName}". Creating the group without the owner.`, error);
   }
 
-  const created = await client.post<DeviceGroup>("/groups", group, "v1.0");
+  const created = await client.post<DeviceGroup>("/groups", group, "v1.0", isCreatedGroup);
   return { group: created, ownerError: await addOwner(client, created.id!, ownerUrl) };
 }
