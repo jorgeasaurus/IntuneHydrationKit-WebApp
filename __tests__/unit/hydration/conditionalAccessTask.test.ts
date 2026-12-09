@@ -32,6 +32,11 @@ function createClient() {
   } as unknown as ExecutionContext["client"];
 }
 
+/** The error shape that GraphClient throws: the status in front of the message and on the error. */
+function graphError(status: number, message: string): Error {
+  return Object.assign(new Error(`[${status}] ${message}`), { status });
+}
+
 function createTask(itemName: string, operation: HydrationTask["operation"] = "create"): HydrationTask {
   return {
     id: `${operation}-${itemName}`,
@@ -120,18 +125,81 @@ describe("executeConditionalAccessTask", () => {
     ]);
 
     mockCreateConditionalAccessPolicy.mockRejectedValueOnce(
-      new Error("[400] 1267: Cannot create or update Conditional Access policies that target agents. This capability requires a Microsoft Agent 365 or Microsoft 365 E7 license.")
+      graphError(400, "1267: Cannot create or update Conditional Access policies that target agents. This capability requires a Microsoft Agent 365 or Microsoft 365 E7 license.")
     );
     await expect(executeConditionalAccessTask(createTask(policyName), context)).resolves.toMatchObject({
       success: false,
       skipped: true,
       skipKind: "blocked",
       error: "Requires a Microsoft Agent 365 or Microsoft 365 E7 license",
+      errorStatus: 400,
     });
     expect(context.cachedConditionalAccessPolicies).toEqual([]);
 
-    mockCreateConditionalAccessPolicy.mockRejectedValueOnce(new Error("[403] Insufficient privileges"));
+    mockCreateConditionalAccessPolicy.mockRejectedValueOnce(graphError(403, "Insufficient privileges"));
     await expect(executeConditionalAccessTask(createTask(policyName), context)).rejects.toThrow("Insufficient privileges");
+  });
+
+  describe("refusal texts (the same rule as the module: only a 400 response is a refusal)", () => {
+    const policyName = "[IHD] Block all agent identities from accessing resources";
+    const REFUSALS = [
+      [
+        "1267: Cannot create or update Conditional Access policies that target agents. This capability requires a Microsoft Agent 365 or Microsoft 365 E7 license.",
+        "Requires a Microsoft Agent 365 or Microsoft 365 E7 license",
+      ],
+      [
+        "1342: Targeting 'AllAgentIdUsers' in the users condition is no longer supported.",
+        "Microsoft Graph no longer accepts the 'AllAgentIdUsers' users condition that this template uses, so the policy cannot be created until the template is updated",
+      ],
+      [
+        "1101: The tenant must be explicitly authorized to use the private preview feature: AccountRecovery.",
+        "Requires tenant authorization for Microsoft Graph private preview feature: AccountRecovery",
+      ],
+    ] as const;
+
+    function refusalContext(): ExecutionContext {
+      mockGetCachedTemplates.mockReturnValue([
+        { displayName: policyName, state: "disabled", conditions: {}, grantControls: { operator: "OR", builtInControls: ["block"] } },
+      ]);
+      return {
+        client: createClient(),
+        operationMode: "create",
+        isPreview: false,
+        stopOnFirstError: false,
+        hasConditionalAccessLicense: true,
+        hasPremiumP2License: true,
+        cachedConditionalAccessPolicies: [],
+      };
+    }
+
+    it.each(REFUSALS)("skips a 400 refusal as blocked: %s", async (message, reason) => {
+      mockCreateConditionalAccessPolicy.mockRejectedValueOnce(graphError(400, message));
+
+      await expect(executeConditionalAccessTask(createTask(policyName), refusalContext())).resolves.toMatchObject({
+        success: false,
+        skipped: true,
+        skipKind: "blocked",
+        error: reason,
+        errorStatus: 400,
+      });
+    });
+
+    it.each(REFUSALS.flatMap(([message]) => [403, 404].map((status) => [status, message] as const)))(
+      "fails (rethrows) a refusal text with status %i: %s",
+      async (status, message) => {
+        const error = graphError(status, message);
+        mockCreateConditionalAccessPolicy.mockRejectedValueOnce(error);
+
+        await expect(executeConditionalAccessTask(createTask(policyName), refusalContext())).rejects.toBe(error);
+      }
+    );
+
+    it.each(REFUSALS)("fails (rethrows) a refusal text without a status: %s", async (message) => {
+      const error = new Error(`[400] ${message}`);
+      mockCreateConditionalAccessPolicy.mockRejectedValueOnce(error);
+
+      await expect(executeConditionalAccessTask(createTask(policyName), refusalContext())).rejects.toBe(error);
+    });
   });
 
   it("skips create when a kit policy with the other marker format exists", async () => {

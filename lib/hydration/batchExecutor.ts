@@ -370,11 +370,7 @@ async function buildBaselineRequestBody(
   // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
   // DriverUpdateProfiles, and V2Compliance.
   // App Protection baselines need the dedicated sequential create path.
-  if (
-    policyType === "Unsupported" ||
-    policyType === "V1Compliance" ||
-    policyType === "AppProtection"
-  ) {
+  if (policyType === "V1Compliance" || policyType === "AppProtection") {
     console.log(`[BatchExecutor] Skipping "${policyName}" - unsupported type for batching: ${policyType}`);
     return null;
   }
@@ -451,7 +447,7 @@ async function buildCISBaselineRequestBody(
 
   // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
   // SecurityIntent, and V2Compliance
-  if (policyType === "Unsupported" || policyType === "V1Compliance") {
+  if (policyType === "V1Compliance") {
     return null;
   }
 
@@ -983,12 +979,16 @@ async function executeBatchGroup(
           if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
             logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
           }
+          // Only a 400 response is a tenant refusal, as in the module (Get-TenantRefusalSkipReason).
           const privatePreviewFeatureName = getPrivatePreviewFeatureName(error);
-          const skipReason = privatePreviewFeatureName
-            ? getPrivatePreviewSkipReason(privatePreviewFeatureName)
-            : task.category === "conditionalAccess"
-              ? getConditionalAccessBlockReason(error)
-              : null;
+          const skipReason =
+            response.status !== 400
+              ? null
+              : privatePreviewFeatureName
+                ? getPrivatePreviewSkipReason(privatePreviewFeatureName)
+                : task.category === "conditionalAccess"
+                  ? getConditionalAccessBlockReason(error)
+                  : null;
           const errorInfo = getGraphErrorInfo(error);
           if (skipReason) {
             markTaskSkipped(task, "blocked", skipReason);

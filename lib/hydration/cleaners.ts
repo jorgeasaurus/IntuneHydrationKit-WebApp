@@ -103,8 +103,8 @@ export function cleanSettingsCatalogPolicy(policy: Record<string, unknown>): Rec
 }
 
 /**
- * Recursively clean an object by removing OData metadata and other fields that Graph API rejects
- * Keeps @odata.type but removes all other @odata.* properties, ids, timestamps, etc.
+ * Recursively remove read-only fields, IDs, timestamps, and OData metadata that Graph API rejects.
+ * Keep `@odata.type` and `*@odata.bind` properties at any depth.
  */
 export function cleanPolicyRecursively(obj: unknown): unknown {
   if (obj === null || obj === undefined) {
@@ -155,8 +155,8 @@ export function cleanPolicyRecursively(obj: unknown): unknown {
         continue;
       }
 
-      // Skip any property containing @odata. (except @odata.type)
-      if (/@odata\./.test(key) && key !== "@odata.type") {
+      // Remove @odata.* metadata except @odata.type and *@odata.bind
+      if (/@odata\./.test(key) && key !== "@odata.type" && !key.endsWith("@odata.bind")) {
         continue;
       }
 

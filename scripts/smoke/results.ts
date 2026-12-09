@@ -233,7 +233,7 @@ function isInUseReason(reason: string): boolean {
 }
 
 function blockedOutcome(reason: string): SmokeOutcome {
-  if (GATED_REASONS.has(reason) || reason.startsWith(PRIVATE_PREVIEW_REASON_START) || reason.startsWith("Unsupported policy type:")) {
+  if (GATED_REASONS.has(reason) || reason.startsWith(PRIVATE_PREVIEW_REASON_START)) {
     return "skipped-gated";
   }
   return isInUseReason(reason) ? "skipped-inuse" : "skipped-other";
@@ -257,6 +257,9 @@ export function getSmokeOutcome(task: HydrationTask, isPreview: boolean): SmokeO
   }
 }
 
+// GraphClient puts "[<status>] " in front of each single-request error message
+// ("[400] 1267: ..."), so the regex accepts that prefix. The module's Get-SmokeSubCode does not
+// accept it, because no module result Status has the prefix.
 const SUB_CODE = /^\s*(?:\[\d+\]\s*)?(\d{3,5})\s*:/;
 
 export function getSubCode(message: string | undefined): string | null {

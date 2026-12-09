@@ -154,8 +154,7 @@ export type CISPolicyType =
   | "DeviceConfiguration"       // deviceConfigurations - OMA-URI custom policies
   | "GroupPolicyConfiguration"  // groupPolicyConfigurations - Administrative Templates / ADMX
   | "DriverUpdateProfiles"      // windowsDriverUpdateProfiles - Driver update profiles
-  | "SecurityIntent"            // intents - Security baseline intents (deprecated)
-  | "Unsupported";              // Policy type not supported for creation
+  | "SecurityIntent";           // intents - Security baseline intents (deprecated)
 
 /**
  * Options for building the task queue

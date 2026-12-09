@@ -347,7 +347,7 @@ describe("smoke runner", () => {
     expectIsolation(run);
 
     expect(run.phases.create.results.items.map((item) => [item.templatePath, item.outcome])).toEqual(
-      samples.map((sample) => [`CISBaselines/${sample.path}`, sample.policyType === "Unsupported" ? "skipped-gated" : "created"])
+      samples.map((sample) => [`CISBaselines/${sample.path}`, "created"])
     );
     expect(createdCategories(run.phases.create)).toEqual(new Set(["cisBaselines"]));
   }, 180_000);
@@ -606,7 +606,6 @@ describe("smoke runner", () => {
       [AGENT_LICENSE_SKIP_REASON, "skipped-gated"],
       [RETIRED_AGENT_CONDITION_SKIP_REASON, "skipped-gated"],
       [getPrivatePreviewSkipReason("SecureAccountRecovery"), "skipped-gated"],
-      ["Unsupported policy type: #microsoft.graph.deviceManagementIntent. Security Intents require template instance creation.", "skipped-gated"],
     ])("a blocked skip for %j is %s, also as a preview", (reason, outcome) => {
       expect(getSmokeOutcome(blocked(reason), false)).toBe(outcome);
       expect(getSmokeOutcome(blocked(`Would skip: ${reason}`), true)).toBe(outcome);

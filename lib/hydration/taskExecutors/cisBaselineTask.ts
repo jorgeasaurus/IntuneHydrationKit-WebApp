@@ -81,22 +81,6 @@ export async function executeCISBaselineTask(
   if (mode === "create") {
     try {
       switch (policyType) {
-        case "Unsupported":
-          // Security Intents and other unsupported types
-          console.log(`[CIS Baseline Task] Skipping unsupported policy type: "${policyName}" (@odata.type: ${odataType})`);
-          // Provide specific error message based on policy type
-          let unsupportedReason = "This policy type is not supported for automated creation.";
-          if (odataType.includes("devicemanagementintent")) {
-            unsupportedReason = "Security Intents require template instance creation. Please create manually in Intune.";
-          }
-          return {
-            task,
-            success: true,
-            skipped: true,
-            skipKind: "blocked",
-            error: `Unsupported policy type: ${odataType}. ${unsupportedReason}`
-          };
-
         case "GroupPolicyConfiguration": {
           const groupPolicyConfigurations = requireTenantCache(context, "cachedGroupPolicyConfigurations");
           if (findExistingByName(groupPolicyConfigurations, policyName, (policy) => policy.displayName)) {
