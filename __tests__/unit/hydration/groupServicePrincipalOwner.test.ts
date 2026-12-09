@@ -74,6 +74,7 @@ function serveTenant(options: {
   addOwner?: Array<() => Response>;
   /** Groups that GET /groups lists, for the lookup after a create whose response was lost. */
   groups?: Json[];
+  groupByIdDescription?: string;
   owners?: () => Response;
 } = {}): Sent[] {
   const sent: Sent[] = [];
@@ -121,7 +122,11 @@ function serveTenant(options: {
     }),
     http.get(`${GRAPH_BASE}/v1.0/groups/:id`, async ({ request, params }) => {
       await record(request);
-      return HttpResponse.json({ id: params.id, displayName: PREPARATION, description: "d Imported by Intune Hydration Kit" });
+      return HttpResponse.json({
+        id: params.id,
+        displayName: PREPARATION,
+        description: options.groupByIdDescription ?? "d Imported by Intune Hydration Kit",
+      });
     }),
     http.delete(`${GRAPH_BASE}/:version/groups/:id`, async ({ request }) => {
       await record(request);
@@ -216,7 +221,7 @@ describe("group that needs the Intune Provisioning Client service principal as a
         body: {
           "@odata.type": "#microsoft.graph.group",
           displayName: PREPARATION,
-          description: "d Imported by Intune Hydration Kit",
+          description: "d - Imported by Intune Hydration Kit",
           groupTypes: [],
           mailEnabled: false,
           mailNickname: "IHDWindowsAutopilotdevicepreparation",
@@ -556,6 +561,25 @@ describe("group that needs the Intune Provisioning Client service principal as a
       expect(tasks[0].warning).toBeUndefined();
     });
 
+    it.each([
+      ["old space-separated marker", "d Imported by Intune Hydration Kit"],
+      ["new hyphen-separated marker", "d - Imported by Intune Hydration Kit"],
+      ["legacy hyphenated marker", "d Imported by Intune-Hydration-Kit"],
+    ])("recovers a group with the %s and adds the owner", async (_label, description) => {
+      const sent = serveTenant({ createGroup: [refused(500)], groups: [{ ...RECOVERED, description }] });
+      const tasks = [task(PREPARATION)];
+
+      await execute(tasks, context());
+
+      expect(groupCreates(sent)).toHaveLength(1);
+      expect(ownerReads(sent).map((request) => request.url)).toEqual(["/v1.0/groups/recovered-group/owners?$select=id"]);
+      expect(ownerAdds(sent)).toEqual([
+        { method: "POST", url: "/v1.0/groups/recovered-group/owners/$ref", body: { "@odata.id": OWNER_URL } },
+      ]);
+      expect(tasks[0]).toMatchObject({ status: "success", createdObject: { id: "recovered-group" } });
+      expect(tasks[0].warning).toBeUndefined();
+    });
+
     it("does not take a group with the same name and no hydration marker", async () => {
       const sent = serveTenant({ createGroup: [refused(500)], groups: [{ ...RECOVERED, description: "Made by an administrator" }] });
       const tasks = [task(PREPARATION)];
@@ -585,6 +609,39 @@ describe("group that needs the Intune Provisioning Client service principal as a
       errorCode: "Authorization_RequestDenied",
     });
     expect(tasks[0].warning).toBeUndefined();
+  });
+
+  it.each([
+    ["old space-separated marker", "d Imported by Intune Hydration Kit"],
+    ["new hyphen-separated marker", "d - Imported by Intune Hydration Kit"],
+    ["legacy hyphenated marker", "d Imported by Intune-Hydration-Kit"],
+  ])("recognizes and deletes a group with the %s", async (_label, description) => {
+    const sent = serveTenant({ groupByIdDescription: description });
+    const tasks = [task(PREPARATION, "delete")];
+
+    await execute(tasks, context({
+      operationMode: "delete",
+      cachedIntuneGroups: [{ ...EXISTING_GROUP, description }],
+    }));
+
+    expect(servicePrincipalRequests(sent)).toEqual([]);
+    expect(sent.filter((request) => request.method !== "GET")).toEqual([
+      { method: "DELETE", url: "/v1.0/groups/existing-group", body: undefined },
+    ]);
+    expect(tasks[0].status).toBe("success");
+  });
+
+  it("blocks deletion of a group without a hydration marker", async () => {
+    const sent = serveTenant({ groupByIdDescription: "Made by an administrator" });
+    const tasks = [task(PREPARATION, "delete")];
+
+    await execute(tasks, context({
+      operationMode: "delete",
+      cachedIntuneGroups: [{ ...EXISTING_GROUP, description: "Made by an administrator" }],
+    }));
+
+    expect(sent.filter((request) => request.method !== "GET")).toEqual([]);
+    expect(tasks[0]).toMatchObject({ status: "skipped", skipKind: "blocked" });
   });
 
   // The next four tests are guards. They pass before and after the change.
