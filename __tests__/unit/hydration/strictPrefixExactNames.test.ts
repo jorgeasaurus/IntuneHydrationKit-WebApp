@@ -5,8 +5,10 @@ import { OUTCOME_UNKNOWN_NOT_FOUND, createGraphClient, type GraphClient } from "
 import { compliancePolicyExists, findComplianceScriptForDelete } from "@/lib/graph/compliance";
 import { enrollmentProfileExists, findEnrollmentProfileForDelete } from "@/lib/graph/enrollment";
 import { resolveDeleteTarget } from "@/lib/hydration/deleteResolver";
+import { executeTasks } from "@/lib/hydration/engine";
 import { createDriverUpdateProfile } from "@/lib/hydration/policyCreators";
 import type { ExecutionContext } from "@/lib/hydration/types";
+import { cacheTemplates, clearCategoryCache } from "@/lib/templates/loader";
 import { HYDRATION_MARKER, configureImportPrefix, hasNotificationTemplateMarker } from "@/lib/utils/hydrationMarker";
 import type { AppProtectionPolicy } from "@/types/graph";
 import type { HydrationTask, TaskCategory } from "@/types/hydration";
@@ -162,6 +164,46 @@ describe("strict prefix: only an exact name is the run's own", () => {
 
       await expect(createDriverUpdateProfile(client, { displayName: NAME, description: "" })).resolves.toEqual({ id: "" });
     });
+  });
+
+  it.each([
+    ["groups", "cachedIntuneGroups", { membershipRule: '(device.deviceOSType -eq "Windows")' }],
+    ["filters", "cachedFilters", { platform: "windows10AndLater", rule: '(device.osVersion -startsWith "10.0")' }],
+  ] as const)("does not update a %s look-alike that has the marker", async (category, cacheKey, templateFields) => {
+    const lookAlike = { id: "look-alike", displayName: LOOK_ALIKES[0][1], description: HYDRATION_MARKER, rule: "old", membershipRule: "old" };
+    cacheTemplates(category, [{ displayName: NAME, description: "d", ...templateFields }]);
+    const requests: Array<{ method: string; url: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        requests.push({ method: init?.method ?? "GET", url });
+        if (url.endsWith("/$batch")) {
+          const { requests: batch } = JSON.parse(String(init?.body)) as { requests: Array<{ id: string }> };
+          return new Response(JSON.stringify({ responses: batch.map(({ id }) => ({ id, status: 201, body: { id: "own" } })) }), { status: 200 });
+        }
+        if (init?.method === "POST") return new Response(JSON.stringify({ id: "own" }), { status: 201 });
+        return new Response(JSON.stringify(url.includes("look-alike") ? lookAlike : { value: [] }), { status: 200 });
+      })
+    );
+    const tasks: HydrationTask[] = [{ id: "t", category, operation: "create", itemName: NAME, status: "pending" }];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let done = false;
+      executeTasks(tasks, {
+        client: createGraphClient({ getToken: async () => "app-only-token" }),
+        operationMode: "create",
+        isPreview: false,
+        stopOnFirstError: false,
+        updateExisting: true,
+        [cacheKey]: [lookAlike],
+      } as ExecutionContext).finally(() => (done = true));
+      while (!done) await vi.advanceTimersByTimeAsync(1000);
+    } finally {
+      clearCategoryCache(category);
+    }
+
+    expect(requests.filter((request) => request.method === "PATCH")).toEqual([]);
+    expect(tasks[0]).toMatchObject({ status: "success", createdObject: { id: "own" } });
   });
 
   it("deletes the object with the exact name", async () => {
