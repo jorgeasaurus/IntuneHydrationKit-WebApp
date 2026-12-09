@@ -51,6 +51,8 @@ export interface SmokeItem {
   subCode: string | null;
   message: string | null;
   id: string | null;
+  /** Win32 app creates only: the apps that the create made, the published one included. Absent otherwise. */
+  attempts?: number;
 }
 
 export interface SmokeResults {
@@ -301,6 +303,7 @@ export function buildSmokeResults(
       subCode: getSubCode(task.error),
       message: task.error ?? null,
       id,
+      ...(task.attempts ? { attempts: task.attempts } : {}),
     });
   }
   const abortMessage = unfinished.length > 0 ? `${unfinished.length} task(s) did not finish, for example "${unfinished[0]}".` : null;

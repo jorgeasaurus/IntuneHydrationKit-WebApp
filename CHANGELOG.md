@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **App attempts in the CSV report and the smoke results** - The CSV report has an `App Attempts` column, just before the last column `Created Object Portal URL`, so every earlier column keeps its position. It holds the app attempts of a Win32 app create, the apps that the create made, the published one included. It is empty for every other task, as the JSON and Markdown reports leave the attempts out. The smoke results file `smoke-results.json` (`smoke-results.v1`) has an optional `attempts` field on an item, with the same meaning. The field is written only for a Win32 app create that recorded its attempts, and the schema stays `smoke-results.v1`, so the module's classifier and compare, which ignore fields they do not read, need no change.
 - **`[IHD]` display name prefix** - All created objects now get an `[IHD] ` prefix on their display name, matching the PowerShell module v0.5.0 behavior. Both prefix and description marker are used for safe delete detection.
 - **Static groups** (5) - Assignment ring groups (Ring 0–3) and Autopilot Device Preparation group with static membership.
 - **ESP profile** - Windows Enrollment Status Page configuration profile.
