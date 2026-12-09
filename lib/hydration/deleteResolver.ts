@@ -106,6 +106,12 @@ export const DELETE_REASONS = {
     "Graph did not delete the compliance script (HTTP 400). A compliance policy can still use it. Remove it from that policy, then delete it again.",
 } as const;
 
+/**
+ * Number of delete tasks that are resolved at the same time (GET requests only). Resolves
+ * start in task order, so tasks with the same name claim objects in task order.
+ */
+export const DELETE_RESOLVE_CONCURRENCY = 8;
+
 type CachedObject = {
   id?: string;
   name?: string;
@@ -564,6 +570,8 @@ async function resolve(task: HydrationTask, context: ExecutionContext): Promise<
     if (!sources) {
       return { action: "fail", reason: `Delete is not supported for category "${task.category}"` };
     }
+    // The match and the claim must run before the first await of this function. A caller
+    // that starts resolves in task order then gets the claims of a one-at-a-time loop.
     found = findInCaches(task, context, sources);
   }
 
