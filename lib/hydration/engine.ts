@@ -30,10 +30,11 @@ import { getCachedTemplates, BaselinePolicy } from "@/lib/templates/loader";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { recordCreatedObject } from "./createdObject";
 import { getGraphErrorInfo, setTaskGraphError } from "./graphError";
-import { executeTasksInBatches, executeDeletesInParallel, isBatchableCategory } from "./batchExecutor";
+import { executeTasksInBatches, isBatchableCategory } from "./batchExecutor";
+import { executeDeletesInParallel } from "./parallelDelete";
 import { isComplianceScriptTask } from "./deleteResolver";
-import { getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
-import { ExecutionContext, ExecutionResult, ActivityMessage, TenantCacheKey } from "./types";
+import { emitStatus, getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
+import { ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { RUN_CANCELLED_MESSAGE, isRunCancelledError } from "@/lib/utils/retry";
 import { getImportPrefix, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { executeGroupTask } from "./taskExecutors/groupTask";
@@ -105,24 +106,6 @@ export const TENANT_CACHE_PREFETCHES: Array<{
     load: (client) => client.getCollection("/deviceManagement/intents?$select=id,displayName,description"),
   },
 ];
-
-/**
- * Helper to emit status updates to UI
- */
-function emitStatus(
-  context: ExecutionContext,
-  message: string,
-  type: ActivityMessage["type"] = "info",
-  category?: string
-) {
-  context.onStatusUpdate?.({
-    id: `status-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    timestamp: new Date(),
-    message,
-    type,
-    category,
-  });
-}
 
 function markTaskCancelled(
   task: HydrationTask,

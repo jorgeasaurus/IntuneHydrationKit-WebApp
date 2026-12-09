@@ -67,8 +67,11 @@ vi.mock("@/lib/config/batchConfig", () => ({
 
 vi.mock("@/lib/hydration/batchExecutor", () => ({
   executeTasksInBatches: mockExecuteTasksInBatches,
-  executeDeletesInParallel: mockExecuteDeletesInParallel,
   isBatchableCategory: mockIsBatchableCategory,
+}));
+
+vi.mock("@/lib/hydration/parallelDelete", () => ({
+  executeDeletesInParallel: mockExecuteDeletesInParallel,
 }));
 
 vi.mock("@/lib/hydration/utils", async (importOriginal) => ({

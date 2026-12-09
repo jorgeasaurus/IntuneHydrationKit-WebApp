@@ -29,9 +29,10 @@ import {
 import { bytesToBase64 } from "@/lib/utils/base64";
 import { isNotFoundError } from "@/lib/graph/client";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
-import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
 import { getGraphErrorInfo } from "@/lib/hydration/graphError";
 import { RECENT_WIN32_APPS_STORAGE_KEY } from "@/lib/storageKeys";
+import { sleepWithExecutionControl } from "../utils";
 
 const DELETE_VISIBILITY_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
 const RECENT_WIN32_APP_TTL_MS = 60 * 60 * 1000;
@@ -85,8 +86,10 @@ function isRecentWin32App(value: unknown): value is RecentWin32App {
   );
 }
 
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+async function waitForVisibilityRetry(delayMs: number, context: ExecutionContext): Promise<void> {
+  if ((await sleepWithExecutionControl(delayMs, context)) === "cancelled") {
+    throw new RunCancelledError();
+  }
 }
 
 function readRecentWin32Apps(): Record<string, RecentWin32App> {
@@ -345,7 +348,7 @@ async function getCreateConflicts(
   let result = await getMatchingApps(template, context);
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
     if (!result.recentAppNotVisible) break;
-    await sleep(delay);
+    await waitForVisibilityRetry(delay, context);
     context.cachedWin32LobApps = undefined;
     result = await getMatchingApps(template, context);
   }
@@ -404,7 +407,7 @@ async function getDeleteCandidates(
 
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
     if (result.apps.length > 0) break;
-    await sleep(delay);
+    await waitForVisibilityRetry(delay, context);
     // Read the collection again: the cached one is from before the wait.
     context.cachedWin32LobApps = undefined;
     result = await getOwnedMatchingApps(template, context);

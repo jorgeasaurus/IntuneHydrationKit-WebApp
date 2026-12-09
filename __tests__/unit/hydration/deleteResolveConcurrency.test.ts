@@ -14,7 +14,7 @@ vi.mock("@/lib/hydration/utils", async () => {
   return { ...actual, sleepWithExecutionControl: mockSleepWithExecutionControl };
 });
 
-import { executeDeletesInParallel } from "@/lib/hydration/batchExecutor";
+import { executeDeletesInParallel } from "@/lib/hydration/parallelDelete";
 import { DELETE_RESOLVE_CONCURRENCY, executeDeleteTask } from "@/lib/hydration/deleteResolver";
 
 const MARKER = "Imported by Intune Hydration Kit";

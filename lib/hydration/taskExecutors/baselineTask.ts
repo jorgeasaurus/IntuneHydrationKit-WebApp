@@ -8,18 +8,27 @@ import { HydrationTask } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
 import { getGraphErrorInfo } from "../graphError";
+import { detectCISPolicyType } from "../policyDetection";
 import {
   createSettingsCatalogPolicy,
   createDeviceConfigurationPolicy,
   createDriverUpdateProfile,
   createBaselineCompliancePolicy,
+  createV2CompliancePolicy,
+  createCISGroupPolicyConfiguration,
+  createCISSecurityIntent,
 } from "../policyCreators";
-import { requireTenantCache } from "../utils";
+import {
+  findBaselineTemplate,
+  findExistingByName,
+  getOIBPolicyType,
+  requireTenantCache,
+} from "../utils";
 import { findBaselineMatch, recordBaselineMatch } from "../baselineEvidence";
 import { resolveOIBOrganizationId } from "../templatePlaceholders";
 import { createAppProtectionPolicy } from "@/lib/graph/appProtection";
-import { getCachedTemplates, BaselinePolicy, AppProtectionTemplate } from "@/lib/templates/loader";
-import { findBaselineTemplateForTask } from "@/lib/templates/baselineLookup";
+import { AppProtectionTemplate } from "@/lib/templates/loader";
+import { isRunCancelledError } from "@/lib/utils/retry";
 
 /**
  * Execute a baseline task (create or delete)
@@ -36,14 +45,7 @@ export async function executeBaselineTask(
 
   const { client, operationMode: mode, isPreview } = context;
 
-  // Get template from cache
-  const cachedBaseline = context.cachedBaselineTemplates || getCachedTemplates("baseline");
-  let template: BaselinePolicy | undefined;
-
-  if (cachedBaseline && Array.isArray(cachedBaseline)) {
-    template = findBaselineTemplateForTask(cachedBaseline as BaselinePolicy[], task);
-  }
-
+  let template = findBaselineTemplate(task, context);
   if (!template) {
     console.error(`[Baseline Task] Template not found for: "${task.itemName}"`);
     return { task, success: false, skipped: false, error: "Template not found" };
@@ -51,114 +53,155 @@ export async function executeBaselineTask(
 
   template = resolveOIBOrganizationId(template, context.tenantId);
 
-  // Determine the policy type and route accordingly
-  const policyType = template._oibPolicyType;
+  const policyType = getOIBPolicyType(template) ?? detectCISPolicyType(template as Record<string, unknown>);
   const policyName = template.name || template.displayName || task.itemName;
 
   console.log(`[Baseline Task] Processing "${policyName}" (type: ${policyType})`);
 
   if (mode === "create") {
     try {
-      // Route based on policy type
-      if (policyType === "CompliancePolicies") {
-        // Compliance policies go to deviceCompliancePolicies endpoint
-        const compliancePolicies = requireTenantCache(context, "cachedCompliancePolicies");
-        const existingCompliancePolicy = findBaselineMatch("CompliancePolicies", policyName, compliancePolicies);
+      switch (policyType) {
+        case "V1Compliance": {
+          const compliancePolicies = requireTenantCache(context, "cachedCompliancePolicies");
+          const existingCompliancePolicy = findBaselineMatch("CompliancePolicies", policyName, compliancePolicies);
 
-        if (existingCompliancePolicy) {
-          await recordBaselineMatch(task, template, existingCompliancePolicy, "CompliancePolicies", client);
-          console.log(`[Baseline Task] Compliance policy already exists (cache), skipping: "${policyName}"`);
-          return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          if (existingCompliancePolicy) {
+            await recordBaselineMatch(task, template, existingCompliancePolicy, "CompliancePolicies", client);
+            console.log(`[Baseline Task] Compliance policy already exists (cache), skipping: "${policyName}"`);
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createBaselineCompliancePolicy(client, template as Record<string, unknown>);
+          compliancePolicies.push({ id: created.id, displayName: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id };
         }
 
-        if (isPreview) {
-          return { task, success: true, skipped: false };
-        }
-        const created = await createBaselineCompliancePolicy(client, template as Record<string, unknown>);
-        compliancePolicies.push({ id: created.id, displayName: policyName, description: "" });
-        return { task, success: true, skipped: false, createdId: created.id };
-
-      } else if (policyType === "AppProtection") {
-        // App Protection policies - use existing app protection handler
-        const platform = template["@odata.type"] === "#microsoft.graph.iosManagedAppProtection" ? "iOS" : "android";
-        const appProtectionPolicies = requireTenantCache(context, "cachedAppProtectionPolicies");
-        const platformPolicies = appProtectionPolicies.filter((policy) => {
-          if (policy._platform) return policy._platform === platform;
-          const expectedType = platform === "iOS" ? "#microsoft.graph.iosManagedAppProtection" : "#microsoft.graph.androidManagedAppProtection";
-          return policy["@odata.type"] === expectedType;
-        });
-        const existingPolicy = findBaselineMatch("AppProtection", policyName, platformPolicies);
-        if (existingPolicy) {
-          await recordBaselineMatch(task, template, existingPolicy, "AppProtection", client);
-          console.log(`[Baseline Task] App Protection policy already exists, skipping: "${policyName}"`);
-          return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
-        }
-        if (isPreview) {
-          return { task, success: true, skipped: false };
-        }
-        const created = await createAppProtectionPolicy(client, template as AppProtectionTemplate);
-        appProtectionPolicies.push(created);
-        return { task, success: true, skipped: false, createdId: created.id };
-
-      } else if (policyType === "DeviceConfiguration" || policyType === "UpdatePolicies") {
-        // DeviceConfiguration and UpdatePolicies use deviceConfigurations endpoint
-        const policies = requireTenantCache(context, "cachedDeviceConfigurations");
-        const existingPolicy = findBaselineMatch("DeviceConfiguration", policyName, policies);
-        if (existingPolicy) {
-          await recordBaselineMatch(task, template, existingPolicy, "DeviceConfiguration", client);
-          console.log(`[Baseline Task] Device Configuration policy already exists, skipping: "${policyName}"`);
-          return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
-        }
-        if (isPreview) {
-          return { task, success: true, skipped: false };
-        }
-        const created = await createDeviceConfigurationPolicy(client, template as Record<string, unknown>);
-        policies.push({ id: created.id, displayName: policyName, description: "" });
-        return { task, success: true, skipped: false, createdId: created.id };
-
-      } else if (policyType === "DriverUpdateProfiles") {
-        const policies = requireTenantCache(context, "cachedDriverUpdateProfiles");
-        const existingProfile = findBaselineMatch("DriverUpdateProfiles", policyName, policies);
-        if (existingProfile) {
-          await recordBaselineMatch(task, template, existingProfile, "DriverUpdateProfiles", client);
-          console.log(`[Baseline Task] Driver Update Profile already exists, skipping: "${policyName}"`);
-          return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
-        }
-        if (isPreview) {
-          return { task, success: true, skipped: false };
-        }
-        const created = await createDriverUpdateProfile(client, template as Record<string, unknown>);
-        policies.push({ id: created.id, displayName: policyName, description: "" });
-        return { task, success: true, skipped: false, createdId: created.id };
-
-      } else {
-        // SettingsCatalog (default) - use configurationPolicies endpoint
-        const settingsCatalogPolicies = requireTenantCache(context, "cachedSettingsCatalogPolicies");
-        const existingSettingsPolicy = findBaselineMatch("SettingsCatalog", policyName, settingsCatalogPolicies);
-
-        if (existingSettingsPolicy) {
-          await recordBaselineMatch(task, template, existingSettingsPolicy, "SettingsCatalog", client);
-          console.log(`[Baseline Task] Settings Catalog policy already exists (cache), skipping: "${policyName}"`);
-          return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+        case "V2Compliance": {
+          const v2Policies = requireTenantCache(context, "cachedV2CompliancePolicies");
+          const existingV2 = findExistingByName(v2Policies, policyName, (policy) => policy.name);
+          if (existingV2) {
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createV2CompliancePolicy(client, template as Record<string, unknown>);
+          v2Policies.push({ id: created.id, name: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id };
         }
 
-        if (isPreview) {
-          return { task, success: true, skipped: false };
+        case "AppProtection": {
+          const platform = template["@odata.type"] === "#microsoft.graph.iosManagedAppProtection" ? "iOS" : "android";
+          const appProtectionPolicies = requireTenantCache(context, "cachedAppProtectionPolicies");
+          const platformPolicies = appProtectionPolicies.filter((policy) => {
+            if (policy._platform) return policy._platform === platform;
+            const expectedType =
+              platform === "iOS"
+                ? "#microsoft.graph.iosManagedAppProtection"
+                : "#microsoft.graph.androidManagedAppProtection";
+            return policy["@odata.type"] === expectedType;
+          });
+          const existingPolicy = findBaselineMatch("AppProtection", policyName, platformPolicies);
+          if (existingPolicy) {
+            await recordBaselineMatch(task, template, existingPolicy, "AppProtection", client);
+            console.log(`[Baseline Task] App Protection policy already exists, skipping: "${policyName}"`);
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createAppProtectionPolicy(client, template as AppProtectionTemplate);
+          appProtectionPolicies.push(created);
+          return { task, success: true, skipped: false, createdId: created.id };
         }
 
-        const created = await createSettingsCatalogPolicy(client, template as Record<string, unknown>);
+        case "DeviceConfiguration": {
+          const policies = requireTenantCache(context, "cachedDeviceConfigurations");
+          const existingPolicy = findBaselineMatch("DeviceConfiguration", policyName, policies);
+          if (existingPolicy) {
+            await recordBaselineMatch(task, template, existingPolicy, "DeviceConfiguration", client);
+            console.log(`[Baseline Task] Device Configuration policy already exists, skipping: "${policyName}"`);
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createDeviceConfigurationPolicy(client, template as Record<string, unknown>);
+          policies.push({ id: created.id, displayName: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id };
+        }
 
-        // Add to cache to prevent duplicate creation
-        settingsCatalogPolicies.push({ id: created.id, name: policyName, description: "" });
+        case "DriverUpdateProfiles": {
+          const policies = requireTenantCache(context, "cachedDriverUpdateProfiles");
+          const existingProfile = findBaselineMatch("DriverUpdateProfiles", policyName, policies);
+          if (existingProfile) {
+            await recordBaselineMatch(task, template, existingProfile, "DriverUpdateProfiles", client);
+            console.log(`[Baseline Task] Driver Update Profile already exists, skipping: "${policyName}"`);
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createDriverUpdateProfile(client, template as Record<string, unknown>);
+          policies.push({ id: created.id, displayName: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id };
+        }
 
-        return { task, success: true, skipped: false, createdId: created.id, warning: created.warning };
+        case "GroupPolicyConfiguration": {
+          const gpoPolicies = requireTenantCache(context, "cachedGroupPolicyConfigurations");
+          if (findExistingByName(gpoPolicies, policyName, (policy) => policy.displayName)) {
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createCISGroupPolicyConfiguration(client, template as Record<string, unknown>);
+          gpoPolicies.push({ id: created.id, displayName: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id };
+        }
+
+        case "SecurityIntent": {
+          const intents = requireTenantCache(context, "cachedSecurityIntents");
+          if (findExistingByName(intents, policyName, (policy) => policy.displayName)) {
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+          const created = await createCISSecurityIntent(client, template as Record<string, unknown>);
+          intents.push({ id: created.id, displayName: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id };
+        }
+
+        case "SettingsCatalog":
+        default: {
+          const settingsCatalogPolicies = requireTenantCache(context, "cachedSettingsCatalogPolicies");
+          const existingSettingsPolicy = findBaselineMatch("SettingsCatalog", policyName, settingsCatalogPolicies);
+
+          if (existingSettingsPolicy) {
+            await recordBaselineMatch(task, template, existingSettingsPolicy, "SettingsCatalog", client);
+            console.log(`[Baseline Task] Settings Catalog policy already exists (cache), skipping: "${policyName}"`);
+            return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+          }
+
+          if (isPreview) {
+            return { task, success: true, skipped: false };
+          }
+
+          const created = await createSettingsCatalogPolicy(client, template as Record<string, unknown>);
+          settingsCatalogPolicies.push({ id: created.id, name: policyName, description: "" });
+          return { task, success: true, skipped: false, createdId: created.id, warning: created.warning };
+        }
       }
     } catch (error) {
+      if (isRunCancelledError(error)) throw error;
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.error(`[Baseline Task] Failed to create policy: "${policyName}"`, error);
       return { task, success: false, skipped: false, error: errorMessage, ...getGraphErrorInfo(error) };
     }
-
   }
 
   return { task, success: false, skipped: false, error: "Invalid operation mode" };

@@ -22,7 +22,7 @@ vi.mock("@/lib/hydration/utils", async () => {
   return { ...actual, sleepWithExecutionControl: mockSleepWithExecutionControl };
 });
 
-import { executeDeletesInParallel } from "@/lib/hydration/batchExecutor";
+import { executeDeletesInParallel } from "@/lib/hydration/parallelDelete";
 import { executeGroupTask } from "@/lib/hydration/taskExecutors/groupTask";
 import { executeFilterTask } from "@/lib/hydration/taskExecutors/filterTask";
 import { executeComplianceTask } from "@/lib/hydration/taskExecutors/complianceTask";

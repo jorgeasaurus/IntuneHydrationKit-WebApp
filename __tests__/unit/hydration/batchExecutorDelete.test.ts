@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  executeDeletesInParallel,
-  isBatchableCategory,
-} from "@/lib/hydration/batchExecutor";
+import { isBatchableCategory } from "@/lib/hydration/batchExecutor";
+import { executeDeletesInParallel } from "@/lib/hydration/parallelDelete";
 import { DELETE_RESOLVE_CONCURRENCY } from "@/lib/hydration/deleteResolver";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import type { HydrationTask } from "@/types/hydration";

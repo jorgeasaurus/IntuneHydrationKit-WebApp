@@ -13,7 +13,8 @@ import {
   type CISBaselinePolicy,
 } from "@/lib/templates/loader";
 import type { HydrationTask } from "@/types/hydration";
-import type { CISPolicyType, ExecutionContext, TenantCacheKey } from "./types";
+import type { ActivityMessage, CISPolicyType, ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
+import { markTaskSkipped } from "./taskTransitions";
 
 export const LICENSE_SKIP_REASONS = {
   conditionalAccess: "No Entra ID Premium (P1) license",
@@ -411,4 +412,52 @@ export function isActualSecretField(settingDefId: string): boolean {
 
   // If it matches a secret pattern, it is a secret field
   return secretPatterns.some(p => p.test(lower));
+}
+
+/** Emit a status update for the dashboard activity log. */
+export function emitStatus(
+  context: ExecutionContext,
+  message: string,
+  type: ActivityMessage["type"] = "info",
+  category?: string,
+  idPrefix = "status"
+): void {
+  context.onStatusUpdate?.({
+    id: `${idPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date(),
+    message,
+    type,
+    category,
+  });
+}
+
+/** Mark prepared pending/running tasks as cancelled and emit completion events. */
+export function markPreparedTasksCancelled(
+  items: Array<{ task: HydrationTask }>,
+  results: ExecutionResult[],
+  context: ExecutionContext
+): void {
+  const cancelledAt = new Date();
+
+  for (const { task } of items) {
+    if (task.status !== "pending" && task.status !== "running") continue;
+    task.startTime ??= cancelledAt;
+    task.endTime = cancelledAt;
+    markTaskSkipped(task, "cancelled", "Cancelled");
+    results.push({ task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" });
+    context.onTaskComplete?.(task);
+  }
+}
+
+/** Mark all remaining pending tasks as cancelled. */
+export function markPendingTasksCancelled(
+  tasks: HydrationTask[],
+  results: ExecutionResult[],
+  context: ExecutionContext
+): void {
+  const pendingTasks: Array<{ task: HydrationTask }> = [];
+  for (const task of tasks) {
+    if (task.status === "pending") pendingTasks.push({ task });
+  }
+  markPreparedTasksCancelled(pendingTasks, results, context);
 }
