@@ -34,22 +34,27 @@ describe("policyCreators", () => {
       _cisFilePath: "4.0 - CIS Benchmarks/CIS - Visual Studio Code/CISv1 - VS Code - L2 - Ensure EnableFeedback is set to Disabled.json",
     });
 
-    expect(payload).toMatchObject({
+    expect(payload).toEqual({
+      "@odata.type": "#microsoft.graph.groupPolicyConfiguration",
       displayName: "[IHD] CISv1 - VS Code - L2 - Ensure EnableFeedback is set to Disabled",
       description: "Imported by Intune Hydration Kit",
+      roleScopeTagIds: ["0"],
       definitionValues: [
         {
           enabled: false,
+          "definition@odata.bind":
+            "https://graph.microsoft.com/beta/deviceManagement/groupPolicyDefinitions('def-1')",
           presentationValues: [
             {
+              "@odata.type": "#microsoft.graph.groupPolicyPresentationValueText",
               value: "default",
+              "presentation@odata.bind":
+                "https://graph.microsoft.com/beta/deviceManagement/groupPolicyDefinitions('def-1')/presentations('pres-1')",
             },
           ],
         },
       ],
     });
-    expect(payload).not.toHaveProperty("id");
-    expect(payload).not.toHaveProperty("_cisFilePath");
   });
 
   it("builds a CIS security intent payload with template metadata and hydration marker", () => {
