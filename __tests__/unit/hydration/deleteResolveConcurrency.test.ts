@@ -234,9 +234,24 @@ describe("executeDeletesInParallel delete step", () => {
 
     await executeDeletesInParallel(cache.map((_, index) => deleteTask(index)), deleteContext(cache, graph));
 
-    // 10 deletes in batches of 3: a wait after each batch except the last.
-    expect(mockSleepWithExecutionControl).toHaveBeenCalledTimes(3);
+    // 10 deletes in batches of 6: a wait after each batch except the last.
+    expect(mockSleepWithExecutionControl).toHaveBeenCalledTimes(1);
     expect(mockSleepWithExecutionControl).toHaveBeenCalledWith(500, expect.anything());
     expect(graph.deleteEndpoints).toHaveLength(10);
+  });
+
+  it("sends at most 6 DELETE requests at the same time and waits 500 ms between live batches", async () => {
+    mockSleepWithExecutionControl.mockResolvedValue("completed");
+    const cache = policies(20);
+    const graph = createLatencyGraphClient({ objects: () => cache });
+
+    const results = await executeDeletesInParallel(cache.map((_, index) => deleteTask(index)), deleteContext(cache, graph));
+
+    expect(results.every((result) => result.success)).toBe(true);
+    expect(graph.deleteEndpoints).toHaveLength(20);
+    expect(graph.maxDeletesInFlight()).toBeGreaterThan(3);
+    expect(graph.maxDeletesInFlight()).toBeLessThanOrEqual(6);
+    // 20 deletes in batches of 6: a 500 ms wait after each batch except the last.
+    expect(mockSleepWithExecutionControl.mock.calls.map(([ms]) => ms)).toEqual([500, 500, 500]);
   });
 });

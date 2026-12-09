@@ -1349,9 +1349,12 @@ async function policyExistsInCache(
 type DeleteCheck = { target: DeleteTarget } | { result: ExecutionResult };
 
 const FAST_DELETE_CONFIG = {
-  /** Number of concurrent delete requests (NukeTune uses 3) */
-  parallelRequests: 3,
-  /** Delay between batches of parallel requests (ms) */
+  /**
+   * Number of concurrent delete requests. In a 2026-12-08 dev-tenant test (200 DELETEs per run),
+   * 3 to 15 concurrent requests with the 500 ms wait got no 429. Without the wait, 5 and 10 got 429s.
+   */
+  parallelRequests: 6,
+  /** Delay between batches of parallel requests (ms). Keep it: the runs without it were throttled. */
   delayBetweenBatches: 500,
 };
 
