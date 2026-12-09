@@ -3,7 +3,7 @@
  */
 
 import { PrerequisiteCheckResult } from "./prerequisites";
-import type { AutopilotBrandingCustomization } from "@/lib/win32/autopilotBrandingConfig";
+import type { AutopilotBrandingCustomization } from "./win32";
 
 export const CLOUD_ENVIRONMENTS = ["global"] as const;
 

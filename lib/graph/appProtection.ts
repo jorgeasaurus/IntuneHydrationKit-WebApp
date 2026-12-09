@@ -4,7 +4,7 @@
 
 import { GraphClient } from "./client";
 import { AppProtectionPolicy, TenantAppProtectionPolicy } from "@/types/graph";
-import { DEFAULT_SCOPE_TAG_IDS } from "@/lib/hydration/cleaners";
+import { DEFAULT_SCOPE_TAG_IDS } from "./endpoints";
 import { addHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 
 export type AppProtectionPlatform = "iOS" | "android";

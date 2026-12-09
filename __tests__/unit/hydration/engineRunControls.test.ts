@@ -68,6 +68,9 @@ function startRun(overrides: Partial<ExecutionContext> = {}) {
     onStatusUpdate: (message) => messages.push(message),
     shouldCancel: () => shouldCancelExecution(runId),
     shouldPause: () => shouldPauseExecution(runId),
+    onPauseRequested: () => {
+      pauseExecution(runId);
+    },
     onPauseWait: (waiting) => recordPauseWait(runId, waiting),
     ...overrides,
   };

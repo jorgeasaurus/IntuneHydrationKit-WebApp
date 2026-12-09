@@ -13,17 +13,30 @@
 
 import { z } from "@/lib/utils/zod";
 import {
+  AUTOPILOT_BRANDING_APP_PACKAGE_NAMES,
+  AUTOPILOT_BRANDING_TASK_NAMES,
+  type AutopilotBrandingAppName,
+  type AutopilotBrandingCustomization,
+  type AutopilotBrandingTaskName,
+} from "@/types/win32";
+import {
   AUTOPILOT_BRANDING_VERSION,
   AUTOPILOT_BRANDING_WIN32_APP,
   KIT_TEMPLATE_ID_NOTE,
   type Win32AppTemplate,
 } from "@/templates/win32Apps";
 
+export type {
+  AutopilotBrandingAppName,
+  AutopilotBrandingCustomization,
+  AutopilotBrandingTaskName,
+};
+
 export interface AutopilotBrandingApp {
   /** Appx package name (or Store ID) in Remove-ABProvisionedApps.AppNames. */
-  packageName: string;
-  /** Plain name. Without one, the UI shows the package name only. */
-  label?: string;
+  packageName: AutopilotBrandingAppName;
+  /** Plain name shown in the UI. */
+  label: string;
 }
 
 /** Upstream default Remove-ABProvisionedApps.AppNames of AutopilotBranding 4.0.7, in upstream order. */
@@ -66,11 +79,10 @@ export const AUTOPILOT_BRANDING_APPS = [
   { packageName: "9NHT9RB2F4HD", label: "Microsoft Copilot" },
 ] as const satisfies readonly AutopilotBrandingApp[];
 
-export type AutopilotBrandingAppName = (typeof AUTOPILOT_BRANDING_APPS)[number]["packageName"];
-
-export const AUTOPILOT_BRANDING_APP_NAMES = AUTOPILOT_BRANDING_APPS.map(
-  (app) => app.packageName,
-) as readonly AutopilotBrandingAppName[] as [AutopilotBrandingAppName, ...AutopilotBrandingAppName[]];
+export const AUTOPILOT_BRANDING_APP_NAMES: readonly [
+  AutopilotBrandingAppName,
+  ...AutopilotBrandingAppName[],
+] = AUTOPILOT_BRANDING_APP_PACKAGE_NAMES;
 
 /** Apps of the upstream default list that the kit configuration keeps, because work devices often use them. */
 export const AUTOPILOT_BRANDING_KEPT_APPS = [
@@ -86,7 +98,7 @@ export const AUTOPILOT_BRANDING_KEPT_APPS = [
 export const REMOVE_APPS_TASK = "Remove-ABProvisionedApps";
 
 export interface AutopilotBrandingTask {
-  name: string;
+  name: AutopilotBrandingTaskName;
   label: string;
   /** One-line description for the customize dialog. */
   description: string;
@@ -152,23 +164,11 @@ export const AUTOPILOT_BRANDING_TASKS = [
   },
 ] as const satisfies readonly AutopilotBrandingTask[];
 
-export type AutopilotBrandingTaskName = (typeof AUTOPILOT_BRANDING_TASKS)[number]["name"];
-
-const TASK_NAMES = AUTOPILOT_BRANDING_TASKS.map((task) => task.name) as readonly AutopilotBrandingTaskName[] as [
-  AutopilotBrandingTaskName,
-  ...AutopilotBrandingTaskName[],
-];
+const TASK_NAMES: readonly [AutopilotBrandingTaskName, ...AutopilotBrandingTaskName[]] =
+  AUTOPILOT_BRANDING_TASK_NAMES;
 
 /** The ten tasks that the customization controls. No other task can be enabled. */
 export const CONTROLLED_TASK_NAMES: readonly string[] = [REMOVE_APPS_TASK, ...TASK_NAMES];
-
-/** The user choices. Absent (undefined) means the kit configuration without change. */
-export interface AutopilotBrandingCustomization {
-  /** Apps that Remove-ABProvisionedApps removes. Empty disables the task. */
-  removedApps: AutopilotBrandingAppName[];
-  /** Tasks of AUTOPILOT_BRANDING_TASKS that run. */
-  enabledTasks: AutopilotBrandingTaskName[];
-}
 
 function hasNoDuplicates(values: readonly string[]): boolean {
   return new Set(values).size === values.length;

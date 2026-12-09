@@ -34,7 +34,6 @@ import { executeTasksInBatches, executeDeletesInParallel, isBatchableCategory } 
 import { isComplianceScriptTask } from "./deleteResolver";
 import { getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
 import { ExecutionContext, ExecutionResult, ActivityMessage, TenantCacheKey } from "./types";
-import { pauseActiveExecution } from "./executionStateStore";
 import { RUN_CANCELLED_MESSAGE, isRunCancelledError } from "@/lib/utils/retry";
 import { getImportPrefix, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { executeGroupTask } from "./taskExecutors/groupTask";
@@ -152,7 +151,7 @@ async function pauseForSignIn(
 ): Promise<"retry" | "stop" | "cancelled"> {
   if (context.shouldCancel?.()) return "cancelled";
 
-  pauseActiveExecution();
+  context.onPauseRequested?.();
   if (!context.shouldPause?.()) {
     // The run cannot pause (no pause control), so the request fails as before.
     console.warn("[Execute Tasks] Sign-in session lost and the run cannot pause:", error.message);

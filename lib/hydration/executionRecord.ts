@@ -1,5 +1,8 @@
 import { z } from "@/lib/utils/zod";
-import { EXECUTION_RECORD_STORAGE_KEY } from "@/lib/storageKeys";
+import {
+  EXECUTION_RECORD_STORAGE_KEY,
+  RECENT_WIN32_APPS_STORAGE_KEY,
+} from "@/lib/storageKeys";
 import { deriveExecutionOutcome } from "@/lib/hydration/executionOutcome";
 import { summaryMatchesExecution } from "@/lib/hydration/reporter";
 import { ACTIVITY_MESSAGE_TYPES } from "@/lib/hydration/types";
@@ -306,10 +309,5 @@ export function clearExecutionRecord(storage: Storage): void {
 
 export function clearHydrationSession(storage: Storage): void {
   clearExecutionRecord(storage);
-  const templateKeys: string[] = [];
-  for (let index = 0; index < storage.length; index += 1) {
-    const key = storage.key(index);
-    if (key?.startsWith("intune-hydration-templates-")) templateKeys.push(key);
-  }
-  templateKeys.forEach((key) => storage.removeItem(key));
+  storage.removeItem(RECENT_WIN32_APPS_STORAGE_KEY);
 }

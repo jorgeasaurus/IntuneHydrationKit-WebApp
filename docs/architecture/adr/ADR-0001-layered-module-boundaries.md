@@ -12,7 +12,7 @@ The codebase grew across `app/`, `components/`, `hooks/`, `lib/`, `templates/`, 
 Enforce a strictly downward dependency hierarchy across all TypeScript source roots:
 
 1. `types/` contains pure TypeScript contracts and static constants. It must not import `lib/`, `hooks/`, `components/`, or `app/`.
-2. `templates/` contains static and generated catalog definitions. It must not import `lib/`, `hooks/`, `components/`, or `app/`.
+2. `templates/` contains static and generated catalog definitions. It may import only `templates/`, `types/`, and `lib/utils/`.
 3. `lib/utils/` contains framework-agnostic pure helpers. It must not import UI libraries, `lib/graph/`, `lib/hydration/`, `lib/auth/`, `hooks/`, `components/`, or `app/`.
 4. `lib/auth/` owns MSAL authentication and session events. It must not import `lib/hydration/`, `lib/history/`, `lib/graph/`, `hooks/`, `components/`, or `app/`.
 5. `lib/graph/` owns Microsoft Graph HTTP requests and API domain operations. Only `lib/graph/client.ts` may import `lib/auth/`. `lib/graph/` must not import `lib/hydration/`, `hooks/`, `components/`, or `app/`.

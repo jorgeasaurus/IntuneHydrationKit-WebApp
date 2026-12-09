@@ -7,6 +7,7 @@ import { useHydrationExecution } from "@/hooks/useHydrationExecution";
 import { useRunHistoryRecorder } from "@/hooks/useRunHistoryRecorder";
 import { useWizardState } from "@/hooks/useWizardState";
 import {
+  clearExecutionRecord,
   clearHydrationSession,
   isExecutionCheckpoint,
   readExecutionRecord,
@@ -239,7 +240,7 @@ export function useDashboardRun() {
     setRestoredRecord(null);
     // The same rule as on page load: an interrupted run of another account stays saved, with no
     // details shown, so that account can resume it. The page offers only to discard it.
-    // Sign-out still clears everything (clearHydrationSession in the sign-out flow).
+    // Sign-out clears all tenant session keys via TENANT_SESSION_STORAGE_KEYS.
     const saved = readExecutionRecord(sessionStorage);
     if (saved && isExecutionCheckpoint(saved) && activeHomeAccountId && activeTenantId) {
       const action = getSavedRecordAction(saved, { homeAccountId: activeHomeAccountId, tenantId: activeTenantId }, false);
@@ -280,7 +281,8 @@ export function useDashboardRun() {
   const handleDownloadReport = createReportDownload(displayRun);
 
   function handleStartNewHydration(): void {
-    clearHydrationSession(sessionStorage);
+    // Preserve same-tenant recent Win32 app hints for follow-up runs; sign-out clears all tenant keys.
+    clearExecutionRecord(sessionStorage);
     reset();
     setRestoredRecord(null);
     setHasForeignInterruptedRun(false);

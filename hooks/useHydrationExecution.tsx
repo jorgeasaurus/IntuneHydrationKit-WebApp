@@ -234,6 +234,9 @@ export function useHydrationExecution() {
         onStatusUpdate: updateStatus,
         shouldCancel: () => shouldCancelExecution(runId),
         shouldPause: () => shouldPauseExecution(runId),
+        onPauseRequested: () => {
+          pauseExecution(runId);
+        },
         onPauseWait: (waiting) => recordPauseWait(runId, waiting),
       };
 

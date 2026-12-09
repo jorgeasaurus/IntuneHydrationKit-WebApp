@@ -3,14 +3,14 @@
  * Shared types and interfaces for the hydration execution engine
  */
 
-import { GraphClient } from "@/lib/graph/client";
-import { HydrationTask, OperationMode, BatchProgress, TaskCategory, CISCategoryId, BaselineSelection, CategorySelections, SkipKind } from "@/types/hydration";
-import {
+import type { GraphClient } from "@/lib/graph/client";
+import type { HydrationTask, OperationMode, BatchProgress, TaskCategory, CISCategoryId, BaselineSelection, CategorySelections, SkipKind } from "@/types/hydration";
+import type {
   DeviceGroup,
   DeviceFilter,
   TenantAppProtectionPolicy,
 } from "@/types/graph";
-import { BaselinePolicy } from "@/lib/templates/loader";
+import type { BaselinePolicy } from "@/lib/templates/loader";
 import type { Win32LobApp } from "@/lib/graph/win32Apps";
 import type { TenantNotificationTemplate } from "@/lib/graph/notifications";
 
@@ -64,6 +64,8 @@ export interface ExecutionContext {
   onStatusUpdate?: (message: ActivityMessage) => void;
   shouldCancel?: () => boolean;
   shouldPause?: () => boolean;
+  /** Request that the execution host pause the active run (for example when sign-in expires). */
+  onPauseRequested?: () => void;
   /** Reports the start (true) and end (false) of a real engine wait while paused. */
   onPauseWait?: (waiting: boolean) => void;
   // Pre-fetched data caches to avoid repeated API calls

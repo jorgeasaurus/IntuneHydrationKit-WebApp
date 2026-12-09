@@ -10,7 +10,11 @@ import {
   type ReportableExecutionOutcome,
 } from "@/types/hydration";
 import { formatFileTimestamp } from "@/lib/utils/dateFormat";
-import { getTaskEvidenceOutcome, type TaskEvidenceOutcome } from "@/lib/hydration/executionOutcome";
+import {
+  getTaskEvidenceOutcome,
+  isUpdateTask,
+  type TaskEvidenceOutcome,
+} from "@/lib/hydration/executionOutcome";
 import { getTaskCategoryLabel } from "@/lib/hydration/categoryLabels";
 import type { PortalLink } from "@/lib/utils/portalLinks";
 
@@ -50,11 +54,6 @@ function getExportStats(summary: HydrationSummary, isPreview: boolean) {
     wouldUpdate: isPreview ? updated : 0,
     wouldDelete: isPreview ? summary.stats.deleted : 0,
   };
-}
-
-/** True when a successful task updated an existing kit object (or would, in preview). */
-export function isUpdateTask(task: HydrationTask): boolean {
-  return task.status === "success" && task.operation === "create" && task.update !== undefined;
 }
 
 function getReportOutcome(task: HydrationTask, isPreview: boolean): string {
