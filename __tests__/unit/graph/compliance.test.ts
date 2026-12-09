@@ -87,7 +87,7 @@ describe("graph/compliance", () => {
     expect(postNoRetry).toHaveBeenCalledWith(
       "/deviceManagement/deviceCompliancePolicies",
       expect.objectContaining({
-        description: `Existing description ${HYDRATION_MARKER}`,
+        description: `Existing description - ${HYDRATION_MARKER}`,
         deviceCompliancePolicyScript: {
           deviceComplianceScriptId: "script-id",
           rulesContent: "cnVsZXM=",

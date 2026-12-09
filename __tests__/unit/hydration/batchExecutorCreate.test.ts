@@ -764,10 +764,10 @@ describe("executeTasksInBatches", () => {
     const dynamicTemplate = dynamicGroups.find((group) => group.displayName === dynamicGroupName);
     const staticTemplate = staticGroups.find((group) => group.displayName === staticGroupName);
     expect(dynamicTemplate?.description).toBe(
-      "All devices enrolled via Windows Autopilot Imported by Intune Hydration Kit"
+      "All devices enrolled via Windows Autopilot - Imported by Intune Hydration Kit"
     );
     expect(staticTemplate?.description).toBe(
-      "Users targeted for the pilot phase of Windows Update for Business and Driver Updates Imported by Intune Hydration Kit"
+      "Users targeted for the pilot phase of Windows Update for Business and Driver Updates - Imported by Intune Hydration Kit"
     );
     expect(staticTemplate?.requiresServicePrincipalOwner).toBeFalsy();
 

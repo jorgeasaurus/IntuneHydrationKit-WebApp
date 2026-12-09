@@ -705,7 +705,7 @@ describe("group that needs the Intune Provisioning Client service principal as a
       const prepTemplate = staticGroups.find((group) => group.displayName === PREPARATION);
 
       expect(prepTemplate?.description).toBe(
-        "Autopilot device preparation assignment group Imported by Intune Hydration Kit"
+        "Autopilot device preparation assignment group - Imported by Intune Hydration Kit"
       );
 
       cacheTemplates("groups", staticGroups);
@@ -735,7 +735,7 @@ describe("group that needs the Intune Provisioning Client service principal as a
       const dynamicTemplate = dynamicGroups.find((group) => group.displayName === dynamicGroupName);
 
       expect(dynamicTemplate?.description).toBe(
-        "All devices enrolled via Windows Autopilot Imported by Intune Hydration Kit"
+        "All devices enrolled via Windows Autopilot - Imported by Intune Hydration Kit"
       );
 
       cacheTemplates("groups", dynamicGroups);

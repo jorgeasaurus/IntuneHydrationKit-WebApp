@@ -5,7 +5,6 @@
 import { GraphClient } from "./client";
 import { CompliancePolicy } from "@/types/graph";
 import {
-  HYDRATION_MARKER,
   addHydrationMarker,
   addImportPrefix,
   hasHydrationMarker,
@@ -172,10 +171,7 @@ export async function createCompliancePolicy(
     deviceCompliancePolicyScriptDefinition?: DeviceComplianceScriptDefinition;
   };
 
-  // Ensure the hydration marker is in the description
-  if (!hasHydrationMarker(policyBody.description)) {
-    policyBody.description = `${policyBody.description || ""} ${HYDRATION_MARKER}`.trim();
-  }
+  policyBody.description = addHydrationMarker(policyBody.description);
 
   // Handle Custom Compliance policies with deviceCompliancePolicyScript
   // Case 1: Both script reference and definition exist - create script and set IDs

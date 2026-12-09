@@ -4,7 +4,7 @@
  * Loads templates from local IntuneTemplates directory
  */
 
-import { HYDRATION_MARKER, addImportPrefix, getImportPrefix, isStrictPrefix } from "@/lib/utils/hydrationMarker";
+import { HYDRATION_MARKER, addHydrationMarker, addImportPrefix, getImportPrefix, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { DEVICE_FILTER_TEMPLATE_PATHS } from "@/templates/filterManifest";
 import templateCatalog from "@/templates/generated/templateCatalog.json";
 import { DYNAMIC_GROUP_TEMPLATE_PATHS, STATIC_GROUP_TEMPLATE_PATHS } from "@/templates/groupManifest";
@@ -146,11 +146,7 @@ export async function fetchDynamicGroups(report?: TemplateLoadReport): Promise<G
       ? data.groups.map((group) => ({
           ...group,
           displayName: addImportPrefix(group.displayName),
-          description: group.description
-            ? group.description.includes(HYDRATION_MARKER)
-              ? group.description
-              : `${group.description} ${HYDRATION_MARKER}`
-            : HYDRATION_MARKER,
+          description: addHydrationMarker(group.description),
         }))
       : [],
     { report }
@@ -166,11 +162,7 @@ export async function fetchStaticGroups(report?: TemplateLoadReport): Promise<Gr
       ? data.groups.map((group) => ({
           ...group,
           displayName: addImportPrefix(group.displayName),
-          description: group.description
-            ? group.description.includes(HYDRATION_MARKER)
-              ? group.description
-              : `${group.description} ${HYDRATION_MARKER}`
-            : HYDRATION_MARKER,
+          description: addHydrationMarker(group.description),
           isStaticGroup: true, // Mark as static group (assigned membership, not dynamic)
         }))
       : [],
@@ -187,11 +179,7 @@ export async function fetchFilters(report?: TemplateLoadReport): Promise<FilterT
       ? data.filters.map((filter) => ({
           ...filter,
           displayName: addImportPrefix(filter.displayName),
-          description: filter.description
-            ? filter.description.includes(HYDRATION_MARKER)
-              ? filter.description
-              : `${filter.description} ${HYDRATION_MARKER}`
-            : HYDRATION_MARKER,
+          description: addHydrationMarker(filter.description),
           platform: normalizeFilterPlatform(filter.platform),
         }))
       : [],
@@ -212,9 +200,7 @@ export async function fetchCompliancePolicies(report?: TemplateLoadReport): Prom
         // A V2 (Settings Catalog) policy is created with `name`. Only strict prefix mode adds the prefix to it.
         ...(isStrictPrefix() && typeof data.name === "string" ? { name: `${getImportPrefix()}${data.name}` } : {}),
         displayName: `${getImportPrefix()}${data.displayName ?? ""}`,
-        description: data.description
-          ? `${data.description} ${HYDRATION_MARKER}`
-          : HYDRATION_MARKER,
+        description: addHydrationMarker(data.description),
       };
       return [policy];
     }
@@ -258,9 +244,7 @@ export async function fetchAppProtectionPolicies(report?: TemplateLoadReport): P
         ...data,
         "@odata.type": data["@odata.type"],
         displayName: `${getImportPrefix()}${data.displayName ?? ""}`,
-        description: data.description
-          ? `${data.description} ${HYDRATION_MARKER}`
-          : HYDRATION_MARKER,
+        description: addHydrationMarker(data.description),
       };
       return [policy];
     }
@@ -453,9 +437,7 @@ function transformOIBPolicy(
     _oibPlatform: file.platform,
     _oibPolicyType: file.policyType,
     _oibFilePath: file.path,
-    description: policyObj.description
-      ? `${policyObj.description} ${HYDRATION_MARKER}`
-      : HYDRATION_MARKER,
+    description: addHydrationMarker(policyObj.description as string | undefined),
   };
 }
 
@@ -649,9 +631,7 @@ function transformCISPolicy(
     _cisCategory: file.category,
     _cisSubcategory: file.subcategory,
     _cisFilePath: file.path,
-    description: policyObj.description
-      ? `${policyObj.description} ${HYDRATION_MARKER}`
-      : HYDRATION_MARKER,
+    description: addHydrationMarker(policyObj.description as string | undefined),
   };
 }
 
