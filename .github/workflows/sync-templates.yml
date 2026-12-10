@@ -8,6 +8,12 @@ on:
     # Every Monday at 08:00 UTC
     - cron: "0 8 * * 1"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Open a PR even if only the module commit SHA or moduleVersion changed"
+        required: false
+        type: boolean
+        default: false
   # Sent by the module repository when Templates/ changes on its main branch.
   repository_dispatch:
     types: [module-templates-changed]
@@ -30,27 +36,51 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      - name: Check whether sync should run
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            OPEN_COUNT="$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/sync-templates --base dev --state open --json number --jq 'length')"
+            if [ "$OPEN_COUNT" = "0" ]; then
+              echo "No open chore/sync-templates PR to rebase onto dev; skipping."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/checkout@v4
         with:
           ref: dev
           fetch-depth: 1
 
       - name: Setup Node.js
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
 
       - name: Sync templates from the module main branch
+        if: steps.gate.outputs.should_run == 'true'
         shell: bash
         run: |
           set -o pipefail
-          node scripts/sync-templates.js --ref main 2>&1 | tee "$RUNNER_TEMP/sync-summary.txt"
+          FLAGS=()
+          if [ "${{ inputs.force }}" != "true" ]; then
+            FLAGS+=(--skip-metadata-only)
+          fi
+          node scripts/sync-templates.js --ref main "${FLAGS[@]}" 2>&1 | tee "$RUNNER_TEMP/sync-summary.txt"
 
       - name: Verify the synced templates
+        if: steps.gate.outputs.should_run == 'true'
         run: node scripts/check-template-parity.js
 
       - name: Check for changes
+        if: steps.gate.outputs.should_run == 'true'
         id: check
         run: |
           if [ -z "$(git status --porcelain)" ]; then
