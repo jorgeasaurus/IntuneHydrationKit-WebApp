@@ -35,6 +35,7 @@ const {
   readModuleRef,
   readTemplateText,
 } = require("./lib/templateCatalog");
+const { findTemplateDifferences } = require("./check-template-parity");
 const { findStaleFiles, writeGeneratedFiles } = require("./generate-template-catalog");
 
 const MODULE_MANIFEST = "Templates/catalog.manifest.json";
@@ -115,14 +116,6 @@ function readModuleTemplates({ moduleDir, sha, manifest }) {
   });
 }
 
-function pickFunctionalContract(source) {
-  return {
-    importKeys: source.importKeys,
-    graphScopes: source.graphScopes,
-    win32Upload: source.win32Upload,
-  };
-}
-
 function hasGeneratedDrift(repoRoot) {
   try {
     return findStaleFiles(repoRoot).length > 0;
@@ -135,8 +128,9 @@ function hasGeneratedDrift(repoRoot) {
  * Replaces the generated template folders in `repoRoot` with the module templates in `moduleDir`,
  * records `sha` as the pinned commit, and writes the generated lists. Each template is written
  * as UTF-8 without BOM: the text does not change, so the hash stays equal to the module manifest.
- * When `skipMetadataOnly` is true and only the module SHA or `moduleVersion` changed, leaves all
- * files untouched and returns `skipped: true`.
+ * When `skipMetadataOnly` is true and the new module manifest has zero parity differences (other
+ * than `moduleVersion` and commit SHA), zero `.windows-version` change, and zero stale generated
+ * files, leaves all files untouched and returns `skipped: true`.
  * Returns the added, removed, and changed files (paths relative to public/).
  */
 function syncFromModule({
@@ -145,6 +139,8 @@ function syncFromModule({
   repoRoot = REPO_ROOT,
   overrides = OVERRIDES,
   overridesDir = OVERRIDES_DIR,
+  excludedFiles = EXCLUDED_FILES,
+  excludedCategories = EXCLUDED_CATEGORIES,
   skipMetadataOnly = false,
 }) {
   const manifestPath = path.join(moduleDir, MODULE_MANIFEST);
@@ -196,13 +192,21 @@ function syncFromModule({
     !fs.existsSync(windowsVersionPath) || fs.readFileSync(windowsVersionPath, "utf8").trim() !== windowsVersion;
 
   const contractPath = path.join(repoRoot, MODULE_CONTRACT_FILE);
-  const functionalContractChanged =
-    !fs.existsSync(contractPath) ||
-    JSON.stringify(pickFunctionalContract(readJsonFile(contractPath))) !== JSON.stringify(pickFunctionalContract(manifest));
-
-  const templateFilesChanged = changes.added.length + changes.removed.length + changes.changed.length > 0;
-  if (skipMetadataOnly && !templateFilesChanged && !windowsVersionChanged && !functionalContractChanged && !hasGeneratedDrift(repoRoot)) {
-    return { ...changes, skipped: true };
+  if (skipMetadataOnly && !windowsVersionChanged && !hasGeneratedDrift(repoRoot) && fs.existsSync(contractPath)) {
+    const currentContract = readJsonFile(contractPath);
+    // Run the full parity check (templates, overrides, excluded files/categories,
+    // unknown categories, and functional contract fields) ignoring only moduleVersion.
+    const parityDiffs = findTemplateDifferences({
+      manifest: { ...manifest, moduleVersion: currentContract.moduleVersion },
+      repoRoot,
+      overrides,
+      overridesDir,
+      excludedFiles,
+      excludedCategories,
+    });
+    if (parityDiffs.length === 0) {
+      return { ...changes, skipped: true };
+    }
   }
 
   for (const { destDir, plannedFiles } of plannedCategories) {
