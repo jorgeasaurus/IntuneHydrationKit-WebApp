@@ -153,4 +153,52 @@ describe('SettingsModal', () => {
 
     expect(JSON.parse(window.localStorage.getItem('app-settings:v1') ?? 'null')).toEqual(stored)
   })
+
+  it('does not retain a cancelled or dismissed draft when reopened', async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem('app-settings:v1', JSON.stringify(DEFAULT_SETTINGS))
+
+    const { rerender } = render(
+      <SettingsProvider>
+        <SettingsModal open onOpenChange={vi.fn()} />
+      </SettingsProvider>
+    )
+
+    // Edit draft, cancel, and reopen immediately
+    await user.click(screen.getByRole('switch', { name: /stop on first error/i }))
+    expect(screen.getByRole('switch', { name: /stop on first error/i })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: /cancel/i }))
+
+    rerender(
+      <SettingsProvider>
+        <SettingsModal open={false} onOpenChange={vi.fn()} />
+      </SettingsProvider>
+    )
+    rerender(
+      <SettingsProvider>
+        <SettingsModal open onOpenChange={vi.fn()} />
+      </SettingsProvider>
+    )
+
+    expect(screen.getByRole('switch', { name: /stop on first error/i })).not.toBeChecked()
+
+    // Edit draft, close without clicking Cancel (e.g. Escape/overlay), reopen, and Save
+    await user.click(screen.getByRole('switch', { name: /demo mode/i }))
+    expect(screen.getByRole('switch', { name: /demo mode/i })).toBeChecked()
+
+    rerender(
+      <SettingsProvider>
+        <SettingsModal open={false} onOpenChange={vi.fn()} />
+      </SettingsProvider>
+    )
+    rerender(
+      <SettingsProvider>
+        <SettingsModal open onOpenChange={vi.fn()} />
+      </SettingsProvider>
+    )
+
+    expect(screen.getByRole('switch', { name: /demo mode/i })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    expect(JSON.parse(window.localStorage.getItem('app-settings:v1') ?? 'null')).toEqual(DEFAULT_SETTINGS)
+  })
 })
