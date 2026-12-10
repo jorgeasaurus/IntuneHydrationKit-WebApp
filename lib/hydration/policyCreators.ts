@@ -1,6 +1,6 @@
 /**
  * Policy Creators
- * Functions for creating different policy types via Graph API
+ * Pure payload builders and Graph API create functions for Intune policy types
  */
 
 import { GraphClient } from "@/lib/graph/client";
@@ -38,10 +38,37 @@ function normalizeToName(policy: Record<string, unknown>): void {
   }
 }
 
-export async function createSettingsCatalogPolicy(
-  client: GraphClient,
+function normalizeGroupPolicyDefinitionValues(policy: Record<string, unknown>): void {
+  const definitionValues = policy.definitionValues;
+  if (!definitionValues) {
+    return;
+  }
+
+  const normalizedDefinitionValues = Array.isArray(definitionValues)
+    ? definitionValues
+    : [definitionValues];
+
+  policy.definitionValues = normalizedDefinitionValues.map((definitionValue) => {
+    if (!definitionValue || typeof definitionValue !== "object") {
+      return definitionValue;
+    }
+
+    const normalizedDefinitionValue = definitionValue as Record<string, unknown>;
+    const presentationValues = normalizedDefinitionValue.presentationValues;
+
+    if (presentationValues) {
+      normalizedDefinitionValue.presentationValues = Array.isArray(presentationValues)
+        ? presentationValues
+        : [presentationValues];
+    }
+
+    return normalizedDefinitionValue;
+  });
+}
+
+export function buildSettingsCatalogPayload(
   policy: Record<string, unknown>
-): Promise<{ id: string; warning?: string }> {
+): { body: Record<string, unknown>; warning?: string } {
   const settings = policy.settings;
   const policyName = (policy.name || policy.displayName) as string;
   let warning: string | undefined;
@@ -54,12 +81,28 @@ export async function createSettingsCatalogPolicy(
   normalizeToName(cleanedPolicy);
   if (cleanedPolicy.name) delete cleanedPolicy.displayName;
 
+  return { body: cleanedPolicy, warning };
+}
+
+export async function createSettingsCatalogPolicy(
+  client: GraphClient,
+  policy: Record<string, unknown>
+): Promise<{ id: string; warning?: string }> {
+  const { body, warning } = buildSettingsCatalogPayload(policy);
   const result = await client.post<{ id: string }>(
     "/deviceManagement/configurationPolicies",
-    cleanedPolicy
+    body
   );
 
   return { ...result, warning };
+}
+
+export function buildDeviceConfigurationPayload(
+  policy: Record<string, unknown>
+): Record<string, unknown> {
+  const cleanedPolicy = cleanPolicyRecursively(policy) as Record<string, unknown>;
+  cleanedPolicy.description = addHydrationMarker(cleanedPolicy.description as string | undefined);
+  return cleanedPolicy;
 }
 
 /**
@@ -69,13 +112,18 @@ export async function createDeviceConfigurationPolicy(
   client: GraphClient,
   policy: Record<string, unknown>
 ): Promise<{ id: string }> {
-  const cleanedPolicy = cleanPolicyRecursively(policy) as Record<string, unknown>;
-  cleanedPolicy.description = addHydrationMarker(cleanedPolicy.description as string | undefined);
-
   return client.post<{ id: string }>(
     "/deviceManagement/deviceConfigurations",
-    cleanedPolicy
+    buildDeviceConfigurationPayload(policy)
   );
+}
+
+export function buildDriverUpdateProfilePayload(
+  policy: Record<string, unknown>
+): Record<string, unknown> {
+  const cleanedPolicy = cleanPolicyRecursively(policy) as Record<string, unknown>;
+  cleanedPolicy.description = addHydrationMarker(cleanedPolicy.description as string | undefined);
+  return cleanedPolicy;
 }
 
 /**
@@ -87,9 +135,8 @@ export async function createDriverUpdateProfile(
   client: GraphClient,
   policy: Record<string, unknown>
 ): Promise<{ id: string }> {
-  const cleanedPolicy = cleanPolicyRecursively(policy) as Record<string, unknown>;
+  const cleanedPolicy = buildDriverUpdateProfilePayload(policy);
   const displayName = cleanedPolicy.displayName as string;
-  cleanedPolicy.description = addHydrationMarker(cleanedPolicy.description as string | undefined);
 
   const result = await client.post<{ id?: string }>(
     "/deviceManagement/windowsDriverUpdateProfiles",
@@ -117,6 +164,15 @@ export async function createDriverUpdateProfile(
   return { id: "" };
 }
 
+export function buildBaselineCompliancePayload(
+  policy: Record<string, unknown>
+): Record<string, unknown> {
+  const cleaned = cleanPolicyRecursively(policy) as Record<string, unknown>;
+  delete cleaned.id;
+  cleaned.description = addHydrationMarker(cleaned.description as string | undefined);
+  return cleaned;
+}
+
 /**
  * Create a baseline compliance policy
  */
@@ -124,58 +180,34 @@ export async function createBaselineCompliancePolicy(
   client: GraphClient,
   policy: Record<string, unknown>
 ): Promise<{ id: string }> {
-  const cleaned = cleanPolicyRecursively(policy) as Record<string, unknown>;
-  delete cleaned.id;
-
   return client.post<{ id: string }>(
     "/deviceManagement/deviceCompliancePolicies",
-    cleaned
+    buildBaselineCompliancePayload(policy)
   );
+}
+
+export function buildCISCompliancePayload(
+  policy: Record<string, unknown>
+): Record<string, unknown> {
+  const cleaned = cleanPolicyRecursively(policy) as Record<string, unknown>;
+
+  delete cleaned.id;
+  removeCISMetadata(cleaned);
+  delete cleaned.assignments;
+  cleaned.description = addHydrationMarker(cleaned.description as string | undefined);
+  normalizeToDisplayName(cleaned);
+
+  return cleaned;
 }
 
 export async function createCISCompliancePolicy(
   client: GraphClient,
   policy: Record<string, unknown>
 ): Promise<{ id: string }> {
-  const cleaned = cleanPolicyRecursively(policy) as Record<string, unknown>;
-
-  delete cleaned.id;
-  removeCISMetadata(cleaned);
-  delete cleaned.assignments;
-  normalizeToDisplayName(cleaned);
-
   return client.post<{ id: string }>(
     "/deviceManagement/deviceCompliancePolicies",
-    cleaned
+    buildCISCompliancePayload(policy)
   );
-}
-
-function normalizeGroupPolicyDefinitionValues(policy: Record<string, unknown>): void {
-  const definitionValues = policy.definitionValues;
-  if (!definitionValues) {
-    return;
-  }
-
-  const normalizedDefinitionValues = Array.isArray(definitionValues)
-    ? definitionValues
-    : [definitionValues];
-
-  policy.definitionValues = normalizedDefinitionValues.map((definitionValue) => {
-    if (!definitionValue || typeof definitionValue !== "object") {
-      return definitionValue;
-    }
-
-    const normalizedDefinitionValue = definitionValue as Record<string, unknown>;
-    const presentationValues = normalizedDefinitionValue.presentationValues;
-
-    if (presentationValues) {
-      normalizedDefinitionValue.presentationValues = Array.isArray(presentationValues)
-        ? presentationValues
-        : [presentationValues];
-    }
-
-    return normalizedDefinitionValue;
-  });
 }
 
 export function buildCISGroupPolicyConfigurationPayload(
@@ -229,10 +261,9 @@ export async function createCISSecurityIntent(
   );
 }
 
-export async function createV2CompliancePolicy(
-  client: GraphClient,
+export function buildV2CompliancePayload(
   policy: Record<string, unknown>
-): Promise<{ id: string }> {
+): Record<string, unknown> {
   const cleaned = cleanPolicyRecursively(policy) as Record<string, unknown>;
 
   delete cleaned.id;
@@ -253,6 +284,15 @@ export async function createV2CompliancePolicy(
     });
   }
 
+  return cleaned;
+}
+
+export async function createV2CompliancePolicy(
+  client: GraphClient,
+  policy: Record<string, unknown>
+): Promise<{ id: string }> {
+  const cleaned = buildV2CompliancePayload(policy);
+
   console.log(`[V2 Compliance] Creating policy: "${cleaned.name}"`);
   console.log(`[V2 Compliance] Policy payload keys:`, Object.keys(cleaned));
 
@@ -265,16 +305,24 @@ export async function createV2CompliancePolicy(
   return result;
 }
 
-export async function createCISDeviceConfiguration(
-  client: GraphClient,
+export function buildCISDeviceConfigurationPayload(
   policy: Record<string, unknown>
-): Promise<{ id: string }> {
+): Record<string, unknown> {
   const cleaned = cleanPolicyRecursively(policy) as Record<string, unknown>;
 
   delete cleaned.id;
   removeCISMetadata(cleaned);
   cleaned.description = addHydrationMarker(cleaned.description as string | undefined);
   normalizeToDisplayName(cleaned);
+
+  return cleaned;
+}
+
+export async function createCISDeviceConfiguration(
+  client: GraphClient,
+  policy: Record<string, unknown>
+): Promise<{ id: string }> {
+  const cleaned = buildCISDeviceConfigurationPayload(policy);
 
   console.log(`[CIS Device Config] Creating policy: "${cleaned.displayName}"`);
 
@@ -286,4 +334,3 @@ export async function createCISDeviceConfiguration(
   console.log(`[CIS Device Config] Policy created with ID: ${result.id}`);
   return result;
 }
-

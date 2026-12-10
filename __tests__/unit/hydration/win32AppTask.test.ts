@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ExecutionContext } from "@/lib/hydration/types";
+import { RECENT_WIN32_APPS_STORAGE_KEY } from "@/lib/storageKeys";
 import type { HydrationTask } from "@/types/hydration";
 
 const {
@@ -94,7 +95,7 @@ describe("executeWin32AppTask", () => {
   });
 
   it("ignores malformed recent-app session hints", async () => {
-    sessionStorage.setItem("intune-hydration-recent-win32-apps", "null");
+    sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, "null");
 
     await expect(executeWin32AppTask(task, createContext(true))).resolves.toMatchObject({
       success: true,
@@ -318,8 +319,8 @@ describe("executeWin32AppTask", () => {
   it("retries an immediate delete until a newly created app is visible", async () => {
     vi.useFakeTimers();
     mockGetWin32LobApps.mockResolvedValue([]);
-    sessionStorage.setItem("intune-hydration-recent-win32-apps", JSON.stringify({
-      "7-zip - [ihd]": {
+    sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, JSON.stringify({
+      ":7-zip - [ihd]": {
         id: "newly-visible-app",
         displayName: "7-Zip - [IHD]",
         createdAt: Date.now(),
@@ -440,8 +441,8 @@ describe("executeWin32AppTask", () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn());
     mockGetWin32LobApps.mockResolvedValue([]);
-    sessionStorage.setItem("intune-hydration-recent-win32-apps", JSON.stringify({
-      "7-zip - [ihd]": { id: "new-app", displayName: "7-Zip - [IHD]", createdAt: Date.now() },
+    sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, JSON.stringify({
+      ":7-zip - [ihd]": { id: "new-app", displayName: "7-Zip - [IHD]", createdAt: Date.now() },
     }));
     const context = createContext();
     serveApps(context, [{
@@ -463,9 +464,9 @@ describe("executeWin32AppTask", () => {
   it("does not create the app when the app that this session created cannot be read", async () => {
     vi.stubGlobal("fetch", vi.fn());
     const hint = JSON.stringify({
-      "7-zip - [ihd]": { id: "new-app", displayName: "7-Zip - [IHD]", createdAt: Date.now() },
+      ":7-zip - [ihd]": { id: "new-app", displayName: "7-Zip - [IHD]", createdAt: Date.now() },
     });
-    sessionStorage.setItem("intune-hydration-recent-win32-apps", hint);
+    sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, hint);
     const context = createContext();
     vi.mocked(context.client.get).mockRejectedValue(Object.assign(new Error("Service unavailable"), { status: 503 }));
 
@@ -473,7 +474,27 @@ describe("executeWin32AppTask", () => {
 
     expect(mockCreateWin32AppFromPackage).not.toHaveBeenCalled();
     // The hint stays for the next attempt.
-    expect(sessionStorage.getItem("intune-hydration-recent-win32-apps")).toBe(hint);
+    expect(sessionStorage.getItem(RECENT_WIN32_APPS_STORAGE_KEY)).toBe(hint);
+  });
+
+  it("isolates recent Win32 app hints by tenantId", async () => {
+    sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, JSON.stringify({
+      "tenant-a:7-zip - [ihd]": {
+        id: "tenant-a-app",
+        displayName: "7-Zip - [IHD]",
+        createdAt: Date.now(),
+        tenantId: "tenant-a",
+      },
+    }));
+    const contextB = { ...createContext(true), tenantId: "tenant-b" };
+    await expect(executeWin32AppTask(task, contextB)).resolves.toMatchObject({
+      success: true,
+      skipped: false,
+    });
+    expect(contextB.client.get).not.toHaveBeenCalledWith(
+      "/deviceAppManagement/mobileApps/tenant-a-app",
+      "beta"
+    );
   });
 
   it("remembers the incomplete app of a failed create, so a retry does not create a second app", async () => {
@@ -572,8 +593,8 @@ describe("executeWin32AppTask", () => {
       errorCode: "InternalServerError",
       attempts: 1,
     });
-    expect(JSON.parse(sessionStorage.getItem("intune-hydration-recent-win32-apps") ?? "{}")).toMatchObject({
-      [appTask.itemName.toLowerCase()]: { id: "app-1" },
+    expect(JSON.parse(sessionStorage.getItem(RECENT_WIN32_APPS_STORAGE_KEY) ?? "{}")).toMatchObject({
+      [`:${appTask.itemName.toLowerCase()}`]: { id: "app-1" },
     });
   });
 

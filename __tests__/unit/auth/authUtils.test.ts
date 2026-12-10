@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => {
     initializeMsal: vi.fn(),
     notifySignOut: vi.fn(),
     markLeavingForSignOut: vi.fn(),
-    resetExecutionSession: vi.fn(),
     InteractionRequiredAuthError: class extends Error {},
     BrowserAuthError: class extends Error {},
   };
@@ -43,10 +42,6 @@ vi.mock("@/lib/auth/sessionEvents", () => ({
   markLeavingForSignOut: mocks.markLeavingForSignOut,
 }));
 
-vi.mock("@/lib/hydration/executionStateStore", () => ({
-  resetExecutionSession: mocks.resetExecutionSession,
-}));
-
 import {
   AuthSessionExpiredError,
   InteractionRequiredError,
@@ -59,7 +54,11 @@ import {
   signOut,
   signOutForInactivity,
 } from "@/lib/auth/authUtils";
-import { APP_SETTINGS_STORAGE_KEY, EXECUTION_RECORD_STORAGE_KEY } from "@/lib/storageKeys";
+import {
+  APP_SETTINGS_STORAGE_KEY,
+  EXECUTION_RECORD_STORAGE_KEY,
+  RECENT_WIN32_APPS_STORAGE_KEY,
+} from "@/lib/storageKeys";
 
 const account = {
   homeAccountId: "home-account-id",
@@ -231,13 +230,14 @@ describe("authUtils", () => {
     mocks.msalInstance.getAllAccounts.mockReturnValue([account]);
     mocks.msalInstance.logoutPopup.mockRejectedValue(new Error("popup blocked"));
     window.sessionStorage.setItem(EXECUTION_RECORD_STORAGE_KEY, "{}");
+    window.sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, "{}");
     const removeItem = vi.fn();
     vi.stubGlobal("localStorage", { getItem: vi.fn(), setItem: vi.fn(), removeItem });
 
     await expect(signOut()).rejects.toThrow("popup blocked");
 
     expect(window.sessionStorage.getItem(EXECUTION_RECORD_STORAGE_KEY)).toBeNull();
-    expect(mocks.resetExecutionSession).toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(RECENT_WIN32_APPS_STORAGE_KEY)).toBeNull();
     expect(mocks.notifySignOut).toHaveBeenCalled();
     expect(removeItem).not.toHaveBeenCalledWith(APP_SETTINGS_STORAGE_KEY);
     vi.unstubAllGlobals();
@@ -277,9 +277,11 @@ describe("authUtils", () => {
     it("still clears app session data when the MSAL cache clear fails", async () => {
       mocks.msalInstance.clearCache.mockRejectedValue(new Error("storage failure"));
 
+      window.sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, "{}");
       await expect(signOutForInactivity()).rejects.toThrow("storage failure");
 
-      expect(mocks.resetExecutionSession).toHaveBeenCalled();
+      expect(window.sessionStorage.getItem(RECENT_WIN32_APPS_STORAGE_KEY)).toBeNull();
+      expect(mocks.notifySignOut).toHaveBeenCalled();
       expect(replace).toHaveBeenCalledWith("/");
     });
   });

@@ -18,7 +18,7 @@ import {
 import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
 import { getWin32AppTemplates, NOT_OFFERED_WINGET_APPS } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
-import { TaskCategory } from "@/types/hydration";
+import { TASK_CATEGORIES, type TaskCategory } from "@/types/hydration";
 
 export interface TemplateDocumentationCategorySummary {
   id: TaskCategory;
@@ -77,18 +77,7 @@ export interface TemplateDocumentationCatalog {
   totalCount: number;
 }
 
-export const TEMPLATE_DOCUMENTATION_CATEGORY_ORDER = [
-  "groups",
-  "filters",
-  "compliance",
-  "appProtection",
-  "win32Apps",
-  "conditionalAccess",
-  "enrollment",
-  "notification",
-  "baseline",
-  "cisBaseline",
-] as const satisfies readonly TaskCategory[];
+export const TEMPLATE_DOCUMENTATION_CATEGORY_ORDER = TASK_CATEGORIES;
 
 const CATEGORY_METADATA: Record<
   TaskCategory,

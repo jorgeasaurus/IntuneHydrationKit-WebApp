@@ -12,7 +12,8 @@ import {
   compliancePolicyExists,
 } from "@/lib/graph/compliance";
 import { createV2CompliancePolicy } from "../policyCreators";
-import { requireTenantCache } from "../utils";
+import { requireTenantCache, sleepWithExecutionControl } from "../utils";
+import { isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
 import { namesMatchIgnoringImportPrefix } from "../existingObjects";
 import { getGraphErrorInfo } from "../graphError";
 import { getCachedTemplates, ComplianceTemplate } from "@/lib/templates/loader";
@@ -122,26 +123,35 @@ export async function executeComplianceTask(
         createdId: created.id,
       };
     } catch (error) {
+      if (isRunCancelledError(error)) throw error;
       const errorMessage = error instanceof Error ? error.message : String(error);
 
       // Check if it's a 504 timeout error
       if (errorMessage.includes("504") || errorMessage.includes("Gateway Timeout")) {
         console.log(`[Engine:Compliance] Got 504 for "${template.displayName}", verifying if policy was created...`);
 
-        // Wait for async creation to complete
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        // Wait for async creation to complete while honoring pause/cancel controls
+        if ((await sleepWithExecutionControl(5000, context)) === "cancelled") {
+          throw new RunCancelledError();
+        }
 
         // Check if policy was actually created despite 504
         const wasCreated = await compliancePolicyExists(client, template.displayName);
         if (wasCreated) {
           console.log(`[Engine:Compliance] Policy "${template.displayName}" was created despite 504 - marking as success`);
-          // Get the policy ID
-          const policies = await client.get<{ value: Array<{ id: string; displayName: string }> }>(
+          const policies = await client.getCollection<{ id: string; displayName: string; description?: string }>(
             "/deviceManagement/deviceCompliancePolicies"
           );
-          const createdPolicy = policies?.value?.find(
+          const createdPolicy = policies.find(
             p => isRunVisibleName(p.displayName) && namesMatch(p.displayName, template.displayName)
           );
+          if (createdPolicy) {
+            compliancePolicies.push({
+              id: createdPolicy.id,
+              displayName: createdPolicy.displayName,
+              description: createdPolicy.description,
+            });
+          }
           return {
             task,
             success: true,

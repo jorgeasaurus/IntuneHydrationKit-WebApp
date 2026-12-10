@@ -9,6 +9,7 @@
 
 import {
   getExecutionState,
+  isRunningExecutionPhase,
   subscribeExecutionState,
   type ExecutionState,
 } from "@/lib/hydration/executionStateStore";
@@ -27,15 +28,9 @@ export const CHECKPOINT_INTERVAL_MS = 3000;
 /** Number of activity messages that a checkpoint keeps. */
 export const CHECKPOINT_ACTIVITY_LIMIT = 20;
 
-const ACTIVE_PHASES = new Set<ExecutionState["phase"]>(["running", "paused", "cancelling"]);
-
-/**
- * Checkpoint record of an active run, or null when there is nothing to save
- * (no run, the queue is not built yet, or the run is not active any more).
- */
 export function createCheckpointRecord(state: ExecutionState, at: Date): ExecutionCheckpointRecord | null {
   const { configuration } = state;
-  if (!configuration || !ACTIVE_PHASES.has(state.phase) || state.tasks.length === 0) return null;
+  if (!configuration || !isRunningExecutionPhase(state.phase) || state.tasks.length === 0) return null;
   return {
     tenantId: configuration.tenantId,
     homeAccountId: configuration.homeAccountId,
@@ -88,6 +83,35 @@ export function createTerminalRecord(state: ExecutionState): TerminalExecutionRe
   } as TerminalExecutionRecord;
 }
 
+type TerminalRecordState = Pick<
+  ExecutionState,
+  | "phase"
+  | "configuration"
+  | "tasks"
+  | "activityLog"
+  | "startTime"
+  | "endTime"
+  | "pausedMs"
+  | "outcome"
+  | "summary"
+  | "fatalError"
+>;
+
+/**
+ * Persist a completed execution state to storage, catching storage quota or access errors.
+ * Returns true when the state was terminal and a write was attempted.
+ */
+export function persistTerminalRecord(storage: Storage, state: TerminalRecordState): boolean {
+  const record = createTerminalRecord(state as ExecutionState);
+  if (!record) return false;
+  try {
+    writeExecutionRecord(storage, record);
+  } catch (error) {
+    console.warn("[Run checkpoint] Could not save the finished run:", error);
+  }
+  return true;
+}
+
 interface CheckpointOptions {
   storage: Storage;
   intervalMs?: number;
@@ -117,17 +141,11 @@ export function startRunCheckpoints({
    */
   const writeFinalRecord = (state: ExecutionState): void => {
     if (state.runId === null || state.runId === finishedRunId) return;
-    const record = createTerminalRecord(state);
-    if (!record) return;
+    if (!persistTerminalRecord(storage, state)) return;
     finishedRunId = state.runId;
     if (timer) {
       clearTimeout(timer);
       timer = null;
-    }
-    try {
-      writeExecutionRecord(storage, record);
-    } catch (error) {
-      console.warn("[Run checkpoint] Could not save the finished run:", error);
     }
   };
 

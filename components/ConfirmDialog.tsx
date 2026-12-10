@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +20,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
 }
 
-/** Confirmation for an action that the user cannot undo. Cancel has the initial focus. */
+/** Confirmation for an action that the user cannot undo. Cancel receives the initial focus. */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -28,15 +29,23 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
 }: ConfirmDialogProps): React.JSX.Element {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
+      <DialogContent
+        className="max-w-[calc(100%-2rem)] sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          cancelRef.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
-          <Button variant="outline" autoFocus onClick={() => onOpenChange(false)}>
+          <Button ref={cancelRef} variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button

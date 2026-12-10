@@ -8,7 +8,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useWizardState } from "@/hooks/useWizardState";
 import type { WizardState } from "@/types/hydration";
 import { clearExecutionRecord } from "@/lib/hydration/executionRecord";
-import { getExecutionState, resetExecutionSession, subscribeExecutionState } from "@/lib/hydration/executionStateStore";
+import {
+  getExecutionState,
+  isActiveExecutionPhase,
+  resetExecutionSession,
+  subscribeExecutionState,
+} from "@/lib/hydration/executionStateStore";
 import { SensitiveData } from "@/components/SensitiveData";
 import { BaselineChangeReview } from "@/components/wizard/BaselineChangeReview";
 import { ExecutionApprovalCard } from "@/components/wizard/ExecutionApprovalCard";
@@ -22,15 +27,11 @@ import {
   type ExistingObjectsState,
 } from "@/lib/hydration/updateChoice";
 import { TEMPLATE_METADATA } from "@/templates";
-import { getEstimatedTaskCount, getEstimatedCategoryCount } from "@/lib/hydration/engine";
+import { getEstimatedTaskCount, getEstimatedCategoryCount } from "@/lib/hydration/taskQueue";
 import { AlertTriangle, CheckCircle2, Eye, ShieldAlert, Sparkles } from "lucide-react";
 
 const CLOUD_ENVIRONMENT_LABELS = {
   global: "Global (Commercial)",
-  usgov: "US Government (GCC High)",
-  usgovdod: "US Government (DoD)",
-  germany: "Germany",
-  china: "China (21Vianet)",
 } as const;
 
 function getModeLabel(operationMode: "create" | "delete" | undefined, isPreview: boolean): string {
@@ -135,7 +136,7 @@ export function ReviewConfirm(): React.JSX.Element {
   const [existingObjects, setExistingObjects] = useState<ExistingObjectsState>(INITIAL_EXISTING_OBJECTS_STATE);
   const router = useRouter();
   const executionState = useSyncExternalStore(subscribeExecutionState, getExecutionState, getExecutionState);
-  const hasActiveExecution = executionState.phase !== "idle" && executionState.phase !== "completed";
+  const hasActiveExecution = isActiveExecutionPhase(executionState.phase);
   const hasVisibleActiveExecution = hasActiveExecution && executionState.configuration !== null;
 
   function handleStart(): void {

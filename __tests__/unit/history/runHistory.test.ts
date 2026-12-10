@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { RUN_HISTORY_STORAGE_KEY } from '@/lib/storageKeys'
+import { RUN_HISTORY_STORAGE_KEY, TENANT_SESSION_STORAGE_KEYS } from '@/lib/storageKeys'
 import {
   addRunHistoryEntry,
-  clearRunHistory,
   clearRunHistoryEntries,
   createRunHistoryEntry,
   deleteRunHistoryEntry,
@@ -261,11 +260,11 @@ describe('run history', () => {
     deleteRunHistoryEntry(sessionStorage, OWNER_A, first.id)
     expect(readRunHistory(sessionStorage, OWNER_A).map((entry) => entry.id)).not.toContain(first.id)
 
-    clearRunHistory(sessionStorage)
+    clearRunHistoryEntries(sessionStorage)
     expect(sessionStorage.getItem(RUN_HISTORY_STORAGE_KEY)).toBeNull()
   })
 
-  it('keeps the mark of a run not stored yet on "Clear all", and removes it on sign-out', () => {
+  it('keeps the mark of a run not stored yet on "Clear all", and removes it when sign-out clears tenant keys', () => {
     addRunHistoryEntry(sessionStorage, buildEntry(OWNER_A, 1, minutes(1)))
     markPendingRunHistoryId(sessionStorage, 'refused-run')
 
@@ -273,7 +272,7 @@ describe('run history', () => {
     expect(readRunHistory(sessionStorage, OWNER_A)).toEqual([])
     expect(readPendingRunHistoryId(sessionStorage)).toBe('refused-run')
 
-    clearRunHistory(sessionStorage)
+    for (const key of TENANT_SESSION_STORAGE_KEYS) sessionStorage.removeItem(key)
     expect(readPendingRunHistoryId(sessionStorage)).toBeNull()
   })
 })

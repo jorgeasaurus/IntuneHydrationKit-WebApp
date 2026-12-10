@@ -3,7 +3,7 @@
  */
 
 import { PrerequisiteCheckResult } from "./prerequisites";
-import type { AutopilotBrandingCustomization } from "@/lib/win32/autopilotBrandingConfig";
+import type { AutopilotBrandingCustomization } from "./win32";
 
 export const CLOUD_ENVIRONMENTS = ["global"] as const;
 
@@ -46,6 +46,26 @@ export const REPORTABLE_EXECUTION_OUTCOMES = [
   "completedWithIssues",
   "cancelled",
 ] as const;
+
+export const ACTIVITY_MESSAGE_TYPES = [
+  "info",
+  "progress",
+  "success",
+  "warning",
+  "error",
+] as const;
+
+export type ActivityMessageType = (typeof ACTIVITY_MESSAGE_TYPES)[number];
+
+/** Activity message shown in the execution dashboard log. */
+export interface ActivityMessage {
+  id: string;
+  timestamp: Date;
+  message: string;
+  type: ActivityMessageType;
+  /** Optional category for grouping (for example "prefetch", "delete", "create"). */
+  category?: string;
+}
 
 export type ExecutionOutcome = (typeof EXECUTION_OUTCOMES)[number];
 export type ReportableExecutionOutcome = (typeof REPORTABLE_EXECUTION_OUTCOMES)[number];
@@ -217,13 +237,6 @@ export interface HydrationSummary {
   }>;
   /** Observed execution counts. Parallel deletes are not included in task path counts. */
   batchStats?: BatchExecutionStats;
-}
-
-export interface LicenseCheck {
-  hasIntuneLicense: boolean;
-  hasWindowsE3OrHigher: boolean;
-  assignedLicenses: string[];
-  validationTime: Date;
 }
 
 export interface TenantConfig {

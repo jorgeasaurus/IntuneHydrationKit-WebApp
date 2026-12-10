@@ -1,6 +1,6 @@
 {
   "name": "intune-hydration-kit-webapp",
-  "version": "2.6.127",
+  "version": "2.6.129",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -8,7 +8,7 @@
     "prebuild": "node scripts/generate-template-catalog.js",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app components lib hooks types e2e scripts/smoke",
+    "lint": "eslint app components lib hooks types templates scripts e2e",
     "type-check": "tsc --noEmit",
     "generate:templates": "node scripts/generate-template-catalog.js",
     "sync:templates": "node scripts/sync-templates.js",

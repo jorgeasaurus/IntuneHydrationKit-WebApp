@@ -11,7 +11,7 @@ interface ConditionalAccessConditions {
   servicePrincipalRiskLevels?: string[] | string | null;
 }
 
-interface ConditionalAccessPolicy {
+interface ConditionalAccessP2Candidate {
   conditions?: ConditionalAccessConditions;
   [key: string]: unknown;
 }
@@ -29,7 +29,7 @@ interface ConditionalAccessPolicy {
  * @param policy - The Conditional Access policy object to check
  * @returns true if the policy requires Premium P2, false otherwise
  */
-export function policyRequiresPremiumP2(policy: ConditionalAccessPolicy): boolean {
+export function policyRequiresPremiumP2(policy: ConditionalAccessP2Candidate): boolean {
   // Check if policy has conditions
   if (!policy.conditions) {
     return false;

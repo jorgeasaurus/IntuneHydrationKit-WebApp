@@ -42,9 +42,11 @@ describe("graph/compliance", () => {
 
   it("creates a missing custom compliance script with defaults", async () => {
     const getCollection = vi.fn().mockResolvedValue([]);
-    const post = vi.fn().mockResolvedValue({ id: "script-2", displayName: "Created Script" });
-    const postNoRetry = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
-    const client = { getCollection, post, postNoRetry } as unknown as GraphClient;
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce({ id: "script-2", displayName: "Created Script" })
+      .mockResolvedValueOnce(makePolicy({ id: "created" }));
+    const client = { getCollection, post } as unknown as GraphClient;
 
     await createCompliancePolicy(
       client,
@@ -71,8 +73,8 @@ describe("graph/compliance", () => {
   });
 
   it("creates a compliance policy without mutating the original payload and cleans invalid script references", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
+    const client = { post } as unknown as GraphClient;
     const policy = makePolicy({
       description: "Existing description",
       deviceCompliancePolicyScript: {
@@ -84,7 +86,7 @@ describe("graph/compliance", () => {
 
     await createCompliancePolicy(client, policy);
 
-    expect(postNoRetry).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       "/deviceManagement/deviceCompliancePolicies",
       expect.objectContaining({
         description: `Existing description - ${HYDRATION_MARKER}`,
@@ -107,9 +109,9 @@ describe("graph/compliance", () => {
   });
 
   it("reuses an existing custom compliance script and posts resolved rules content", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
+    const post = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
     const getCollection = vi.fn().mockResolvedValue([{ id: "script-123", displayName: "Baseline Script" }]);
-    const client = { getCollection, postNoRetry } as unknown as GraphClient;
+    const client = { getCollection, post } as unknown as GraphClient;
     const policy = makePolicy({
       description: "",
       deviceCompliancePolicyScript: { displayName: "ignore-me" },
@@ -122,7 +124,7 @@ describe("graph/compliance", () => {
 
     await createCompliancePolicy(client, policy);
 
-    expect(postNoRetry).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       "/deviceManagement/deviceCompliancePolicies",
       expect.objectContaining({
         description: HYDRATION_MARKER,
@@ -132,14 +134,13 @@ describe("graph/compliance", () => {
         },
       })
     );
-    expect(postNoRetry.mock.calls[0]?.[1]).not.toHaveProperty("deviceCompliancePolicyScriptDefinition");
+    expect(post.mock.calls[0]?.[1]).not.toHaveProperty("deviceCompliancePolicyScriptDefinition");
   });
 
   it("throws helpful errors for incomplete custom compliance script definitions", async () => {
     const client = {
       getCollection: vi.fn().mockResolvedValue([]),
       post: vi.fn().mockResolvedValue({ id: "script-created" }),
-      postNoRetry: vi.fn(),
     } as unknown as GraphClient;
 
     await expect(

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import HistoryPage from '@/app/history/page'
 import { SettingsProvider } from '@/hooks/useSettings'
-import { addRunHistoryEntry, clearRunHistory, createRunHistoryEntry } from '@/lib/history/runHistory'
+import { addRunHistoryEntry, clearRunHistoryEntries, createRunHistoryEntry } from '@/lib/history/runHistory'
 import { notifySignOut } from '@/lib/auth/sessionEvents'
 import { RUN_HISTORY_STORAGE_KEY } from '@/lib/storageKeys'
 import { createSummary } from '@/lib/hydration/reporter'
@@ -209,7 +209,7 @@ describe('HistoryPage', () => {
     addRunHistoryEntry(sessionStorage, buildEntry(OWNER_A, 1))
     renderPage()
     expect(screen.getByRole('list', { name: 'Past runs' })).toBeInTheDocument()
-    clearRunHistory(sessionStorage)
+    clearRunHistoryEntries(sessionStorage)
     act(() => notifySignOut())
     expect(screen.getByText('No runs yet')).toBeInTheDocument()
   })

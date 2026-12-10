@@ -10,8 +10,9 @@ import { consumeInactivitySignOutNotice, signOutForInactivity } from "@/lib/auth
 import { AuthUnavailableContext } from "@/components/auth/AuthAvailability";
 import {
   getExecutionState,
+  isWorkingExecutionPhase,
   subscribeExecutionState,
-  type ExecutionState,
+  type ExecutionPhase,
 } from "@/lib/hydration/executionStateStore";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
@@ -22,18 +23,11 @@ interface MsalProviderProps {
 /** Sign out after 1 hour of inactivity (per security spec) */
 export const SESSION_TIMEOUT_MS = 60 * 60 * 1000;
 const ACTIVITY_EVENTS = ["mousemove", "keydown", "click", "scroll"] as const;
-/** Phases in which a run does work. A paused run does no work, so the idle timer applies again. */
-const WORKING_RUN_PHASES: ReadonlySet<ExecutionState["phase"]> = new Set([
-  "building",
-  "running",
-  "cancelling",
-]);
-
-function getExecutionPhase(): ExecutionState["phase"] {
+function getExecutionPhase(): ExecutionPhase {
   return getExecutionState().phase;
 }
 
-function getServerExecutionPhase(): ExecutionState["phase"] {
+function getServerExecutionPhase(): ExecutionPhase {
   return "idle";
 }
 
@@ -47,7 +41,7 @@ function SessionTimeoutHandler() {
   const { accounts } = useMsal();
   const isSignedIn = accounts.length > 0;
   const phase = useSyncExternalStore(subscribeExecutionState, getExecutionPhase, getServerExecutionPhase);
-  const isRunWorking = WORKING_RUN_PHASES.has(phase);
+  const isRunWorking = isWorkingExecutionPhase(phase);
 
   useEffect(() => {
     // The effect re-runs when the run stops working, so the timer starts from that moment.

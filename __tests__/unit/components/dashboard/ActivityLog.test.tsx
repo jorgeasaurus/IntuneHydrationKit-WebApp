@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { ActivityLog } from '@/components/dashboard/ActivityLog'
-import type { ActivityMessage } from '@/lib/hydration/types'
+import type { ActivityMessage } from '@/types/hydration'
 import { formatClockTime } from '@/lib/utils/dateFormat'
 
 const messages: ActivityMessage[] = [

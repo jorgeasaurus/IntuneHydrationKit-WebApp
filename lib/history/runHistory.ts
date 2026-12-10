@@ -9,9 +9,9 @@
  * remove the entries of any other owner.
  */
 import { z } from "@/lib/utils/zod";
+import { isQuotaError } from "@/lib/utils/errors";
 import { RUN_HISTORY_PENDING_STORAGE_KEY, RUN_HISTORY_STORAGE_KEY } from "@/lib/storageKeys";
-import type { ExecutionRunConfiguration } from "@/lib/hydration/executionStateStore";
-import { isUpdateTask } from "@/lib/hydration/reporter";
+import { isUpdateTask } from "@/lib/hydration/executionOutcome";
 import {
   CLOUD_ENVIRONMENTS,
   EXECUTION_OUTCOMES,
@@ -23,6 +23,7 @@ import {
   type ExecutionOutcome,
   type HydrationSummary,
   type HydrationTask,
+  type OperationMode,
 } from "@/types/hydration";
 
 /** Maximum number of runs in the history. The oldest run is dropped first. */
@@ -229,8 +230,18 @@ function countTasks(tasks: HydrationTask[], isPreview: boolean): RunHistoryCount
   };
 }
 
+export interface RunHistoryConfiguration {
+  tenantId: string;
+  homeAccountId: string;
+  tenantName?: string;
+  cloudEnvironment?: CloudEnvironment;
+  operationMode: OperationMode;
+  isPreview: boolean;
+  selectedObjectCount: number;
+}
+
 export interface FinishedRun {
-  configuration: ExecutionRunConfiguration;
+  configuration: RunHistoryConfiguration;
   tasks: HydrationTask[];
   summary: HydrationSummary | null;
   outcome: ExecutionOutcome;
@@ -288,11 +299,6 @@ function readAllEntries(storage: Storage): RunHistoryEntry[] {
   } catch {
     return [];
   }
-}
-
-function isQuotaError(error: unknown): boolean {
-  return error instanceof DOMException &&
-    (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED");
 }
 
 /**
@@ -364,16 +370,6 @@ export function deleteRunHistoryEntry(storage: Storage | null, owner: RunOwner, 
 export function clearRunHistoryEntries(storage: Storage | null): void {
   try {
     storage?.removeItem(RUN_HISTORY_STORAGE_KEY);
-  } catch {
-    // Storage that the browser blocks holds no history.
-  }
-}
-
-/** Remove the whole history and the mark of a run not stored yet. Sign-out calls this. */
-export function clearRunHistory(storage: Storage | null): void {
-  clearRunHistoryEntries(storage);
-  try {
-    storage?.removeItem(RUN_HISTORY_PENDING_STORAGE_KEY);
   } catch {
     // Storage that the browser blocks holds no history.
   }

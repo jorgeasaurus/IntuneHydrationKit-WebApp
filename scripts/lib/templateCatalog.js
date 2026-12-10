@@ -11,6 +11,7 @@ const MODULE_REPO = "jorgeasaurus/IntuneHydrationKit";
 const REPO_ROOT = path.join(__dirname, "../..");
 const PUBLIC_DIR = path.join(REPO_ROOT, "public");
 const MODULE_REF_FILE = "IntuneTemplates/.module-ref";
+const MODULE_CONTRACT_FILE = "templates/generated/moduleContract.json";
 
 /** The module imports an OpenIntuneBaseline file only when its second folder is one of these. */
 const OIB_IMPORT_FOLDERS = ["IntuneManagement", "AppProtection"];
@@ -169,9 +170,18 @@ function readModuleRef(publicDir = PUBLIC_DIR) {
   return ref;
 }
 
+function readCliOption(name, argv = process.argv) {
+  const index = argv.indexOf(name);
+  if (index === -1) return null;
+  const value = argv[index + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${name} needs a value.`);
+  return value;
+}
+
 module.exports = {
   EXCLUDED_CATEGORIES,
   EXCLUDED_FILES,
+  MODULE_CONTRACT_FILE,
   MODULE_REF_FILE,
   MODULE_REPO,
   OIB_IMPORT_FOLDERS,
@@ -187,6 +197,7 @@ module.exports = {
   isUtf16File,
   listFiles,
   listSyncedFiles,
+  readCliOption,
   readJsonFile,
   readModuleRef,
   readTemplateText,

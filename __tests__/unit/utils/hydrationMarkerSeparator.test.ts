@@ -17,9 +17,9 @@ const PLAIN_SPACE_MARKER_PATTERN = /`[^`]*(?<! -)[ \t]+\$\{HYDRATION_MARKER\}/;
 // Microsoft Graph rejects hyphens in Autopilot deployment profile descriptions with HTTP 400 BadRequest
 // (enforced by assertNoHyphen in lib/graph/enrollment.ts).
 const KNOWN_SPACE_SEPARATOR_ALLOWLIST: Readonly<Record<string, string>> = {
-  "lib/graph/enrollment.ts:31":
+  "lib/graph/enrollment.ts:32":
     "Graph rejects hyphens in Autopilot deployment profile descriptions, see assertNoHyphen",
-  "lib/templates/loader.ts:271":
+  "lib/templates/loader.ts:269":
     "Graph rejects hyphens in Autopilot deployment profile descriptions, see assertNoHyphen",
 };
 

@@ -2,41 +2,25 @@
 "use client";
 
 import { useIsAuthenticated } from "@azure/msal-react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { HomeLanding } from "@/components/landing/HomeLanding";
 import { SignInRequiredNotice } from "@/components/landing/SignInRequiredNotice";
-import { isSignInReplaced, signIn } from "@/lib/auth/authUtils";
-import { useWizardState } from "@/hooks/useWizardState";
-import { resetHydrationFlow } from "@/lib/hydration/resetHydrationFlow";
+import { useSignInAction } from "@/hooks/useSignInAction";
 
 export default function Home() {
   const isAuthenticated = useIsAuthenticated();
-  const router = useRouter();
-  const { resetWizard } = useWizardState();
-  const handleSignInClick = async () => {
-    try {
-      await signIn();
-      toast.success("Successfully signed in!");
-      resetHydrationFlow(sessionStorage, resetWizard);
-      router.push("/wizard");
-    } catch (error) {
-      // A newer click replaced this attempt, and its popup is still open.
-      if (isSignInReplaced(error)) return;
-      toast.error("Failed to sign in. Please try again.");
-      console.error("Sign in error:", error);
-    }
-  };
-
-  const handleContinue = () => {
-    resetHydrationFlow(sessionStorage, resetWizard);
-    router.push("/wizard");
-  };
+  const { openWizard, signInAndOpenWizard } = useSignInAction();
 
   return (
     <>
-      <HomeLanding isAuthenticated={isAuthenticated} onSignInClick={handleSignInClick} onContinue={handleContinue} />
-      <SignInRequiredNotice isAuthenticated={isAuthenticated} onSignInClick={handleSignInClick} />
+      <HomeLanding
+        isAuthenticated={isAuthenticated}
+        onSignInClick={signInAndOpenWizard}
+        onContinue={openWizard}
+      />
+      <SignInRequiredNotice
+        isAuthenticated={isAuthenticated}
+        onSignInClick={signInAndOpenWizard}
+      />
     </>
   );
 }

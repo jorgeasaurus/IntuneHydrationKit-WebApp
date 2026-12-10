@@ -14,6 +14,7 @@ const path = require("path");
 const {
   EXCLUDED_CATEGORIES,
   EXCLUDED_FILES,
+  MODULE_CONTRACT_FILE,
   MODULE_REPO,
   OVERRIDES,
   OVERRIDES_DIR,
@@ -24,13 +25,13 @@ const {
   isSyncedFile,
   listFiles,
   listSyncedFiles,
+  readCliOption,
   readJsonFile,
   readModuleRef,
 } = require("./lib/templateCatalog");
 const { findStaleFiles } = require("./generate-template-catalog");
 
 const DEFAULT_SCOPE_TAG = "0";
-const MODULE_CONTRACT = "templates/generated/moduleContract.json";
 
 function findScopeTags(value, found = []) {
   if (Array.isArray(value)) {
@@ -152,7 +153,7 @@ function findTemplateDifferences({
     }
   }
 
-  const contractPath = path.join(repoRoot, MODULE_CONTRACT);
+  const contractPath = path.join(repoRoot, MODULE_CONTRACT_FILE);
   const contract = fs.existsSync(contractPath) ? readJsonFile(contractPath) : null;
   const expectedContract = {
     moduleVersion: manifest.moduleVersion,
@@ -160,7 +161,7 @@ function findTemplateDifferences({
     graphScopes: manifest.graphScopes,
     win32Upload: manifest.win32Upload,
   };
-  if (JSON.stringify(contract) !== JSON.stringify(expectedContract)) differences.push(`changed: ${MODULE_CONTRACT}`);
+  if (JSON.stringify(contract) !== JSON.stringify(expectedContract)) differences.push(`changed: ${MODULE_CONTRACT_FILE}`);
 
   return differences;
 }
@@ -182,14 +183,6 @@ function scopeTagMessage(problems) {
   );
 }
 
-function readOption(name) {
-  const index = process.argv.indexOf(name);
-  if (index === -1) return null;
-  const value = process.argv[index + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${name} needs a value.`);
-  return value;
-}
-
 function fetchModuleManifest(ref) {
   const url = `https://raw.githubusercontent.com/${MODULE_REPO}/${ref}/Templates/catalog.manifest.json`;
   try {
@@ -202,9 +195,9 @@ function fetchModuleManifest(ref) {
 }
 
 function main() {
-  const repoRoot = path.resolve(readOption("--repo-root") ?? REPO_ROOT);
-  const manifestFile = readOption("--manifest");
-  const ref = readOption("--ref") ?? readModuleRef(path.join(repoRoot, "public"));
+  const repoRoot = path.resolve(readCliOption("--repo-root") ?? REPO_ROOT);
+  const manifestFile = readCliOption("--manifest");
+  const ref = readCliOption("--ref") ?? readModuleRef(path.join(repoRoot, "public"));
   if (!ref && !manifestFile) {
     throw new Error("public/IntuneTemplates/.module-ref does not exist. Run `npm run sync:templates -- --ref main`.");
   }

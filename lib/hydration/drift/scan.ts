@@ -19,7 +19,8 @@ import {
   type ReadControls,
   type UncheckedItem,
 } from "../conflicts";
-import { TENANT_CACHE_PREFETCHES, buildTaskQueueAsync } from "../engine";
+import { TENANT_CACHE_PREFETCHES } from "../engine";
+import { buildTaskQueueAsync } from "../taskQueue";
 import type { ExecutionContext, TenantCacheKey } from "../types";
 import { TENANT_CACHE_LABELS } from "../utils";
 import type { ObjectComparison } from "./compare";

@@ -35,7 +35,7 @@ import { executeWin32AppTask } from "@/lib/hydration/taskExecutors/win32AppTask"
 import { isOwnedWin32App } from "@/lib/graph/win32Apps";
 import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
 import { readStoredZipEntries } from "@/lib/win32/storedZip";
-import { MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/intuneWinWriter";
+import { MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/uploadContract";
 import { buildWinGetPackage } from "@/lib/win32/wingetPackage";
 import { getWinGetScripts } from "@/lib/win32/wingetScripts";
 import { WINGET_VERSION_CATALOG_URL } from "@/lib/winget/versionCatalog";

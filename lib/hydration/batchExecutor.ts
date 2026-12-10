@@ -25,23 +25,17 @@ import {
   isRunCancelledError,
 } from "@/lib/utils/retry";
 import { getBatchConfig } from "@/lib/config/batchConfig";
-import { mapInOrder } from "@/lib/utils/concurrency";
 import { HydrationTask, BatchProgress } from "@/types/hydration";
-import { ExecutionContext, ExecutionResult, CISPolicyType, ActivityMessage, TenantCacheKey } from "./types";
-import {
-  DELETE_RESOLVE_CONCURRENCY,
-  DeleteTarget,
-  deleteResolutionResult,
-  resolveDeleteTarget,
-  sendDeleteRequest,
-} from "./deleteResolver";
+import { ExecutionContext, ExecutionResult, CISPolicyType, TenantCacheKey } from "./types";
 import { detectCISPolicyType } from "./policyDetection";
-import { cleanSettingsCatalogPolicy, cleanPolicyRecursively } from "./cleaners";
 import { findBaselineMatch, recordBaselineMatch } from "./baselineEvidence";
 import { resolveOIBOrganizationId } from "./templatePlaceholders";
 import { findExistingFilter, findExistingGroup } from "./existingObjects";
 import { getExistingSkipReason } from "./updateResolver";
 import {
+  emitStatus,
+  markPendingTasksCancelled,
+  markPreparedTasksCancelled,
   sleepWithExecutionControl,
   waitWhilePaused,
   normalizeName,
@@ -53,8 +47,13 @@ import {
 } from "./utils";
 import { addHydrationMarker, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
 import {
+  buildCISDeviceConfigurationPayload,
   buildCISGroupPolicyConfigurationPayload,
   buildCISSecurityIntentPayload,
+  buildDeviceConfigurationPayload,
+  buildDriverUpdateProfilePayload,
+  buildSettingsCatalogPayload,
+  buildV2CompliancePayload,
 } from "./policyCreators";
 import {
   getCachedTemplates,
@@ -81,53 +80,6 @@ import { getGraphErrorInfo, setTaskGraphError, type GraphErrorInfo } from "./gra
 import { recordCreatedObject } from "./createdObject";
 import { getTaskCategoryLabel } from "./categoryLabels";
 
-function markPreparedTasksCancelled(
-  items: Array<{ task: HydrationTask }>,
-  results: ExecutionResult[],
-  context: ExecutionContext
-): void {
-  const cancelledAt = new Date();
-
-  for (const { task } of items) {
-    if (task.status !== "pending" && task.status !== "running") continue;
-    task.startTime ??= cancelledAt;
-    task.endTime = cancelledAt;
-    markTaskSkipped(task, "cancelled", "Cancelled");
-    results.push({ task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" });
-    context.onTaskComplete?.(task);
-  }
-}
-
-function markPendingTasksCancelled(
-  tasks: HydrationTask[],
-  results: ExecutionResult[],
-  context: ExecutionContext
-): void {
-  const pendingTasks: Array<{ task: HydrationTask }> = [];
-  for (const task of tasks) {
-    if (task.status === "pending") pendingTasks.push({ task });
-  }
-  markPreparedTasksCancelled(pendingTasks, results, context);
-}
-
-/**
- * Helper to emit status updates to UI
- */
-function emitStatus(
-  context: ExecutionContext,
-  message: string,
-  type: ActivityMessage["type"] = "info",
-  category?: string
-) {
-  context.onStatusUpdate?.({
-    id: `batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    timestamp: new Date(),
-    message,
-    type,
-    category,
-  });
-}
-
 /**
  * Task prepared for batch execution
  */
@@ -153,10 +105,6 @@ const CATEGORY_ENDPOINTS: Record<string, string> = {
   filters: "/deviceManagement/assignmentFilters",
   compliance: "/deviceManagement/deviceCompliancePolicies",
   conditionalAccess: CONDITIONAL_ACCESS_POLICIES_ENDPOINT,
-  appProtection_ios: "/deviceAppManagement/iosManagedAppProtections",
-  appProtection_android: "/deviceAppManagement/androidManagedAppProtections",
-  enrollment_autopilot: "/deviceManagement/windowsAutopilotDeploymentProfiles",
-  enrollment_esp: "/deviceManagement/deviceEnrollmentConfigurations",
   settingsCatalog: "/deviceManagement/configurationPolicies",
   deviceConfiguration: "/deviceManagement/deviceConfigurations",
   groupPolicyConfiguration: "/deviceManagement/groupPolicyConfigurations",
@@ -217,11 +165,8 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
   if (!("@odata.type" in template)) {
     const simpleTemplate = template as GroupTemplate;
     const isStaticGroup = simpleTemplate.isStaticGroup === true || !simpleTemplate.membershipRule;
-
-    if (isStaticGroup) {
-      return {
-        type: "body",
-        body: {
+    const body: Record<string, unknown> = isStaticGroup
+      ? {
           "@odata.type": "#microsoft.graph.group",
           displayName: simpleTemplate.displayName,
           description: normalizeHydrationMarkerSeparator(simpleTemplate.description),
@@ -229,12 +174,8 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
           mailEnabled: false,
           mailNickname: simpleTemplate.displayName.replace(/[^a-zA-Z0-9]/g, ""),
           securityEnabled: true,
-        },
-      };
-    } else {
-      return {
-        type: "body",
-        body: {
+        }
+      : {
           "@odata.type": "#microsoft.graph.group",
           displayName: simpleTemplate.displayName,
           description: normalizeHydrationMarkerSeparator(simpleTemplate.description),
@@ -244,12 +185,10 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
           securityEnabled: true,
           membershipRule: simpleTemplate.membershipRule,
           membershipRuleProcessingState: "On",
-        },
-      };
-    }
+        };
+    return { type: "body", body };
   }
 
-  // Already full template
   const fullTemplate = template as DeviceGroup;
   return {
     type: "body",
@@ -388,13 +327,12 @@ async function buildBaselineRequestBody(
 
   switch (policyType) {
     case "SettingsCatalog":
-      body = cleanSettingsCatalogPolicy(template as Record<string, unknown>);
+      body = buildSettingsCatalogPayload(template as Record<string, unknown>).body;
       endpoint = CATEGORY_ENDPOINTS.settingsCatalog;
       break;
 
     case "DeviceConfiguration":
-      body = cleanPolicyRecursively(template) as Record<string, unknown>;
-      body.description = addHydrationMarker(body.description as string | undefined);
+      body = buildDeviceConfigurationPayload(template as Record<string, unknown>);
       endpoint = CATEGORY_ENDPOINTS.deviceConfiguration;
       break;
 
@@ -409,14 +347,12 @@ async function buildBaselineRequestBody(
       break;
 
     case "DriverUpdateProfiles":
-      body = cleanPolicyRecursively(template) as Record<string, unknown>;
-      body.description = addHydrationMarker(body.description as string | undefined);
+      body = buildDriverUpdateProfilePayload(template as Record<string, unknown>);
       endpoint = CATEGORY_ENDPOINTS.driverUpdate;
       break;
 
     case "V2Compliance":
-      body = cleanPolicyRecursively(template) as Record<string, unknown>;
-      body.description = addHydrationMarker(body.description as string | undefined);
+      body = buildV2CompliancePayload(template as Record<string, unknown>);
       endpoint = CATEGORY_ENDPOINTS.v2Compliance;
       break;
 
@@ -464,13 +400,12 @@ async function buildCISBaselineRequestBody(
 
   switch (policyType) {
     case "SettingsCatalog":
-      body = cleanSettingsCatalogPolicy(template as Record<string, unknown>);
+      body = buildSettingsCatalogPayload(template as Record<string, unknown>).body;
       endpoint = CATEGORY_ENDPOINTS.settingsCatalog;
       break;
 
     case "DeviceConfiguration":
-      body = cleanPolicyRecursively(template) as Record<string, unknown>;
-      body.description = addHydrationMarker(body.description as string | undefined);
+      body = buildCISDeviceConfigurationPayload(template as Record<string, unknown>);
       endpoint = CATEGORY_ENDPOINTS.deviceConfiguration;
       break;
 
@@ -485,8 +420,7 @@ async function buildCISBaselineRequestBody(
       break;
 
     case "V2Compliance":
-      body = cleanPolicyRecursively(template) as Record<string, unknown>;
-      body.description = addHydrationMarker(body.description as string | undefined);
+      body = buildV2CompliancePayload(template as Record<string, unknown>);
       endpoint = CATEGORY_ENDPOINTS.v2Compliance;
       break;
 
@@ -1336,243 +1270,3 @@ async function policyExistsInCache(
   return true;
 }
 
-// ============================================================================
-// FAST PARALLEL DELETE OPERATIONS (NukeTune-style)
-// ============================================================================
-
-/**
- * Configuration for fast parallel deletion
- * Based on NukeTune's proven fast deletion pattern
- * Using conservative settings to avoid 400 errors from overwhelmed backend
- */
-/** Result of the safety checks of one task: the object to delete, or the result of a task that is not deleted. */
-type DeleteCheck = { target: DeleteTarget } | { result: ExecutionResult };
-
-const FAST_DELETE_CONFIG = {
-  /**
-   * Number of concurrent delete requests. In a 2026-12-08 dev-tenant test (200 DELETEs per run),
-   * 3 to 15 concurrent requests with the 500 ms wait got no 429. Without the wait, 5 and 10 got 429s.
-   */
-  parallelRequests: 6,
-  /** Delay between batches of parallel requests (ms). Keep it: the runs without it were throttled. */
-  delayBetweenBatches: 500,
-};
-
-/**
- * Execute DELETE tasks in parallel for maximum speed
- * Uses Promise.all() to send multiple requests concurrently
- * Based on NukeTune's proven fast deletion pattern
- *
- * Every task is resolved and checked by resolveDeleteTarget, the same function that
- * the sequential executors use, so both paths give the same outcome for a task.
- */
-export async function executeDeletesInParallel(
-  tasks: HydrationTask[],
-  context: ExecutionContext
-): Promise<ExecutionResult[]> {
-  const results: ExecutionResult[] = [];
-  const { parallelRequests, delayBetweenBatches } = FAST_DELETE_CONFIG;
-
-  console.log(`[FastDelete] Starting parallel deletion of ${tasks.length} tasks (${parallelRequests} concurrent)`);
-  emitStatus(context, `Preparing ${tasks.length} items for deletion...`, "progress", "delete");
-
-  // Resolve and check all tasks first
-  const toDelete: Array<{ task: HydrationTask; target: DeleteTarget }> = [];
-  const notDeleted: ExecutionResult[] = [];
-
-  // Resolve up to DELETE_RESOLVE_CONCURRENCY tasks at the same time (GET requests only).
-  // mapInOrder starts the resolves in task order and gives the results by task index.
-  let cancelled = false;
-  let resolvedCount = 0;
-  const checks = await mapInOrder(
-    tasks,
-    DELETE_RESOLVE_CONCURRENCY,
-    async (task): Promise<DeleteCheck | undefined> => {
-      let check: DeleteCheck;
-      if (task.category === "conditionalAccess") {
-        // Conditional Access deletion must read the policy state again on the sequential path.
-        check = {
-          result: {
-            task,
-            success: false,
-            skipped: true,
-            skipKind: "blocked",
-            error: "Conditional Access deletion must use the sequential safety check",
-          },
-        };
-      } else {
-        try {
-          const resolution = await resolveDeleteTarget(task, context);
-          check =
-            resolution.action === "delete"
-              ? { target: resolution.target }
-              : { result: deleteResolutionResult(task, resolution, context.isPreview) };
-        } catch (error) {
-          if (!isRunCancelledError(error)) throw error;
-          cancelled = true;
-          return undefined;
-        }
-        if (context.shouldCancel?.()) {
-          cancelled = true;
-          return undefined;
-        }
-      }
-
-      resolvedCount++;
-      if (resolvedCount % 10 === 0 || resolvedCount === tasks.length) {
-        emitStatus(context, `Checking assignments: ${resolvedCount}/${tasks.length} items...`, "progress", "delete");
-      }
-      if (resolvedCount % 50 === 0 || resolvedCount === tasks.length) {
-        console.log(`[FastDelete] Resolved ${resolvedCount}/${tasks.length}`);
-      }
-      return check;
-    },
-    async () => {
-      if (!cancelled && (await waitWhilePaused(context)) === "cancelled") cancelled = true;
-      return !cancelled;
-    }
-  );
-  if (cancelled) {
-    markPendingTasksCancelled(tasks, results, context);
-    return results;
-  }
-  for (const [index, check] of checks.entries()) {
-    if (!check) continue;
-    if ("target" in check) toDelete.push({ task: tasks[index], target: check.target });
-    else notDeleted.push(check.result);
-  }
-
-  console.log(`[FastDelete] ${toDelete.length} to delete, ${notDeleted.length} not deleted`);
-  emitStatus(context, `Deleting ${toDelete.length} items (${notDeleted.length} not deleted)...`, "info", "delete");
-
-  // Record skipped tasks and failed safety checks immediately
-  const checkTime = new Date();
-  for (const result of notDeleted) {
-    const { task } = result;
-    task.startTime = checkTime;
-    task.endTime = checkTime;
-    setTaskGraphError(task, result);
-    if (result.skipped) {
-      markTaskSkipped(task, result.skipKind, result.error);
-      context.onTaskComplete?.(task);
-    } else {
-      task.status = "failed";
-      task.error = result.error;
-      context.onTaskError?.(task, new Error(result.error));
-    }
-    results.push(result);
-  }
-
-  // Process deletions in parallel batches
-  for (let i = 0; i < toDelete.length; i += parallelRequests) {
-    // Check for cancellation
-    if (context.shouldCancel?.()) {
-      console.log(`[FastDelete] Execution cancelled`);
-      markPreparedTasksCancelled(toDelete.slice(i), results, context);
-      break;
-    }
-
-    const pauseResult = await waitWhilePaused(context);
-    if (pauseResult === "cancelled") {
-      console.log(`[FastDelete] Execution cancelled while paused`);
-      markPreparedTasksCancelled(toDelete.slice(i), results, context);
-      break;
-    }
-
-    const batch = toDelete.slice(i, i + parallelRequests);
-    const batchNum = Math.floor(i / parallelRequests) + 1;
-    const totalBatches = Math.ceil(toDelete.length / parallelRequests);
-
-    console.log(`[FastDelete] Processing batch ${batchNum}/${totalBatches} (${batch.length} items)`);
-
-    // Execute all deletes in this batch concurrently with retry logic
-    const batchResults = await Promise.all(
-      batch.map(async ({ task, target }): Promise<ExecutionResult> => {
-        task.status = "running";
-        task.startTime = new Date();
-        context.onTaskStart?.(task);
-
-        // Preview mode: the checks passed, so the object would be deleted. No API call.
-        const outcome = context.isPreview
-          ? ({ status: "deleted" } as const)
-          : await sendDeleteRequest(task, target, context);
-
-        switch (outcome.status) {
-          case "deleted":
-            task.status = "success";
-            task.endTime = new Date();
-            context.onTaskComplete?.(task);
-            return { task, success: true, skipped: false };
-          case "cancelled":
-            markTaskSkipped(task, "cancelled", "Cancelled");
-            task.endTime = new Date();
-            context.onTaskComplete?.(task);
-            return { task, success: false, skipped: true, skipKind: "cancelled", error: "Cancelled" };
-          case "inUse": {
-            const errorInfo = getGraphErrorInfo(outcome.error);
-            markTaskSkipped(task, "blocked", outcome.reason);
-            setTaskGraphError(task, errorInfo);
-            task.endTime = new Date();
-            context.onTaskComplete?.(task);
-            return { task, success: false, skipped: true, skipKind: "blocked", error: outcome.reason, ...errorInfo };
-          }
-          case "failed": {
-            const errorInfo = getGraphErrorInfo(outcome.error);
-            task.status = "failed";
-            task.error = outcome.error.message;
-            setTaskGraphError(task, errorInfo);
-            task.endTime = new Date();
-            context.onTaskError?.(task, outcome.error);
-            return { task, success: false, skipped: false, error: outcome.error.message, ...errorInfo };
-          }
-        }
-      })
-    );
-
-    results.push(...batchResults);
-
-    // Check if any results in this batch had throttling errors - add extra cooldown
-    const hadThrottling = batchResults.some(
-      (r) =>
-        Boolean(r.error && /\[429\]|TooManyRequests/.test(r.error))
-    );
-
-    // Update progress
-    context.onBatchProgress?.({
-      isActive: true,
-      currentBatch: batchNum,
-      totalBatches: totalBatches,
-      itemsInBatch: batch.length,
-      apiVersion: "beta",
-    });
-
-    // Delay between batches (except for last batch); extra cooldown after throttling.
-    // A preview sends no DELETE request, so it does not wait.
-    if (!context.isPreview && i + parallelRequests < toDelete.length) {
-      const batchDelay = hadThrottling ? 5000 : delayBetweenBatches;
-      if (hadThrottling) {
-        console.log(`[FastDelete] Throttling detected - cooling down for ${batchDelay}ms before next batch`);
-      }
-      const waitResult = await sleepWithExecutionControl(batchDelay, context);
-      if (waitResult === "cancelled") {
-        console.log(`[FastDelete] Execution cancelled during inter-batch delay`);
-        markPreparedTasksCancelled(toDelete.slice(i + parallelRequests), results, context);
-        break;
-      }
-    }
-  }
-
-  const successCount = results.filter((r) => r.success).length;
-  const failCount = results.filter((r) => !r.success && !r.skipped).length;
-  const skipCount = results.filter((r) => r.skipped).length;
-
-  console.log(`[FastDelete] Complete: ${successCount} deleted, ${failCount} failed, ${skipCount} skipped`);
-  emitStatus(
-    context,
-    `Deletion complete: ${successCount} deleted, ${failCount} failed, ${skipCount} skipped`,
-    failCount > 0 ? "warning" : "success",
-    "delete"
-  );
-
-  return results;
-}

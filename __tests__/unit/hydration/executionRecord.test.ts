@@ -196,14 +196,12 @@ describe("execution record storage", () => {
 
   it("rejects invalid data and clears only hydration session data", () => {
     sessionStorage.setItem("hydration-execution:v1", "not-json");
-    sessionStorage.setItem("intune-hydration-templates-groups", "cached");
+    sessionStorage.setItem("recent-win32-apps:v1", JSON.stringify({ "t:app": { id: "1" } }));
     sessionStorage.setItem("unrelated", "keep");
     expect(readExecutionRecord(sessionStorage)).toBeNull();
     clearHydrationSession(sessionStorage);
     expect(sessionStorage.getItem("hydration-execution:v1")).toBeNull();
-    expect(
-      sessionStorage.getItem("intune-hydration-templates-groups"),
-    ).toBeNull();
+    expect(sessionStorage.getItem("recent-win32-apps:v1")).toBeNull();
     expect(sessionStorage.getItem("unrelated")).toBe("keep");
   });
 

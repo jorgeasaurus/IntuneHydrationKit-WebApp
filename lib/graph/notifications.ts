@@ -8,7 +8,7 @@
  * by ID; a template has no assignments.
  */
 
-import { isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
 import { GraphClient } from "./client";
 
 export const NOTIFICATION_TEMPLATES_ENDPOINT = "/deviceManagement/notificationMessageTemplates";
@@ -67,7 +67,7 @@ export async function createNotificationTemplate(
     try {
       await client.post(`${NOTIFICATION_TEMPLATES_ENDPOINT}/${created.id}/localizedNotificationMessages`, message);
     } catch (error) {
-      if (isRunCancelledError(error)) throw error;
+      if (isRunCancelledError(error) || isAuthSessionError(error)) throw error;
       failedMessages.push({
         locale: message.locale || "unknown locale",
         error: error instanceof Error ? error.message : String(error),

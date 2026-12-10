@@ -22,7 +22,7 @@ interface SettingsModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
-export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
+function SettingsModalBody({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const { settings, updateSettings } = useSettings();
   const [localSettings, setLocalSettings] = useState(settings);
   const { availability: notificationAvailability, request: requestNotificationPermission } = useNotificationPermission();
@@ -50,88 +50,106 @@ export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>
-            Configure default values and application behavior
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>Settings</DialogTitle>
+        <DialogDescription>
+          Configure default values and application behavior
+        </DialogDescription>
+      </DialogHeader>
 
-        <div className="space-y-6 py-4">
-          <div className="space-y-4">
-            <h3 className="text-sm font-semibold">Execution Settings</h3>
+      <div className="space-y-6 py-4">
+        <div className="space-y-4">
+          <h3 className="text-sm font-semibold">Execution Settings</h3>
 
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label htmlFor="stopOnError">Stop on First Error</Label>
-                <p className="text-sm text-muted-foreground">
-                  Stop execution after the current task fails instead of continuing through the queue
-                </p>
-              </div>
-              <Switch
-                id="stopOnError"
-                checked={localSettings.stopOnFirstError}
-                onCheckedChange={(checked: boolean) =>
-                  setLocalSettings({ ...localSettings, stopOnFirstError: checked })
-                }
-              />
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <Label htmlFor="stopOnError">Stop on First Error</Label>
+              <p className="text-sm text-muted-foreground">
+                Stop execution after the current task fails instead of continuing through the queue
+              </p>
             </div>
-
-            <div className="flex items-center justify-between gap-6">
-              <div className="space-y-0.5">
-                <Label htmlFor="notifyOnCompletion">Notify When a Run Finishes</Label>
-                <p id="notifyOnCompletion-description" className="text-sm text-muted-foreground">
-                  {notificationHint ??
-                    "Show a browser notification with the result counts when a run finishes while the tab is hidden"}
-                </p>
-              </div>
-              <Switch
-                id="notifyOnCompletion"
-                aria-describedby="notifyOnCompletion-description"
-                checked={localSettings.notifyOnCompletion && notificationAvailability === "granted"}
-                disabled={notificationAvailability === "unsupported" || notificationAvailability === "denied"}
-                onCheckedChange={(checked: boolean) => void handleNotifyChange(checked)}
-              />
-            </div>
+            <Switch
+              id="stopOnError"
+              checked={localSettings.stopOnFirstError}
+              onCheckedChange={(checked: boolean) =>
+                setLocalSettings({ ...localSettings, stopOnFirstError: checked })
+              }
+            />
           </div>
 
-          <div className="space-y-4 border-t border-border/70 pt-6">
-            <div className="flex items-center gap-2">
-              <EyeOff aria-hidden="true" className="size-4 text-hydrate" />
-              <h3 className="text-sm font-semibold">Presentation Settings</h3>
+          <div className="flex items-center justify-between gap-6">
+            <div className="space-y-0.5">
+              <Label htmlFor="notifyOnCompletion">Notify When a Run Finishes</Label>
+              <p id="notifyOnCompletion-description" className="text-sm text-muted-foreground">
+                {notificationHint ??
+                  "Show a browser notification with the result counts when a run finishes while the tab is hidden"}
+              </p>
             </div>
-
-            <div className="flex items-center justify-between gap-6">
-              <div className="space-y-0.5">
-                <Label htmlFor="demoMode">Demo Mode</Label>
-                <p className="text-sm text-muted-foreground">
-                  Blur tenant and operator identity data during screen shares and demonstrations
-                </p>
-              </div>
-              <Switch
-                id="demoMode"
-                checked={localSettings.demoMode}
-                onCheckedChange={(checked: boolean) =>
-                  setLocalSettings({ ...localSettings, demoMode: checked })
-                }
-              />
-            </div>
+            <Switch
+              id="notifyOnCompletion"
+              aria-describedby="notifyOnCompletion-description"
+              checked={localSettings.notifyOnCompletion && notificationAvailability === "granted"}
+              disabled={notificationAvailability === "unsupported" || notificationAvailability === "denied"}
+              onCheckedChange={(checked: boolean) => void handleNotifyChange(checked)}
+            />
           </div>
         </div>
 
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={handleReset}>
-            <RotateCcw className="size-4 mr-2" />
-            Reset to Defaults
-          </Button>
-          <div className="flex-1" />
-          <Button variant="outline" onClick={handleCancel}>
-            Cancel
-          </Button>
-          <Button onClick={handleSave}>Save Changes</Button>
-        </DialogFooter>
+        <div className="space-y-4 border-t border-border/70 pt-6">
+          <div className="flex items-center gap-2">
+            <EyeOff aria-hidden="true" className="size-4 text-hydrate" />
+            <h3 className="text-sm font-semibold">Presentation Settings</h3>
+          </div>
+
+          <div className="flex items-center justify-between gap-6">
+            <div className="space-y-0.5">
+              <Label htmlFor="demoMode">Demo Mode</Label>
+              <p className="text-sm text-muted-foreground">
+                Blur tenant and operator identity data during screen shares and demonstrations
+              </p>
+            </div>
+            <Switch
+              id="demoMode"
+              checked={localSettings.demoMode}
+              onCheckedChange={(checked: boolean) =>
+                setLocalSettings({ ...localSettings, demoMode: checked })
+              }
+            />
+          </div>
+        </div>
+      </div>
+
+      <DialogFooter className="gap-2">
+        <Button variant="outline" onClick={handleReset}>
+          <RotateCcw className="size-4 mr-2" />
+          Reset to Defaults
+        </Button>
+        <div className="flex-1" />
+        <Button variant="outline" onClick={handleCancel}>
+          Cancel
+        </Button>
+        <Button onClick={handleSave}>Save Changes</Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
+  const [openSession, setOpenSession] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setOpenSession((count) => count + 1);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <SettingsModalBody key={openSession} onOpenChange={onOpenChange} />
       </DialogContent>
     </Dialog>
   );

@@ -18,8 +18,8 @@ import {
   createCISGroupPolicyConfiguration,
   createCISSecurityIntent,
 } from "../policyCreators";
-import { findExistingByName, requireTenantCache } from "../utils";
-import { getCachedTemplates, getAllTemplateCacheKeys, CISBaselinePolicy } from "@/lib/templates/loader";
+import { findCISBaselineTemplate, findExistingByName, requireTenantCache } from "../utils";
+import { isRunCancelledError } from "@/lib/utils/retry";
 
 function alreadyExists(task: HydrationTask, label: string, policyName: string): ExecutionResult {
   console.log(`[CIS Baseline Task] ${label} already exists, skipping: "${policyName}"`);
@@ -41,33 +41,10 @@ export async function executeCISBaselineTask(
 
   const { client, operationMode: mode, isPreview } = context;
 
-  // Get template from cache - need to find the right cache key
-  let template: CISBaselinePolicy | undefined;
-
-  // Try to find in any CIS baseline cache (includes both sessionStorage and in-memory fallback)
-  // Task identity is the manifest file path when available; fall back to legacy display names.
-  const cisLookupKey = task.templatePath || task.itemName;
-  const cacheKeys = getAllTemplateCacheKeys().filter(k => k.startsWith("intune-hydration-templates-cisBaseline"));
-  for (const key of cacheKeys) {
-    const cacheKey = key.replace("intune-hydration-templates-", "");
-    const cached = getCachedTemplates(cacheKey);
-    if (cached && Array.isArray(cached)) {
-      for (const baseline of cached as CISBaselinePolicy[]) {
-        if (
-          baseline._cisFilePath === cisLookupKey ||
-          baseline.displayName === cisLookupKey ||
-          (baseline as Record<string, unknown>).name === cisLookupKey
-        ) {
-          template = baseline;
-          break;
-        }
-      }
-      if (template) break;
-    }
-  }
+  const template = findCISBaselineTemplate(task);
 
   if (!template) {
-    console.error(`[CIS Baseline Task] Template not found for: "${cisLookupKey}"`);
+    console.error(`[CIS Baseline Task] Template not found for: "${task.templatePath || task.itemName}"`);
     return { task, success: false, skipped: false, error: "Template not found" };
   }
 
@@ -169,6 +146,7 @@ export async function executeCISBaselineTask(
         }
       }
     } catch (error) {
+      if (isRunCancelledError(error)) throw error;
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.error(`[CIS Baseline Task] Failed to create policy: "${policyName}"`, error);
       return { task, success: false, skipped: false, error: errorMessage, ...getGraphErrorInfo(error) };

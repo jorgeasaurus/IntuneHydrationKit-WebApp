@@ -4,6 +4,7 @@
  */
 
 import { parseRetryAfterMs } from "@/lib/utils/retry";
+import { parseGraphErrorBody } from "./graphError";
 
 /**
  * Single request within a batch
@@ -93,33 +94,14 @@ export function isBatchResponseConflict(status: number): boolean {
  * Extract error details from a batch response body
  */
 export function extractBatchError(response: BatchResponse): BatchResponseError {
-  const body = response.body as Record<string, unknown> | undefined;
-
-  let code: string | undefined;
-  let message = `HTTP ${response.status}`;
-  let innerMessage: string | undefined;
-
-  if (body) {
-    // Standard Graph error format
-    const error = body.error as Record<string, unknown> | undefined;
-    if (error) {
-      code = error.code as string | undefined;
-      message = (error.message as string) || message;
-      const innerError = (error.innerError || error.innererror) as Record<string, unknown> | undefined;
-      innerMessage = innerError?.message as string | undefined;
-    }
-    // Intune-specific format
-    else if (body.Message) {
-      message = body.Message as string;
-    }
-  }
+  const parsed = parseGraphErrorBody(response.body);
 
   return {
     id: response.id,
     status: response.status,
-    code,
-    message,
-    innerMessage,
+    code: parsed.code,
+    message: parsed.message || `HTTP ${response.status}`,
+    innerMessage: parsed.innerMessage,
   };
 }
 

@@ -6,7 +6,8 @@ import oibManifest from '@/public/IntuneTemplates/OpenIntuneBaseline/manifest.js
 import type { BatchProgress, HydrationSummary, HydrationTask, WizardState } from '@/types/hydration'
 import type { AppSettings } from '@/types/hydration'
 import type { PrerequisiteCheckResult } from '@/types/prerequisites'
-import type { ActivityMessage, ExecutionContext } from '@/lib/hydration/types'
+import type { ExecutionContext } from '@/lib/hydration/types'
+import type { ActivityMessage } from '@/types/hydration'
 
 const {
   mockUseWizardState,
@@ -43,9 +44,12 @@ vi.mock('@/lib/graph/client', () => ({
 }))
 
 vi.mock('@/lib/hydration/engine', () => ({
-  buildTaskQueueAsync: mockBuildTaskQueueAsync,
   // The real engine returns the execution results. The mocks here only change tasks.
   executeTasks: async (...args: unknown[]) => (await mockExecuteTasks(...args)) ?? [],
+}))
+
+vi.mock('@/lib/hydration/taskQueue', () => ({
+  buildTaskQueueAsync: mockBuildTaskQueueAsync,
   getEstimatedTaskCount: mockGetEstimatedTaskCount
 }))
 

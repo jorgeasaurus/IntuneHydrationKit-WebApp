@@ -260,6 +260,7 @@ describe("policyCreators", () => {
       "/deviceManagement/deviceCompliancePolicies",
       {
         displayName: "Baseline Compliance",
+        description: "Imported by Intune Hydration Kit",
         passwordRequired: true,
       }
     );
@@ -364,6 +365,7 @@ describe("policyCreators", () => {
       "/deviceManagement/deviceCompliancePolicies",
       {
         displayName: "CIS Windows Compliance",
+        description: "Imported by Intune Hydration Kit",
         passwordRequired: true,
       }
     );

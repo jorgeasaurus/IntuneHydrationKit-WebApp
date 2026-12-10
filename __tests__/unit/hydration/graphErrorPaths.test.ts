@@ -49,7 +49,6 @@ function createClient(overrides: Record<string, unknown> = {}) {
     get: vi.fn().mockResolvedValue({ value: [] }),
     getCollection: vi.fn().mockResolvedValue([]),
     post: vi.fn(),
-    postNoRetry: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn().mockResolvedValue(undefined),
     batch: vi.fn(),
@@ -297,11 +296,11 @@ describe("task executors", () => {
     cacheTemplates("compliance", [
       { "@odata.type": "#microsoft.graph.windows10CompliancePolicy", displayName: name, description: MARKER },
     ]);
-    const client = createClient({ postNoRetry: vi.fn().mockRejectedValue(graphError(403, "Forbidden")) });
+    const client = createClient({ post: vi.fn().mockRejectedValue(graphError(403, "Forbidden")) });
 
     const result = await executeComplianceTask(task("compliance", name), context(client, { cachedCompliancePolicies: [] }));
 
-    expect(client.postNoRetry).toHaveBeenCalled();
+    expect(client.post).toHaveBeenCalled();
     expect(result).toMatchObject({ success: false, skipped: false, errorStatus: 403, errorCode: "Forbidden" });
   });
 
@@ -375,7 +374,7 @@ describe("task executors", () => {
 
   it("keeps the status and the code of a Win32 create whose incomplete app could not be removed", async () => {
     const client = createClient({
-      postNoRetry: vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(graphError(503, "ServiceUnavailable")),
+      post: vi.fn().mockResolvedValueOnce({ id: "app-id" }).mockRejectedValueOnce(graphError(503, "ServiceUnavailable")),
       delete: vi.fn().mockRejectedValue(new Error("delete failed")),
     });
     const packageFile = {

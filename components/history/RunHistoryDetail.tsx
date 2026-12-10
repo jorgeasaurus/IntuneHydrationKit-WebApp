@@ -7,8 +7,8 @@ import { SensitiveData } from "@/components/SensitiveData";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { RunHistoryEntry } from "@/lib/history/runHistory";
-import { formatRunDuration, getRunModeLabel } from "@/lib/history/runHistoryFormat";
-import { formatDateTime } from "@/lib/utils/dateFormat";
+import { getRunModeLabel } from "@/lib/history/runHistoryFormat";
+import { formatDateTime, formatDuration } from "@/lib/utils/dateFormat";
 import { getCreatedObjectLinks } from "@/lib/utils/portalLinks";
 
 /** Results of one past run. The results summary gives the Markdown, JSON, and CSV reports. */
@@ -55,7 +55,7 @@ export function RunHistoryDetail({
             <p>{entry.fatalError}</p>
             <p>
               Tenant: <SensitiveData value={entry.tenantName || entry.tenantId} fallback="Tenant not recorded" />.
-              Duration {formatRunDuration(entry.durationMs)}. {counts.total} tasks: {changeCounts},{" "}
+              Duration {formatDuration(entry.durationMs)}. {counts.total} tasks: {changeCounts},{" "}
               {counts.skipped} skipped, {counts.failed} failed.
             </p>
             <p>Reports are not available for a run that failed before it finished.</p>

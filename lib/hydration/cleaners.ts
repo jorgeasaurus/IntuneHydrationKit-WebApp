@@ -3,6 +3,7 @@
  * Functions for cleaning policy objects before sending to Graph API
  */
 
+import { DEFAULT_SCOPE_TAG_IDS } from "@/lib/graph/endpoints";
 import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
 import { isActualSecretField } from "./utils";
 
@@ -55,14 +56,6 @@ function cleanSettingInstance(obj: unknown): unknown {
 
   return obj;
 }
-
-/**
- * A scope tag ID identifies a tag in one tenant only. An ID from the tenant where a template was
- * exported shows as "Scope tag deleted" in a different tenant. The built-in Default scope tag
- * ("0") exists in every tenant, so the cleaners in this file and the app protection create path
- * replace a template value with it.
- */
-export const DEFAULT_SCOPE_TAG_IDS: readonly string[] = ["0"];
 
 /**
  * Clean a Settings Catalog policy for creation

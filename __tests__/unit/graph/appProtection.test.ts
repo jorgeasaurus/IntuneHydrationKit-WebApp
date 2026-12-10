@@ -14,14 +14,14 @@ const iosByodTemplate = readJsonFile(`${BYOD_DIR}/${IOS_BYOD_NAME}.json`);
 
 describe("appProtection create normalization", () => {
   it("removes export-only Android BYOD fields before create", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "android-policy-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "android-policy-id" });
+    const client = { post } as unknown as GraphClient;
 
     await createAppProtectionPolicy(
       client,
       androidByodTemplate as AppProtectionPolicy
     );
-    const normalized = postNoRetry.mock.calls[0][1] as AppProtectionPolicy;
+    const normalized = post.mock.calls[0][1] as AppProtectionPolicy;
 
     expect(normalized.displayName).toBe(ANDROID_BYOD_NAME);
     expect(normalized.description).toMatch(new RegExp(`^OIBID:[0-9A-F-]{36} - ${HYDRATION_MARKER}$`));
@@ -47,14 +47,14 @@ describe("appProtection create normalization", () => {
   });
 
   it("removes export-only iOS BYOD fields before create", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
+    const client = { post } as unknown as GraphClient;
 
     await createAppProtectionPolicy(
       client,
       iosByodTemplate as AppProtectionPolicy
     );
-    const normalized = postNoRetry.mock.calls[0][1] as AppProtectionPolicy;
+    const normalized = post.mock.calls[0][1] as AppProtectionPolicy;
 
     expect(normalized.displayName).toBe(IOS_BYOD_NAME);
     expect(normalized.description).toMatch(new RegExp(`^OIBID:[0-9A-F-]{36} - ${HYDRATION_MARKER}$`));
@@ -76,15 +76,15 @@ describe("appProtection create normalization", () => {
   });
 
   it("posts the normalized Android payload", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "android-policy-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "android-policy-id" });
+    const client = { post } as unknown as GraphClient;
 
     await createAppProtectionPolicy(
       client,
       androidByodTemplate as AppProtectionPolicy
     );
 
-    expect(postNoRetry).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       "/deviceAppManagement/androidManagedAppProtections",
       expect.not.objectContaining({
         apps: expect.anything(),
@@ -98,37 +98,37 @@ describe("appProtection create normalization", () => {
     ["Android BYOD L2+ v2.0", androidByodTemplate],
     ["Android-App-Protection.json", androidTemplate],
   ])("posts fingerprintAndBiometricEnabled for %s", async (_name, template) => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "android-policy-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "android-policy-id" });
+    const client = { post } as unknown as GraphClient;
 
     expect(template).toHaveProperty("fingerprintAndBiometricEnabled", true);
     await createAppProtectionPolicy(client, template as AppProtectionPolicy);
 
-    expect(postNoRetry).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       "/deviceAppManagement/androidManagedAppProtections",
       expect.objectContaining({ fingerprintAndBiometricEnabled: true })
     );
   });
 
   it("does not post fingerprintAndBiometricEnabled for iOS", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
+    const client = { post } as unknown as GraphClient;
 
     await createAppProtectionPolicy(client, {
       ...(iosByodTemplate as AppProtectionPolicy),
       fingerprintAndBiometricEnabled: true,
     } as AppProtectionPolicy);
 
-    expect(postNoRetry.mock.calls[0][1]).not.toHaveProperty("fingerprintAndBiometricEnabled");
+    expect(post.mock.calls[0][1]).not.toHaveProperty("fingerprintAndBiometricEnabled");
   });
 
   it("posts the normalized iOS payload", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "ios-policy-id" });
+    const client = { post } as unknown as GraphClient;
 
     await createAppProtectionPolicy(client, iosByodTemplate as AppProtectionPolicy);
 
-    expect(postNoRetry).toHaveBeenCalledWith(
+    expect(post).toHaveBeenCalledWith(
       "/deviceAppManagement/iosManagedAppProtections",
       expect.not.objectContaining({
         apps: expect.anything(),
@@ -139,7 +139,7 @@ describe("appProtection create normalization", () => {
   });
 
   it("recovers Android create when POST errors after the policy is created", async () => {
-    const postNoRetry = vi.fn().mockRejectedValue(new Error("[503] Service unavailable"));
+    const post = vi.fn().mockRejectedValue(new Error("[503] Service unavailable"));
     const getCollection = vi
       .fn()
       .mockResolvedValueOnce([])
@@ -150,7 +150,7 @@ describe("appProtection create normalization", () => {
           description: HYDRATION_MARKER,
         },
       ]);
-    const client = { postNoRetry, getCollection } as unknown as GraphClient;
+    const client = { post, getCollection } as unknown as GraphClient;
 
     const created = await createAppProtectionPolicy(
       client,
