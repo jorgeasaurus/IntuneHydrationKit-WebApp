@@ -173,6 +173,28 @@ export function addHydrationMarker(description: string | undefined | null): stri
   return desc ? `${desc} - ${HYDRATION_MARKER}` : HYDRATION_MARKER;
 }
 
+const CURRENT_MARKER_SPACE_SUFFIX = " " + HYDRATION_MARKER;
+const CURRENT_MARKER_HYPHEN_SUFFIX = " - " + HYDRATION_MARKER;
+
+/**
+ * Add the hydration marker with the shared " - " separator, or replace a trailing plain space
+ * before the current marker with " - ". All other description text and the legacy marker
+ * ("Imported by Intune-Hydration-Kit") stay unchanged.
+ */
+export function normalizeHydrationMarkerSeparator(description: string | undefined | null): string {
+  const marked = addHydrationMarker(description);
+  if (
+    marked.endsWith(CURRENT_MARKER_SPACE_SUFFIX) &&
+    !marked.endsWith(CURRENT_MARKER_HYPHEN_SUFFIX)
+  ) {
+    const prefix = marked.slice(0, -CURRENT_MARKER_SPACE_SUFFIX.length);
+    if (prefix.trim().length > 0) {
+      return `${prefix}${CURRENT_MARKER_HYPHEN_SUFFIX}`;
+    }
+  }
+  return marked;
+}
+
 /**
  * Add the run prefix to a display name if not already present
  * @param displayName The display name to prefix

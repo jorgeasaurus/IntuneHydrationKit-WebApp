@@ -41,7 +41,7 @@ describe("graph/filters", () => {
     expect(post).toHaveBeenNthCalledWith(
       1,
       "/deviceManagement/assignmentFilters",
-      expect.objectContaining({ description: `Scoped filter ${HYDRATION_MARKER}` })
+      expect.objectContaining({ description: `Scoped filter - ${HYDRATION_MARKER}` })
     );
     expect(post).toHaveBeenNthCalledWith(
       2,

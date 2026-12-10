@@ -5,7 +5,7 @@
 import { GraphClient, type IsCreatedObject } from "./client";
 import { getGraphEndpoint } from "./endpoints";
 import { DeviceGroup } from "@/types/graph";
-import { HYDRATION_MARKER, IMPORT_PREFIX, getImportPrefix, hasHydrationMarker, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
+import { IMPORT_PREFIX, getImportPrefix, hasHydrationMarker, isRunVisibleName, isStrictPrefix, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
 import { isRetryableError, isRunCancelledError } from "@/lib/utils/retry";
 
 /** App ID of the Intune Provisioning Client. Its service principal must own the Autopilot device preparation group. */
@@ -19,13 +19,6 @@ function getStatus(error: unknown): number | undefined {
 
 function getMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** Add the hydration marker to the description of a group that does not have it. */
-function ensureHydrationMarker(group: DeviceGroup): void {
-  if (!hasHydrationMarker(group.description)) {
-    group.description = `${group.description || ""} ${HYDRATION_MARKER}`.trim();
-  }
 }
 
 /** Graph can answer 404 for a group that it created a moment ago, so 404 is retried with the default rule. */
@@ -53,9 +46,10 @@ export async function createGroup(
   client: GraphClient,
   group: DeviceGroup
 ): Promise<DeviceGroup> {
-  ensureHydrationMarker(group);
-
-  return client.post<DeviceGroup>("/groups", group);
+  return client.post<DeviceGroup>("/groups", {
+    ...group,
+    description: normalizeHydrationMarkerSeparator(group.description),
+  });
 }
 
 /**
@@ -141,13 +135,16 @@ export async function createGroupWithServicePrincipalOwner(
   group: DeviceGroup,
   servicePrincipalId: string
 ): Promise<{ group: DeviceGroup; ownerError?: string }> {
-  ensureHydrationMarker(group);
+  const markedGroup: DeviceGroup = {
+    ...group,
+    description: normalizeHydrationMarkerSeparator(group.description),
+  };
   const ownerUrl = `${getGraphEndpoint()}/v1.0/servicePrincipals/${servicePrincipalId}`;
 
   try {
     const { object, recovered } = await client.postCreate<DeviceGroup>(
       "/groups",
-      { ...group, "owners@odata.bind": [ownerUrl] },
+      { ...markedGroup, "owners@odata.bind": [ownerUrl] },
       "v1.0",
       isCreatedGroup
     );
@@ -155,9 +152,9 @@ export async function createGroupWithServicePrincipalOwner(
     return { group: object, ownerError: await ensureOwner(client, object.id!, servicePrincipalId, ownerUrl) };
   } catch (error) {
     if (!CREATE_WITH_OWNER_REFUSED.includes(getStatus(error) ?? 0)) throw error;
-    console.warn(`[Groups] Create with owner refused for "${group.displayName}". Creating the group without the owner.`, error);
+    console.warn(`[Groups] Create with owner refused for "${markedGroup.displayName}". Creating the group without the owner.`, error);
   }
 
-  const created = await client.post<DeviceGroup>("/groups", group, "v1.0", isCreatedGroup);
+  const created = await client.post<DeviceGroup>("/groups", markedGroup, "v1.0", isCreatedGroup);
   return { group: created, ownerError: await addOwner(client, created.id!, ownerUrl) };
 }
