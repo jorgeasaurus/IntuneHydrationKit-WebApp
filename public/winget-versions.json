@@ -459,9 +459,45 @@
       "manifestPath": "manifests/a/Anthropic/Claude",
       "versions": [
         {
-          "version": "18.19841.1",
+          "version": "18.35363.2",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-04",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.claude.ai/releases/win32/arm64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/releases/win32/arm64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.claude.ai/releases/win32/x64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/releases/win32/x64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.msix"
+            }
+          ]
+        },
+        {
+          "version": "18.19841.1",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-01",
           "installers": [
             {
@@ -599,42 +635,6 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.claude.ai/releases/win32/x64/5.11492.5/Claude-1403e2cf44abfb23809c8ae11238d5e9704a41c2.msix"
-            }
-          ]
-        },
-        {
-          "version": "5.11492.2",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-13",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.claude.ai/releases/win32/arm64/5.11492.2/Claude-b1edc63367ca6fb5fa8d5a72604951a71b37dd58.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/releases/win32/arm64/5.11492.2/Claude-b1edc63367ca6fb5fa8d5a72604951a71b37dd58.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.claude.ai/releases/win32/x64/5.11492.2/Claude-b1edc63367ca6fb5fa8d5a72604951a71b37dd58.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/releases/win32/x64/5.11492.2/Claude-b1edc63367ca6fb5fa8d5a72604951a71b37dd58.msix"
             }
           ]
         }
@@ -1404,9 +1404,45 @@
       "manifestPath": "manifests/g/GitHub/GitHubDesktop",
       "versions": [
         {
-          "version": "3.7.2",
+          "version": "4.0.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-09",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://desktop.githubusercontent.com/releases/4.0.0-0f104a18/GitHubDesktopSetup-arm64.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "wix",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://desktop.githubusercontent.com/releases/4.0.0-0f104a18/GitHubDesktopSetup-arm64.msi"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://desktop.githubusercontent.com/releases/4.0.0-0f104a18/GitHubDesktopSetup-x64.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "wix",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://desktop.githubusercontent.com/releases/4.0.0-0f104a18/GitHubDesktopSetup-x64.msi"
+            }
+          ]
+        },
+        {
+          "version": "3.7.2",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-04",
           "installers": [
             {
@@ -1544,42 +1580,6 @@
               "nestedInstallerType": null,
               "scope": "machine",
               "url": "https://desktop.githubusercontent.com/releases/3.6.11-0102f49a/GitHubDesktopSetup-x64.msi"
-            }
-          ]
-        },
-        {
-          "version": "3.6.10",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-10-26",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://desktop.githubusercontent.com/releases/3.6.10-ffeefe5d/GitHubDesktopSetup-arm64.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "wix",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://desktop.githubusercontent.com/releases/3.6.10-ffeefe5d/GitHubDesktopSetup-arm64.msi"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://desktop.githubusercontent.com/releases/3.6.10-ffeefe5d/GitHubDesktopSetup-x64.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "wix",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://desktop.githubusercontent.com/releases/3.6.10-ffeefe5d/GitHubDesktopSetup-x64.msi"
             }
           ]
         }
@@ -2093,9 +2093,59 @@
       "manifestPath": "manifests/m/Microsoft/Teams",
       "versions": [
         {
-          "version": "26304.1207.5384.858",
+          "version": "26304.1215.5447.8183",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-02",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26304.1215.5447.8183/MSTeams-arm64.msix"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "zip",
+              "nestedInstallerType": "portable",
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26304.1215.5447.8183/MSTeams-arm64.msix?p"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26304.1215.5447.8183/MSTeams-x64.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "zip",
+              "nestedInstallerType": "portable",
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26304.1215.5447.8183/MSTeams-x64.msix?p"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26304.1215.5447.8183/MSTeams-x86.msix"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "zip",
+              "nestedInstallerType": "portable",
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26304.1215.5447.8183/MSTeams-x86.msix?p"
+            }
+          ]
+        },
+        {
+          "version": "26304.1207.5384.858",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-11-17",
           "installers": [
             {
@@ -2291,56 +2341,6 @@
               "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26225.1806.5074.1452/MSTeams-x86.msix?p"
             }
           ]
-        },
-        {
-          "version": "26198.304.4946.9672",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-07-24",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26198.304.4946.9672/MSTeams-arm64.msix"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "zip",
-              "nestedInstallerType": "portable",
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26198.304.4946.9672/MSTeams-arm64.msix?p"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26198.304.4946.9672/MSTeams-x64.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "zip",
-              "nestedInstallerType": "portable",
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26198.304.4946.9672/MSTeams-x64.msix?p"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26198.304.4946.9672/MSTeams-x86.msix"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "zip",
-              "nestedInstallerType": "portable",
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26198.304.4946.9672/MSTeams-x86.msix?p"
-            }
-          ]
         }
       ]
     },
@@ -2352,9 +2352,38 @@
       "manifestPath": "manifests/m/Mozilla/Firefox",
       "versions": [
         {
-          "version": "161.0.1",
+          "version": "162.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-08",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "nullsoft",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0/win64-aarch64/en-US/Firefox%20Setup%20162.0.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "nullsoft",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0/win64/en-US/Firefox%20Setup%20162.0.exe"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "nullsoft",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0/win32/en-US/Firefox%20Setup%20162.0.exe"
+            }
+          ]
+        },
+        {
+          "version": "161.0.1",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-02",
           "installers": [
             {
@@ -2464,35 +2493,6 @@
               "nestedInstallerType": null,
               "scope": "machine",
               "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/160.0/win32/en-US/Firefox%20Setup%20160.0.exe"
-            }
-          ]
-        },
-        {
-          "version": "159.0.1",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-03",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "nullsoft",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/159.0.1/win64-aarch64/en-US/Firefox%20Setup%20159.0.1.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "nullsoft",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/159.0.1/win64/en-US/Firefox%20Setup%20159.0.1.exe"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "nullsoft",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/159.0.1/win32/en-US/Firefox%20Setup%20159.0.1.exe"
             }
           ]
         }
