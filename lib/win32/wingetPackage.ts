@@ -7,7 +7,8 @@
  * package: the wrapper runs winget on the device.
  */
 
-import { createIntuneWinPackage, MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/intuneWinWriter";
+import { createIntuneWinPackage } from "@/lib/win32/intuneWinWriter";
+import { MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/uploadContract";
 import { writeStoredZip } from "@/lib/win32/storedZip";
 import {
   getWinGetScripts,

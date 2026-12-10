@@ -8,7 +8,8 @@
  */
 
 import { buildAutopilotBrandingConfiguration } from "@/lib/win32/autopilotBrandingConfig";
-import { createIntuneWinPackage, MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/intuneWinWriter";
+import { createIntuneWinPackage } from "@/lib/win32/intuneWinWriter";
+import { MAX_WIN32_UPLOAD_BYTES } from "@/lib/win32/uploadContract";
 import { readStoredZipEntries, writeStoredZip } from "@/lib/win32/storedZip";
 import { AUTOPILOT_BRANDING_WIN32_APP } from "@/templates/win32Apps";
 

@@ -27,18 +27,21 @@ import {
   winGetVersionChoiceSchema,
 } from "@/lib/winget/versionCatalog";
 import { bytesToBase64 } from "@/lib/utils/base64";
+import { isNotFoundError } from "@/lib/graph/client";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
-import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { isAuthSessionError, isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
 import { getGraphErrorInfo } from "@/lib/hydration/graphError";
+import { RECENT_WIN32_APPS_STORAGE_KEY } from "@/lib/storageKeys";
+import { sleepWithExecutionControl } from "../utils";
 
 const DELETE_VISIBILITY_RETRY_DELAYS_MS = [2000, 4000, 8000] as const;
-const RECENT_WIN32_APPS_STORAGE_KEY = "intune-hydration-recent-win32-apps";
 const RECENT_WIN32_APP_TTL_MS = 60 * 60 * 1000;
 
 interface RecentWin32App {
   id: string;
   displayName: string;
   createdAt: number;
+  tenantId?: string;
 }
 
 interface OwnedMatchingAppsResult {
@@ -64,6 +67,10 @@ function formatLookupCounts(read: DeleteLookupRead): string {
   return `${read.win32AppCount} Win32 apps, ${read.nameMatchCount} name matches, ${read.apps.length} owned`;
 }
 
+function getRecentWin32AppKey(displayName: string, tenantId?: string): string {
+  return `${(tenantId ?? "").toLowerCase()}:${displayName.toLowerCase()}`;
+}
+
 function isRecentWin32App(value: unknown): value is RecentWin32App {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
 
@@ -74,17 +81,15 @@ function isRecentWin32App(value: unknown): value is RecentWin32App {
     typeof candidate.displayName === "string" &&
     candidate.displayName.length > 0 &&
     typeof candidate.createdAt === "number" &&
-    Number.isFinite(candidate.createdAt)
+    Number.isFinite(candidate.createdAt) &&
+    (candidate.tenantId === undefined || typeof candidate.tenantId === "string")
   );
 }
 
-function isNotFoundError(error: unknown): boolean {
-  const graphError = error as { status?: number; code?: string } | null;
-  return graphError?.status === 404 || graphError?.code?.toLowerCase() === "resourcenotfound";
-}
-
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+async function waitForVisibilityRetry(delayMs: number, context: ExecutionContext): Promise<void> {
+  if ((await sleepWithExecutionControl(delayMs, context)) === "cancelled") {
+    throw new RunCancelledError();
+  }
 }
 
 function readRecentWin32Apps(): Record<string, RecentWin32App> {
@@ -101,7 +106,7 @@ function readRecentWin32Apps(): Record<string, RecentWin32App> {
 
     const recentApps = Object.values(parsed).filter(isRecentWin32App);
     return Object.fromEntries(
-      recentApps.map((app) => [app.displayName.toLowerCase(), app])
+      recentApps.map((app) => [getRecentWin32AppKey(app.displayName, app.tenantId), app])
     );
   } catch {
     return {};
@@ -118,15 +123,15 @@ function writeRecentWin32Apps(apps: Record<string, RecentWin32App>): void {
   }
 }
 
-function rememberRecentWin32App(app: Pick<RecentWin32App, "id" | "displayName">): void {
+function rememberRecentWin32App(app: Pick<RecentWin32App, "id" | "displayName" | "tenantId">): void {
   const apps = readRecentWin32Apps();
-  apps[app.displayName.toLowerCase()] = { ...app, createdAt: Date.now() };
+  apps[getRecentWin32AppKey(app.displayName, app.tenantId)] = { ...app, createdAt: Date.now() };
   writeRecentWin32Apps(apps);
 }
 
-function forgetRecentWin32App(displayName: string): void {
+function forgetRecentWin32App(displayName: string, tenantId?: string): void {
   const apps = readRecentWin32Apps();
-  delete apps[displayName.toLowerCase()];
+  delete apps[getRecentWin32AppKey(displayName, tenantId)];
   writeRecentWin32Apps(apps);
 }
 
@@ -142,11 +147,11 @@ async function getRecentOwnedApp(
   displayName: string,
   context: ExecutionContext
 ): Promise<RecentOwnedAppResult> {
-  const recent = readRecentWin32Apps()[displayName.toLowerCase()];
+  const recent = readRecentWin32Apps()[getRecentWin32AppKey(displayName, context.tenantId)];
   if (!recent) return NO_RECENT_APP;
 
   if (Date.now() - recent.createdAt > RECENT_WIN32_APP_TTL_MS) {
-    forgetRecentWin32App(displayName);
+    forgetRecentWin32App(displayName, context.tenantId);
     return NO_RECENT_APP;
   }
 
@@ -168,7 +173,7 @@ async function getRecentOwnedApp(
     throw error;
   }
 
-  forgetRecentWin32App(displayName);
+  forgetRecentWin32App(displayName, context.tenantId);
   return NO_RECENT_APP;
 }
 
@@ -343,7 +348,7 @@ async function getCreateConflicts(
   let result = await getMatchingApps(template, context);
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
     if (!result.recentAppNotVisible) break;
-    await sleep(delay);
+    await waitForVisibilityRetry(delay, context);
     context.cachedWin32LobApps = undefined;
     result = await getMatchingApps(template, context);
   }
@@ -402,7 +407,7 @@ async function getDeleteCandidates(
 
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
     if (result.apps.length > 0) break;
-    await sleep(delay);
+    await waitForVisibilityRetry(delay, context);
     // Read the collection again: the cached one is from before the wait.
     context.cachedWin32LobApps = undefined;
     result = await getOwnedMatchingApps(template, context);
@@ -475,7 +480,13 @@ export async function executeWin32AppTask(
       // The app of the failed create can still be in the tenant. Remember it, so a retry looks
       // for it by ID and does not make a second app before the collection lists the first.
       const incompleteAppId = getIncompleteWin32AppId(error);
-      if (incompleteAppId) rememberRecentWin32App({ id: incompleteAppId, displayName: template.displayName });
+      if (incompleteAppId) {
+        rememberRecentWin32App({
+          id: incompleteAppId,
+          displayName: template.displayName,
+          tenantId: context.tenantId,
+        });
+      }
       // The engine builds the result of a thrown error without the attempts, so a failed app attempt returns it.
       // A cancelled run and a lost sign-in stay errors: the engine reads their type.
       const attempts = getWin32AppAttempts(error);
@@ -489,7 +500,7 @@ export async function executeWin32AppTask(
     if (context.cachedWin32LobApps && app.displayName) {
       context.cachedWin32LobApps.push(app);
     }
-    rememberRecentWin32App({ id: app.id, displayName: template.displayName });
+    rememberRecentWin32App({ id: app.id, displayName: template.displayName, tenantId: context.tenantId });
     return { task, success: true, skipped: false, createdId: app.id, attempts };
   }
 
@@ -589,6 +600,8 @@ export async function executeWin32AppTask(
     );
   }
   // Keep the hint when an app was not readable: it can be the new app of this session.
-  if (appsToDelete.length === existingApps.length) forgetRecentWin32App(template.displayName);
+  if (appsToDelete.length === existingApps.length) {
+    forgetRecentWin32App(template.displayName, context.tenantId);
+  }
   return { task, success: true, skipped: false };
 }

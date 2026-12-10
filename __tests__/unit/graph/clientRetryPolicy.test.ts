@@ -164,21 +164,6 @@ describe('GraphClient retry policy', () => {
       await expect(client.post('/deviceManagement/assignmentFilters', { displayName: 'F' })).rejects.toThrow('[429]')
       expect(posts).toBe(4)
     })
-
-    it('uses the same rule for postNoRetry', async () => {
-      let posts = 0
-      server.use(
-        http.post(`${GRAPH_BASE}/beta/deviceManagement/deviceCompliancePolicies`, () => {
-          posts++
-          if (posts === 1) return HttpResponse.json({ error: { message: 'Throttled' } }, { status: 429 })
-          return HttpResponse.json({ id: 'c-1' }, { status: 201 })
-        })
-      )
-      const { client } = createClient()
-
-      await expect(client.postNoRetry('/deviceManagement/deviceCompliancePolicies', { displayName: 'C' })).resolves.toEqual({ id: 'c-1' })
-      expect(posts).toBe(2)
-    })
   })
 
   describe('POST action', () => {

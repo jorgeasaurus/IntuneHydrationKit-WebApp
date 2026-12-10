@@ -196,9 +196,9 @@ describe("executeComplianceTask", () => {
     mockCompliancePolicyExists.mockResolvedValueOnce(true);
 
     const client = createClient();
-    vi.mocked(client.get).mockResolvedValue({
-      value: [{ id: "created-policy-id", displayName: policyName }],
-    });
+    vi.mocked(client.getCollection).mockResolvedValue([
+      { id: "created-policy-id", displayName: policyName },
+    ]);
 
     const promise = executeComplianceTask(createTask(policyName), {
       client,

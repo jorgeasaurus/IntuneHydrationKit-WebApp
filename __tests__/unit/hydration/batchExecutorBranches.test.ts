@@ -48,10 +48,8 @@ vi.mock("@/lib/hydration/utils", async () => {
   };
 });
 
-import {
-  executeDeletesInParallel,
-  executeTasksInBatches,
-} from "@/lib/hydration/batchExecutor";
+import { executeTasksInBatches } from "@/lib/hydration/batchExecutor";
+import { executeDeletesInParallel } from "@/lib/hydration/parallelDelete";
 import { serveCachedObjects } from "../../helpers/tenantObjectReads";
 
 const defaultBatchConfig: BatchConfiguration = {

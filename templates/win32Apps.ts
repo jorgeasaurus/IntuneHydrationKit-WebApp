@@ -134,15 +134,33 @@ function createWinGetAppBase(definition: WinGetStarterAppDefinition): Win32AppTe
   };
 }
 
+const WINGET_CATALOG_BY_ID = new Map(
+  (wingetAppList as readonly WinGetCatalogAppListEntry[]).map((entry) => [entry.templateId, entry])
+);
+
+function createWinGetStarterAppFromCatalog(
+  id: string,
+  description: string
+): Win32AppTemplate {
+  const entry = WINGET_CATALOG_BY_ID.get(id);
+  if (!entry) {
+    throw new Error(`Starter Win32 app "${id}" is missing from templates/wingetApps.json.`);
+  }
+  return createWinGetStarterApp({
+    id: entry.templateId,
+    packageIdentifier: entry.packageIdentifier,
+    displayName: entry.displayName,
+    publisher: entry.publisher,
+    description,
+    manifestPath: getWinGetManifestPath(entry.packageIdentifier),
+  });
+}
+
 export const SEVEN_ZIP_WIN32_APP: Win32AppTemplate = {
-  ...createWinGetStarterApp({
-    id: "7-zip",
-    packageIdentifier: "7zip.7zip",
-    displayName: "7-Zip",
-    publisher: "Igor Pavlov",
-    description: "Starter-pack WinGet template for 7-Zip Win32 packaging.",
-    manifestPath: "manifests/7/7zip/7zip",
-  }),
+  ...createWinGetStarterAppFromCatalog(
+    "7-zip",
+    "Starter-pack WinGet template for 7-Zip Win32 packaging."
+  ),
   legacyOwnership: {
     description:
       "7-Zip is a file archiver with a high compression ratio. - Imported by Intune Hydration Kit",
@@ -161,35 +179,20 @@ export const SEVEN_ZIP_WIN32_APP: Win32AppTemplate = {
   },
 };
 
-export const GOOGLE_CHROME_WIN32_APP = createWinGetStarterApp({
-  id: "google-chrome",
-  packageIdentifier: "Google.Chrome",
-  displayName: "Google Chrome",
-  publisher: "Google LLC",
-  description:
-    "Starter-pack WinGet template for Google Chrome Win32 packaging.",
-  manifestPath: "manifests/g/Google/Chrome",
-});
+export const GOOGLE_CHROME_WIN32_APP = createWinGetStarterAppFromCatalog(
+  "google-chrome",
+  "Starter-pack WinGet template for Google Chrome Win32 packaging."
+);
 
-export const MOZILLA_FIREFOX_WIN32_APP = createWinGetStarterApp({
-  id: "mozilla-firefox",
-  packageIdentifier: "Mozilla.Firefox",
-  displayName: "Mozilla Firefox",
-  publisher: "Mozilla",
-  description:
-    "Starter-pack WinGet template for Mozilla Firefox Win32 packaging.",
-  manifestPath: "manifests/m/Mozilla/Firefox",
-});
+export const MOZILLA_FIREFOX_WIN32_APP = createWinGetStarterAppFromCatalog(
+  "mozilla-firefox",
+  "Starter-pack WinGet template for Mozilla Firefox Win32 packaging."
+);
 
-export const VISUAL_STUDIO_CODE_WIN32_APP = createWinGetStarterApp({
-  id: "visual-studio-code",
-  packageIdentifier: "Microsoft.VisualStudioCode",
-  displayName: "Visual Studio Code",
-  publisher: "Microsoft Corporation",
-  description:
-    "Starter-pack WinGet template for Visual Studio Code Win32 packaging.",
-  manifestPath: "manifests/m/Microsoft/VisualStudioCode",
-});
+export const VISUAL_STUDIO_CODE_WIN32_APP = createWinGetStarterAppFromCatalog(
+  "visual-studio-code",
+  "Starter-pack WinGet template for Visual Studio Code Win32 packaging."
+);
 
 /** AutopilotBranding module version in public/win32-apps/autopilot-branding.intunewin. */
 export const AUTOPILOT_BRANDING_VERSION = "4.0.7";

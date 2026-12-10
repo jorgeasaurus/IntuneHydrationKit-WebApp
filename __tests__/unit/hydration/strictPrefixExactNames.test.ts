@@ -140,7 +140,7 @@ describe("strict prefix: only an exact name is the run's own", () => {
     it("is not taken as a recovered App Protection policy", async () => {
       const postError = new Error("[503] Service unavailable");
       const client = {
-        postNoRetry: vi.fn().mockRejectedValue(postError),
+        post: vi.fn().mockRejectedValue(postError),
         getCollection: vi.fn().mockImplementation(async (endpoint: string) =>
           endpoint.includes("/ios") ? [{ id: "look-alike", displayName: lookAlike, description: HYDRATION_MARKER }] : []
         ),

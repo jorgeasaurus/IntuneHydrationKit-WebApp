@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ActivityMessage } from "@/lib/hydration/types";
+import type { ActivityMessage } from "@/types/hydration";
 import { cn } from "@/lib/utils";
 import { formatClockTime } from "@/lib/utils/dateFormat";
 import {

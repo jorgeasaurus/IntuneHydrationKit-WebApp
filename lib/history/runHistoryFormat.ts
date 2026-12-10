@@ -6,16 +6,6 @@ export function getRunModeLabel(entry: Pick<RunHistoryEntry, "operationMode" | "
   return entry.isPreview ? `Preview (${operation.toLowerCase()})` : operation;
 }
 
-export function formatRunDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
-  if (minutes > 0) return `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
-}
-
 const OUTCOME_LABELS: Record<RunHistoryEntry["outcome"], string> = {
   succeeded: "Succeeded",
   completedWithIssues: "Completed with issues",

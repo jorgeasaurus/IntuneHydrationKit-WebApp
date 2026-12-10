@@ -257,10 +257,8 @@ export async function fetchAppProtectionPolicies(report?: TemplateLoadReport): P
  * Fetch enrollment profiles from local templates
  */
 export async function fetchEnrollmentProfiles(report?: TemplateLoadReport): Promise<unknown[]> {
-  const enrollmentFiles = templateCatalog.enrollment.map((file) => file.replace(/^Enrollment\//, ""));
-
   return loadJsonTemplateFiles(
-    enrollmentFiles,
+    templateCatalog.enrollment,
     (profile) => {
       // Device Preparation uses "name" instead of "displayName"
       const nameField = profile.displayName ? "displayName" : "name";
@@ -273,7 +271,6 @@ export async function fetchEnrollmentProfiles(report?: TemplateLoadReport): Prom
       }];
     },
     {
-      basePath: `${TEMPLATES_BASE_PATH}/Enrollment`,
       fileLabel: "enrollment profile",
       warn: true,
       report,
@@ -399,13 +396,14 @@ function parseJsonWithEncoding(buffer: ArrayBuffer): unknown {
   }
 }
 
-/**
- * Fetch a single OpenIntuneBaseline policy from local templates
- */
-async function fetchOIBFile(filePath: string): Promise<unknown | null> {
+async function fetchEncodedJsonTemplateFile(
+  basePath: string,
+  filePath: string,
+  label: string
+): Promise<unknown | null> {
   try {
-    const encodedPath = filePath.split('/').map(segment => encodeURIComponent(segment)).join('/');
-    const response = await fetch(`${OIB_PATH}/${encodedPath}`);
+    const encodedPath = filePath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
+    const response = await fetch(`${basePath}/${encodedPath}`);
     if (!response.ok) {
       console.error(`Failed to fetch ${filePath}: ${response.statusText}`);
       return null;
@@ -414,9 +412,41 @@ async function fetchOIBFile(filePath: string): Promise<unknown | null> {
     const buffer = await response.arrayBuffer();
     return parseJsonWithEncoding(buffer);
   } catch (error) {
-    console.error(`Error fetching OIB policy ${filePath}:`, error);
+    console.error(`Error fetching ${label} ${filePath}:`, error);
     return null;
   }
+}
+
+async function fetchTemplateManifest<
+  TStored extends { files: StoredManifestFile[] },
+  TEnrichedFile,
+>(
+  basePath: string,
+  label: string,
+  enrichFile: (file: StoredManifestFile) => TEnrichedFile
+): Promise<(Omit<TStored, "files"> & { files: TEnrichedFile[] }) | null> {
+  try {
+    const response = await fetch(`${basePath}/manifest.json`);
+    if (!response.ok) {
+      console.warn(`${label} manifest not found. Run: npm run generate:templates`);
+      return null;
+    }
+    const manifest = (await response.json()) as TStored;
+    return {
+      ...manifest,
+      files: manifest.files.map(enrichFile),
+    };
+  } catch (error) {
+    console.error(`Error fetching ${label} manifest:`, error);
+    return null;
+  }
+}
+
+/**
+ * Fetch a single OpenIntuneBaseline policy from local templates
+ */
+async function fetchOIBFile(filePath: string): Promise<unknown | null> {
+  return fetchEncodedJsonTemplateFile(OIB_PATH, filePath, "OIB policy");
 }
 
 function transformOIBPolicy(
@@ -445,21 +475,11 @@ function transformOIBPolicy(
  * Fetch the OpenIntuneBaseline manifest
  */
 export async function fetchOIBManifest(): Promise<OIBManifest | null> {
-  try {
-    const response = await fetch(`${OIB_PATH}/manifest.json`);
-    if (!response.ok) {
-      console.warn("OpenIntuneBaseline manifest not found. Run: npm run generate:templates");
-      return null;
-    }
-    const manifest = await response.json() as StoredOIBManifest;
-    return {
-      ...manifest,
-      files: manifest.files.map(enrichOIBManifestFile),
-    };
-  } catch (error) {
-    console.error("Error fetching OIB manifest:", error);
-    return null;
-  }
+  return fetchTemplateManifest<StoredOIBManifest, OIBManifestFile>(
+    OIB_PATH,
+    "OpenIntuneBaseline",
+    enrichOIBManifestFile
+  );
 }
 
 /**
@@ -514,20 +534,7 @@ const CIS_MANIFEST_FILE = "CISIntuneBaselines/manifest.json";
  * Fetch a single CIS baseline policy from local templates
  */
 async function fetchCISBaselineFile(filePath: string): Promise<unknown | null> {
-  try {
-    const encodedPath = filePath.split('/').map(segment => encodeURIComponent(segment)).join('/');
-    const response = await fetch(`${CIS_BASELINES_PATH}/${encodedPath}`);
-    if (!response.ok) {
-      console.error(`Failed to fetch ${filePath}: ${response.statusText}`);
-      return null;
-    }
-
-    const buffer = await response.arrayBuffer();
-    return parseJsonWithEncoding(buffer);
-  } catch (error) {
-    console.error(`Error fetching CIS baseline ${filePath}:`, error);
-    return null;
-  }
+  return fetchEncodedJsonTemplateFile(CIS_BASELINES_PATH, filePath, "CIS baseline");
 }
 
 export interface CISBaselinePolicy {
@@ -579,21 +586,11 @@ function enrichCISManifestFile(file: StoredManifestFile): CISBaselineManifestFil
  * Fetch the CIS baselines manifest (for category selection UI)
  */
 export async function fetchCISBaselineManifest(): Promise<CISBaselineManifest | null> {
-  try {
-    const response = await fetch(`${CIS_BASELINES_PATH}/manifest.json`);
-    if (!response.ok) {
-      console.warn("CIS Baselines manifest not found. Run: npm run generate:templates");
-      return null;
-    }
-    const manifest = await response.json() as StoredCISBaselineManifest;
-    return {
-      ...manifest,
-      files: manifest.files.map(enrichCISManifestFile),
-    };
-  } catch (error) {
-    console.error("Error fetching CIS baseline manifest:", error);
-    return null;
-  }
+  return fetchTemplateManifest<StoredCISBaselineManifest, CISBaselineManifestFile>(
+    CIS_BASELINES_PATH,
+    "CIS Baselines",
+    enrichCISManifestFile
+  );
 }
 
 /**

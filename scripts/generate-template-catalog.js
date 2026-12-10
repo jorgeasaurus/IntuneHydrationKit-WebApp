@@ -12,7 +12,6 @@ const path = require("path");
 const {
   MODULE_REF_FILE,
   OIB_IMPORT_FOLDERS,
-  PUBLIC_DIR,
   REPO_ROOT,
   SYNCED_CATEGORIES,
   listSyncedFiles,

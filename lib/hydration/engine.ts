@@ -30,11 +30,11 @@ import { getCachedTemplates, BaselinePolicy } from "@/lib/templates/loader";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { recordCreatedObject } from "./createdObject";
 import { getGraphErrorInfo, setTaskGraphError } from "./graphError";
-import { executeTasksInBatches, executeDeletesInParallel, isBatchableCategory } from "./batchExecutor";
+import { executeTasksInBatches, isBatchableCategory } from "./batchExecutor";
+import { executeDeletesInParallel } from "./parallelDelete";
 import { isComplianceScriptTask } from "./deleteResolver";
-import { getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
-import { ExecutionContext, ExecutionResult, ActivityMessage, TenantCacheKey } from "./types";
-import { pauseActiveExecution } from "./executionStateStore";
+import { emitStatus, getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
+import { ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { RUN_CANCELLED_MESSAGE, isRunCancelledError } from "@/lib/utils/retry";
 import { getImportPrefix, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { executeGroupTask } from "./taskExecutors/groupTask";
@@ -107,24 +107,6 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   },
 ];
 
-/**
- * Helper to emit status updates to UI
- */
-function emitStatus(
-  context: ExecutionContext,
-  message: string,
-  type: ActivityMessage["type"] = "info",
-  category?: string
-) {
-  context.onStatusUpdate?.({
-    id: `status-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    timestamp: new Date(),
-    message,
-    type,
-    category,
-  });
-}
-
 function markTaskCancelled(
   task: HydrationTask,
   results: ExecutionResult[]
@@ -152,7 +134,7 @@ async function pauseForSignIn(
 ): Promise<"retry" | "stop" | "cancelled"> {
   if (context.shouldCancel?.()) return "cancelled";
 
-  pauseActiveExecution();
+  context.onPauseRequested?.();
   if (!context.shouldPause?.()) {
     // The run cannot pause (no pause control), so the request fails as before.
     console.warn("[Execute Tasks] Sign-in session lost and the run cannot pause:", error.message);
@@ -236,16 +218,6 @@ function blockRemainingTasksAfterFailure(
     context.onTaskComplete?.(task);
   }
 }
-
-// Re-export types for backwards compatibility
-export type { ExecutionContext, ExecutionResult, CISPolicyType, BuildTaskQueueOptions, ActivityMessage } from "./types";
-export { cleanSettingsCatalogPolicy, cleanPolicyRecursively } from "./cleaners";
-export { detectCISPolicyType } from "./policyDetection";
-export {
-  buildTaskQueueAsync,
-  getEstimatedTaskCount,
-  getEstimatedCategoryCount,
-} from "./taskQueue";
 
 /**
  * Execute a single task - dispatches to the appropriate category executor
@@ -577,16 +549,6 @@ async function runTasks(
           nonBatchableTasks.push(result.task);
         } else {
           results.push(result);
-
-          // Stop on first error if configured
-          if (context.stopOnFirstError && !result.success && !result.skipped) {
-            console.log("[Execute Tasks] Stopping on first error");
-            result.task.status = "failed";
-            result.task.error ??= result.error;
-            result.task.endTime ??= new Date();
-            blockRemainingTasksAfterFailure(tasks, results, context);
-            return results;
-          }
         }
       }
     }
@@ -616,16 +578,6 @@ async function runTasks(
       // Process results
       for (const result of parallelResults) {
         results.push(result);
-
-        // Stop on first error if configured
-        if (context.stopOnFirstError && !result.success && !result.skipped) {
-          console.log("[Execute Tasks] Stopping on first error");
-          result.task.status = "failed";
-          result.task.error ??= result.error;
-          result.task.endTime ??= new Date();
-          blockRemainingTasksAfterFailure(tasks, results, context);
-          return results;
-        }
       }
     }
 

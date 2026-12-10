@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMsal } from "@azure/msal-react";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { RefreshCw, ScanSearch } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,7 @@ const NOT_SCANNED = "Enrollment profiles, Win32 apps, notification templates, an
 
 /** Read-only drift scan of the signed-in tenant. */
 export function DriftScanView(): React.JSX.Element {
-  const { instance, accounts } = useMsal();
-  const account = instance.getActiveAccount() ?? accounts[0];
+  const account = useActiveAccount();
   const [report, setReport] = useState<DriftReport>();
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();

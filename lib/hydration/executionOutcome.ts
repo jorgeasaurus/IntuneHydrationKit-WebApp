@@ -10,6 +10,11 @@ export function isExpectedNoOpSkip(task: HydrationTask): boolean {
   return task.status === "skipped" && task.skipKind === "noOp";
 }
 
+/** True when a successful task updated an existing kit object (or would, in preview). */
+export function isUpdateTask(task: HydrationTask): boolean {
+  return task.status === "success" && task.operation === "create" && task.update !== undefined;
+}
+
 export function getExecutionOutcomeLabel(outcome: ExecutionOutcome | null, successCount: number): string {
   switch (outcome) {
     case "succeeded":

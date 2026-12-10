@@ -20,7 +20,8 @@ import {
   shouldCancelExecution,
   shouldPauseExecution,
 } from "@/lib/hydration/executionStateStore";
-import type { ActivityMessage, ExecutionContext } from "@/lib/hydration/types";
+import type { ExecutionContext } from "@/lib/hydration/types";
+import type { ActivityMessage } from "@/types/hydration";
 import { cacheTemplates, clearCategoryCache } from "@/lib/templates/loader";
 import type { HydrationTask } from "@/types/hydration";
 
@@ -68,6 +69,9 @@ function startRun(overrides: Partial<ExecutionContext> = {}) {
     onStatusUpdate: (message) => messages.push(message),
     shouldCancel: () => shouldCancelExecution(runId),
     shouldPause: () => shouldPauseExecution(runId),
+    onPauseRequested: () => {
+      pauseExecution(runId);
+    },
     onPauseWait: (waiting) => recordPauseWait(runId, waiting),
     ...overrides,
   };

@@ -1,24 +1,33 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMsal } from "@azure/msal-react";
 import { useRouter } from "next/navigation";
+import { useActiveAccount } from "@/hooks/useActiveAccount";
 import { useHydrationExecution } from "@/hooks/useHydrationExecution";
 import { useRunHistoryRecorder } from "@/hooks/useRunHistoryRecorder";
 import { useWizardState } from "@/hooks/useWizardState";
 import {
+  clearExecutionRecord,
   clearHydrationSession,
   isExecutionCheckpoint,
   readExecutionRecord,
-  writeExecutionRecord,
   type ExecutionRecord,
 } from "@/lib/hydration/executionRecord";
-import { getEstimatedTaskCount } from "@/lib/hydration/engine";
-import type { CloudEnvironment, ExecutionOutcome, HydrationSummary, HydrationTask, OperationMode, WizardState } from "@/types/hydration";
-import { getExecutionState, type ExecutionState } from "@/lib/hydration/executionStateStore";
-import { prepareRestoredRecord, startRunCheckpoints } from "@/lib/hydration/runCheckpoint";
+import { getEstimatedTaskCount } from "@/lib/hydration/taskQueue";
+import type { ActivityMessage, CloudEnvironment, ExecutionOutcome, HydrationSummary, HydrationTask, OperationMode, WizardState } from "@/types/hydration";
+import {
+  getExecutionState,
+  isActiveExecutionPhase,
+  type ExecutionState,
+} from "@/lib/hydration/executionStateStore";
+import {
+  persistTerminalRecord,
+  prepareRestoredRecord,
+  startRunCheckpoints,
+} from "@/lib/hydration/runCheckpoint";
 import { claimRunLock, watchRunLock, type RunLockState } from "@/lib/hydration/runLock";
 import { downloadReport, generateJSONReport, generateReportFilename } from "@/lib/hydration/reporter";
+import { formatFileTimestamp } from "@/lib/utils/dateFormat";
 import { getCreatedObjectLinks } from "@/lib/utils/portalLinks";
 import {
   createRerunPlan,
@@ -27,7 +36,6 @@ import {
   getSavedRecordAction,
   type RerunKind,
 } from "@/lib/hydration/rerun";
-import type { ActivityMessage } from "@/lib/hydration/types";
 
 interface DashboardRun {
   tenantId?: string;
@@ -122,8 +130,7 @@ export function useDashboardRun() {
   const [hasForeignInterruptedRun, setHasForeignInterruptedRun] = useState(false);
   /** Polite screen reader text for the start of a run that continues an earlier run. */
   const [runStartMessage, setRunStartMessage] = useState("");
-  const { instance, accounts } = useMsal();
-  const activeAccount = instance.getActiveAccount() ?? accounts[0] ?? null;
+  const activeAccount = useActiveAccount();
   const activeHomeAccountId = activeAccount?.homeAccountId ?? null;
   const activeTenantId = activeAccount?.tenantId ?? null;
   const execution = useHydrationExecution();
@@ -188,41 +195,20 @@ export function useDashboardRun() {
   }, [hasCheckedRecord, hasForeignInterruptedRun, restoredRecord, router, phase, startExecution, state.confirmed]);
 
   useEffect(() => {
-    if (!isCompleted || !outcome || !endTime || !configuration) return;
-    const baseRecord = {
-      tenantId: configuration.tenantId,
-      homeAccountId: configuration.homeAccountId,
-      tenantName: configuration.tenantName,
-      cloudEnvironment: configuration.cloudEnvironment,
-      operationMode: configuration.operationMode,
-      isPreview: configuration.isPreview,
-      selectedObjectCount: configuration.selectedObjectCount,
-      scope: configuration.scope,
-      licenses: configuration.licenses,
+    if (!isCompleted) return;
+    persistTerminalRecord(sessionStorage, {
+      phase,
+      configuration,
       tasks,
       activityLog,
       startTime,
       endTime,
       pausedMs,
-    };
-    if (outcome === "failed") {
-      if (!fatalError) return;
-      writeExecutionRecord(sessionStorage, {
-        ...baseRecord,
-        outcome,
-        summary: null,
-        fatalError,
-      });
-      return;
-    }
-    if (!summary || !startTime) return;
-    writeExecutionRecord(sessionStorage, {
-      ...baseRecord,
       outcome,
       summary,
-      fatalError: null,
+      fatalError,
     });
-  }, [activityLog, endTime, fatalError, isCompleted, outcome, pausedMs, startTime, configuration, summary, tasks]);
+  }, [activityLog, endTime, fatalError, isCompleted, outcome, pausedMs, phase, startTime, configuration, summary, tasks]);
 
   const displayRun = restoredRecord ? getRestoredDashboardRun(restoredRecord) : getLiveDashboardRun(execution, state);
   const displayCompleted = Boolean(restoredRecord) || isCompleted;
@@ -239,7 +225,7 @@ export function useDashboardRun() {
     setRestoredRecord(null);
     // The same rule as on page load: an interrupted run of another account stays saved, with no
     // details shown, so that account can resume it. The page offers only to discard it.
-    // Sign-out still clears everything (clearHydrationSession in the sign-out flow).
+    // Sign-out clears all tenant session keys via TENANT_SESSION_STORAGE_KEYS.
     const saved = readExecutionRecord(sessionStorage);
     if (saved && isExecutionCheckpoint(saved) && activeHomeAccountId && activeTenantId) {
       const action = getSavedRecordAction(saved, { homeAccountId: activeHomeAccountId, tenantId: activeTenantId }, false);
@@ -264,23 +250,18 @@ export function useDashboardRun() {
       outcome: displayRun.outcome,
       fatalError: displayRun.fatalError,
     };
-    const blob = new Blob([JSON.stringify(log, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `execution-log-${new Date().toISOString()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadReport(
+      JSON.stringify(log, null, 2),
+      `execution-log-${formatFileTimestamp(new Date())}.json`,
+      "application/json"
+    );
   }
 
   const handleDownloadReport = createReportDownload(displayRun);
 
   function handleStartNewHydration(): void {
-    clearHydrationSession(sessionStorage);
+    // Preserve same-tenant recent Win32 app hints for follow-up runs; sign-out clears all tenant keys.
+    clearExecutionRecord(sessionStorage);
     reset();
     setRestoredRecord(null);
     setHasForeignInterruptedRun(false);
@@ -316,7 +297,7 @@ export function useDashboardRun() {
     if (claim.state !== "claimed") setLockCheck({ tenantId: source.tenantId, state: currentLockState });
     if (getRunLockBlockReason(kind, currentLockState)) return;
     const currentPhase = getExecutionState().phase;
-    if (currentPhase !== "idle" && currentPhase !== "completed") {
+    if (isActiveExecutionPhase(currentPhase)) {
       release?.();
       return;
     }

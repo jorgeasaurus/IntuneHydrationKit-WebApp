@@ -11,9 +11,10 @@ import {
   initializeMsal,
 } from "./msalConfig";
 import { markLeavingForSignOut, notifySignOut } from "./sessionEvents";
-import { clearHydrationSession } from "@/lib/hydration/executionRecord";
-import { resetExecutionSession } from "@/lib/hydration/executionStateStore";
-import { clearRunHistory } from "@/lib/history/runHistory";
+import {
+  INACTIVITY_SIGN_OUT_NOTICE_KEY,
+  TENANT_SESSION_STORAGE_KEYS,
+} from "@/lib/storageKeys";
 
 /**
  * Get the active account from MSAL.
@@ -151,9 +152,13 @@ export function isSignInReplaced(error: unknown): boolean {
 function clearSessionData(): void {
   if (typeof window === "undefined") return;
 
-  clearHydrationSession(sessionStorage);
-  clearRunHistory(sessionStorage);
-  resetExecutionSession();
+  for (const key of TENANT_SESSION_STORAGE_KEYS) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Blocked storage holds no tenant session data.
+    }
+  }
   notifySignOut();
 }
 
@@ -172,8 +177,6 @@ export async function signOut(): Promise<void> {
     clearSessionData();
   }
 }
-
-const INACTIVITY_SIGN_OUT_NOTICE_KEY = "auth-inactivity-sign-out:v1";
 
 /**
  * Sign out after inactivity, without a user gesture.

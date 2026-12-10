@@ -47,6 +47,7 @@ export function useTargetSelectionController(): TargetSelectionViewModel {
     ensureCISManifest: data.ensureCISManifest,
     ensureAllCategoryItems: data.ensureAllCategoryItems,
     startSelectionUpdate: selectionState.startSelectionUpdate,
+    invalidatePendingSelectionUpdates: selectionState.invalidatePendingSelectionUpdates,
   });
 
   const selectedPlatformFilters = bulkActions.selectedPlatformFilters;

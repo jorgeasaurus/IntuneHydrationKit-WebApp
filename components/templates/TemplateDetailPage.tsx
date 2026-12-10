@@ -10,7 +10,8 @@ import {
   getPayloadODataType,
   summarizeTemplateSettings,
   type TemplateSettingsSummary,
-} from "@/components/templates/templateSettingsSummary";
+} from "@/lib/templates/settingsSummary";
+import { getWin32Scripts, showSubcategoryBadge } from "@/lib/templates/presentation";
 import {
   getTemplateFilePath,
   getTemplateSourceLabel,
@@ -29,24 +30,6 @@ interface TemplateDetailPageProps {
 
 const JSON_ELEMENT_ID = "template-json";
 
-const WIN32_SCRIPTS = [
-  { key: "detectionScriptContent", title: "Detection script" },
-  { key: "installScriptContent", title: "Install script" },
-  { key: "uninstallScriptContent", title: "Uninstall script" },
-] as const;
-
-function getWin32Scripts(payload: unknown): Array<{ key: string; title: string; content: string }> {
-  if (!payload || typeof payload !== "object") {
-    return [];
-  }
-
-  const record = payload as Record<string, unknown>;
-  return WIN32_SCRIPTS.flatMap(({ key, title }) => {
-    const content = record[key];
-    return typeof content === "string" ? [{ key, title, content }] : [];
-  });
-}
-
 function DetailField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-2xl border border-border/60 bg-black/20 p-4">
@@ -55,16 +38,6 @@ function DetailField({ label, children }: { label: string; children: React.React
       </dt>
       <dd className="mt-2 break-words text-sm font-semibold text-foreground">{children}</dd>
     </div>
-  );
-}
-
-/** Shows the subcategory only when it adds a label that the page does not show already. */
-function showSubcategory(item: TemplateDocumentationItem): boolean {
-  const subcategory = item.subcategory?.toLowerCase();
-  return Boolean(
-    subcategory &&
-      subcategory !== item.itemType.toLowerCase() &&
-      subcategory !== item.platform?.toLowerCase()
   );
 }
 
@@ -81,7 +54,7 @@ function DetailsSection({ item, odataType }: { item: TemplateDocumentationItem; 
         <DetailField label="Platform">{item.platform ?? "General"}</DetailField>
         <DetailField label="Policy type">{item.itemType}</DetailField>
         <DetailField label="Source">{getTemplateSourceLabel(item)}</DetailField>
-        {showSubcategory(item) ? (
+        {showSubcategoryBadge(item) ? (
           <DetailField label="Subcategory">{item.subcategory}</DetailField>
         ) : null}
         {odataType ? (

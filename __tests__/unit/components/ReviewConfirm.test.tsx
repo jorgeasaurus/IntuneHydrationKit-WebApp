@@ -36,7 +36,7 @@ vi.mock('@/lib/hydration/drift/scan', () => ({
 
 vi.mock('@/lib/graph/client', () => ({ createGraphClient: () => ({}) }))
 
-vi.mock('@/lib/hydration/engine', () => ({
+vi.mock('@/lib/hydration/taskQueue', () => ({
   getEstimatedTaskCount: (...args: unknown[]) => getEstimatedTaskCount(...args),
   getEstimatedCategoryCount: (...args: unknown[]) => getEstimatedCategoryCount(...args)
 }))

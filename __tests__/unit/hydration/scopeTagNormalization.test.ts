@@ -59,8 +59,8 @@ describe("scope tag normalization", () => {
   });
 
   it("sends only the Default scope tag when it creates an app protection policy", async () => {
-    const postNoRetry = vi.fn().mockResolvedValue({ id: "new-id" });
-    const client = { postNoRetry } as unknown as GraphClient;
+    const post = vi.fn().mockResolvedValue({ id: "new-id" });
+    const client = { post } as unknown as GraphClient;
 
     await createAppProtectionPolicy(client, {
       "@odata.type": "#microsoft.graph.androidManagedAppProtection",
@@ -69,7 +69,7 @@ describe("scope tag normalization", () => {
       roleScopeTagIds: [...SOURCE_TENANT_TAGS],
     } as AppProtectionPolicy);
 
-    expect(postNoRetry.mock.calls[0][1].roleScopeTagIds).toEqual(["0"]);
+    expect(post.mock.calls[0][1].roleScopeTagIds).toEqual(["0"]);
   });
 
   it.each([

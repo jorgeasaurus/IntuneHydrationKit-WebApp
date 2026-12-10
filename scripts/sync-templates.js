@@ -14,6 +14,7 @@ const os = require("os");
 const path = require("path");
 
 const {
+  MODULE_CONTRACT_FILE,
   MODULE_REF_FILE,
   EXCLUDED_CATEGORIES,
   EXCLUDED_FILES,
@@ -28,6 +29,7 @@ const {
   isSyncedFile,
   listFiles,
   listSyncedFiles,
+  readCliOption,
   readJsonFile,
   readModuleRef,
   readTemplateText,
@@ -35,7 +37,6 @@ const {
 const { writeGeneratedFiles } = require("./generate-template-catalog");
 
 const MODULE_MANIFEST = "Templates/catalog.manifest.json";
-const MODULE_CONTRACT_OUTPUT = "templates/generated/moduleContract.json";
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { encoding: "utf8", ...options }).trim();
@@ -170,7 +171,7 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVER
   );
   fs.writeFileSync(path.join(publicDir, MODULE_REF_FILE), `${sha}\n`);
 
-  const contractPath = path.join(repoRoot, MODULE_CONTRACT_OUTPUT);
+  const contractPath = path.join(repoRoot, MODULE_CONTRACT_FILE);
   fs.mkdirSync(path.dirname(contractPath), { recursive: true });
   fs.writeFileSync(
     contractPath,
@@ -190,17 +191,9 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVER
   return changes;
 }
 
-function readOption(name) {
-  const index = process.argv.indexOf(name);
-  if (index === -1) return null;
-  const value = process.argv[index + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${name} needs a value.`);
-  return value;
-}
-
 function main() {
-  const source = readOption("--source");
-  const ref = readOption("--ref");
+  const source = readCliOption("--source");
+  const ref = readCliOption("--ref");
   if (source && ref) throw new Error("Use --source or --ref, not both.");
 
   let moduleDir;

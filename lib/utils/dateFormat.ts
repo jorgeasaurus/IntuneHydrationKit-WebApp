@@ -22,3 +22,19 @@ export function formatFileTimestamp(date: Date): string {
   const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad2).join("");
   return `${day}-${time}`;
 }
+
+/** Format a non-negative duration in milliseconds (for example "1h 2m 3s", "2m 5s", or "4s"). */
+export function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m ${seconds}s`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`;
+  }
+  return `${seconds}s`;
+}
