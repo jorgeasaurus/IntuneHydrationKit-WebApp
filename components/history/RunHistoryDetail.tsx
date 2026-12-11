@@ -48,7 +48,7 @@ export function RunHistoryDetail({
           portalLinks={portalLinks}
         />
       ) : (
-        <Alert className="border-amber-500/60 bg-card/95 text-card-foreground [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
+        <Alert className="border-amber-500/60 bg-card/95 text-card-foreground [&>svg]:text-amber-400">
           <AlertTriangle className="size-4" aria-hidden="true" />
           <AlertTitle>The run failed before it finished</AlertTitle>
           <AlertDescription className="space-y-2">
