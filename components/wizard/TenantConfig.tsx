@@ -258,24 +258,24 @@ function TenantValidationNotices({
           )}
 
           {prerequisiteStatus === "error" && prerequisiteResult && (
-            <Alert role="alert" className="border-red-500/30 bg-red-500/10">
-              <XCircle className="size-4 text-red-600 dark:text-red-400" />
-              <AlertTitle className="text-red-800 dark:text-red-200">
+            <Alert role="alert" className="border-red-400/40 bg-slate-950/80 text-red-50 backdrop-blur-xl [&>svg]:text-red-200">
+              <XCircle className="size-4 text-red-200" />
+              <AlertTitle className="text-red-50">
                 Prerequisite check failed
               </AlertTitle>
-              <AlertDescription className="text-red-700 dark:text-red-300">
+              <AlertDescription className="text-red-100">
                 <div className="mt-2 space-y-2 text-sm">
                   {prerequisiteResult.errors.map((error) => (
                     <div key={error} className="flex items-start gap-2">
-                      <XCircle className="mt-0.5 size-3 flex-shrink-0" />
+                      <XCircle className="mt-0.5 size-3 flex-shrink-0 text-red-200" />
                       <span>{error}</span>
                     </div>
                   ))}
                   {prerequisiteResult.warnings.length > 0 && (
-                    <div className="mt-3 border-t border-red-200 pt-3 dark:border-red-800">
+                    <div className="mt-3 border-t border-red-400/30 pt-3">
                       {prerequisiteResult.warnings.map((warning) => (
                         <div key={warning} className="flex items-start gap-2">
-                          <AlertTriangle className="mt-0.5 size-3 flex-shrink-0" />
+                          <AlertTriangle className="mt-0.5 size-3 flex-shrink-0 text-amber-200" />
                           <span>{warning}</span>
                         </div>
                       ))}
