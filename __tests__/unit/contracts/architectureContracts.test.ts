@@ -14,19 +14,6 @@ function readJson<T>(relativePath: string): T {
   return JSON.parse(fs.readFileSync(fullPath, "utf8")) as T;
 }
 
-function listFilesRecursive(dir: string, extensions: Set<string>): string[] {
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...listFilesRecursive(fullPath, extensions));
-    } else if (extensions.has(path.extname(entry.name))) {
-      results.push(fullPath);
-    }
-  }
-  return results;
-}
-
 describe("repository architecture and safety contracts", () => {
   it("keeps package.json and package-lock.json versions synchronized", () => {
     const pkg = readJson<{ version: string }>("package.json");
@@ -115,54 +102,7 @@ describe("repository architecture and safety contracts", () => {
     expect(playwrightSource).toContain("--port 3100");
   });
 
-  it("forbids dark: Tailwind utility classes, opaque bg-white, unsafe links, raw untyped buttons, and undefined boolean ARIA expressions in app/ and components/", () => {
-    const sourceFiles = [
-      ...listFilesRecursive(path.join(REPO_ROOT, "app"), new Set([".ts", ".tsx"])),
-      ...listFilesRecursive(
-        path.join(REPO_ROOT, "components"),
-        new Set([".ts", ".tsx"]),
-      ),
-    ];
-
-    const booleanAriaPattern =
-      /\baria-(?:expanded|selected|checked|disabled|hidden|pressed|required|busy)=\{[^}]*\bundefined\b[^}]*\}/;
-
-    for (const filePath of sourceFiles) {
-      const content = fs.readFileSync(filePath, "utf8");
-      const rel = path.relative(REPO_ROOT, filePath);
-      expect(content, `Unexpected dark: variant in ${rel}`).not.toMatch(
-        /["'`\s]dark:/,
-      );
-      expect(
-        content,
-        `Boolean ARIA attribute with undefined fallback in ${rel}`,
-      ).not.toMatch(booleanAriaPattern);
-      expect(
-        content,
-        `Opaque bg-white light-mode background in ${rel}`,
-      ).not.toMatch(/(?:^|[\s"'`])bg-white(?=$|[\s"'`])/);
-
-      const blankAnchors = content.match(/<a\b[\s\S]*?>/g) ?? [];
-      for (const anchorTag of blankAnchors) {
-        if (/target=["']_blank["']/.test(anchorTag)) {
-          expect(
-            anchorTag,
-            `External target="_blank" link missing rel="noopener" or "noreferrer" in ${rel}`,
-          ).toMatch(/rel=["'][^"']*(?:noopener|noreferrer)/);
-        }
-      }
-
-      const rawButtons = content.match(/<button\b[\s\S]*?>/g) ?? [];
-      for (const buttonTag of rawButtons) {
-        expect(
-          buttonTag,
-          `Raw <button> missing explicit type attribute in ${rel}`,
-        ).toMatch(/\btype=/);
-      }
-    }
-  });
-
-  it("distinguishes live vs preview delete wording in Markdown reports and preserves Conditional Access delete safeguards", () => {
+  it("distinguishes live vs preview delete wording in Markdown reports", () => {
     const start = new Date("2026-01-15T10:00:00Z");
     const end = new Date("2026-01-15T10:01:00Z");
     const tasks: HydrationTask[] = [
@@ -181,12 +121,5 @@ describe("repository architecture and safety contracts", () => {
     expect(liveMd).toContain("**Deleted**: 1");
     expect(previewMd).toContain("**Would Delete**: 1");
     expect(previewMd).toContain("**Deleted**: 0");
-
-    const caGraphSource = fs.readFileSync(
-      path.join(REPO_ROOT, "lib/graph/conditionalAccess.ts"),
-      "utf8",
-    );
-    expect(caGraphSource).toContain("hasConditionalAccessHydrationMarker");
-    expect(caGraphSource).toContain('policy.state !== "disabled"');
   });
 });

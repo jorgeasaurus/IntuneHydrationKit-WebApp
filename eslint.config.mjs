@@ -25,7 +25,12 @@ const eslintConfig = [
         {
           patterns: [
             {
-              group: ["@/lib/auth/*", "@azure/msal-*"],
+              group: [
+                "@/lib/auth",
+                "@/lib/auth/**",
+                "**/lib/auth/**",
+                "@azure/msal-*",
+              ],
               message:
                 "Server-safe modules must not import browser-only authentication code.",
             },
@@ -37,6 +42,7 @@ const eslintConfig = [
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     rules: {
+      "react/jsx-no-target-blank": "error",
       "no-restricted-syntax": [
         "error",
         {
@@ -64,6 +70,12 @@ const eslintConfig = [
             "JSXOpeningElement[name.name='button']:not(:has(JSXAttribute[name.name='type']))",
           message:
             "Raw <button> elements must declare an explicit type attribute (or reuse @/components/ui/button).",
+        },
+        {
+          selector:
+            "JSXAttribute[name.name=/^aria-(?:expanded|selected|checked|disabled|hidden|pressed|required|busy)$/] Identifier[name='undefined']",
+          message:
+            "Boolean ARIA attributes must resolve to explicit booleans, not undefined.",
         },
       ],
     },
