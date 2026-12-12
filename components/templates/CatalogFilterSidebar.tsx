@@ -8,7 +8,7 @@ import type { TemplateDocumentationCategorySummary } from "@/lib/templates/catal
 import type { TaskCategory } from "@/types/hydration";
 
 const ACTIVE_FILTER_BUTTON_CLASSNAME =
-  "border-black bg-black text-white hover:bg-neutral-900 hover:text-white focus-visible:ring-black dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-neutral-900 dark:focus-visible:ring-white/40";
+  "border-white/20 bg-black text-white hover:bg-neutral-900 hover:text-white focus-visible:ring-white/40";
 
 interface CatalogFilterSidebarProps {
   searchQuery: string;

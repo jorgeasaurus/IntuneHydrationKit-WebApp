@@ -33,26 +33,24 @@ function buildCategorySelections({
   const selections: CategorySelections = {};
 
   for (const target of targets) {
-    if (target === "baseline") {
-      const baselineSelection = {
-        platforms: [],
-        selectedPolicies: Array.from(selectedItems.baseline || []),
-        excludedPolicies: [],
-      };
-      setBaselineSelection(baselineSelection);
-      selections.baseline = baselineSelection;
-    } else if (target === "cisBaseline") {
-      selections.cisBaseline = {
-        selectedItems: Array.from(selectedCISPolicies),
-      };
-    } else {
-      const categorySelection = { selectedItems: Array.from(selectedItems[target] || []) };
-      if (target === "groups") selections.groups = categorySelection;
-      else if (target === "filters") selections.filters = categorySelection;
-      else if (target === "compliance") selections.compliance = categorySelection;
-      else if (target === "conditionalAccess") selections.conditionalAccess = categorySelection;
-      else if (target === "appProtection") selections.appProtection = categorySelection;
-      else if (target === "win32Apps") {
+    switch (target) {
+      case "baseline": {
+        const baselineSelection = {
+          platforms: [],
+          selectedPolicies: Array.from(selectedItems.baseline || []),
+          excludedPolicies: [],
+        };
+        setBaselineSelection(baselineSelection);
+        selections.baseline = baselineSelection;
+        break;
+      }
+      case "cisBaseline":
+        selections.cisBaseline = {
+          selectedItems: Array.from(selectedCISPolicies),
+        };
+        break;
+      case "win32Apps": {
+        const categorySelection = { selectedItems: Array.from(selectedItems[target] || []) };
         // The customization is kept only while the Autopilot Branding app is selected, and a
         // pinned version only while its app is selected.
         const versions = getSelectedWinGetVersions(categorySelection.selectedItems, wingetVersions);
@@ -63,9 +61,23 @@ function buildCategorySelections({
             : {}),
           ...(versions ? { wingetVersions: versions } : {}),
         };
+        break;
       }
-      else if (target === "enrollment") selections.enrollment = categorySelection;
-      else if (target === "notification") selections.notification = categorySelection;
+      case "groups":
+      case "filters":
+      case "compliance":
+      case "conditionalAccess":
+      case "appProtection":
+      case "enrollment":
+      case "notification":
+        selections[target] = {
+          selectedItems: Array.from(selectedItems[target] || []),
+        };
+        break;
+      default: {
+        const exhaustiveCheck: never = target;
+        throw new Error(`Unhandled task category: ${exhaustiveCheck}`);
+      }
     }
   }
 
