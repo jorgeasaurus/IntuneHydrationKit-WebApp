@@ -1593,10 +1593,10 @@
       "manifestPath": "manifests/g/Google/Chrome",
       "versions": [
         {
-          "version": "158.0.8127.108",
+          "version": "157.0.8103.79",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-12-01",
+          "releaseDate": "2026-11-11",
           "installers": [
             {
               "architecture": "arm64",
@@ -3073,10 +3073,10 @@
       "manifestPath": "manifests/m/Microsoft/Sysinternals/PsTools",
       "versions": [
         {
-          "version": "2026-11-05",
+          "version": "2026-12-09",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-11-05",
+          "releaseDate": "2026-12-09",
           "installers": [
             {
               "architecture": "x64",
@@ -3641,9 +3641,45 @@
       "manifestPath": "manifests/m/Microsoft/VisualStudioCode",
       "versions": [
         {
-          "version": "1.149.0",
+          "version": "1.149.1",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-04",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/b26542a094470aaf60ce086474e7ff20588b3d0f/VSCodeSetup-arm64-1.149.1.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/b26542a094470aaf60ce086474e7ff20588b3d0f/VSCodeUserSetup-arm64-1.149.1.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/b26542a094470aaf60ce086474e7ff20588b3d0f/VSCodeSetup-x64-1.149.1.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/b26542a094470aaf60ce086474e7ff20588b3d0f/VSCodeUserSetup-x64-1.149.1.exe"
+            }
+          ]
+        },
+        {
+          "version": "1.149.0",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-01",
           "installers": [
             {
@@ -3781,42 +3817,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/69047191fc427f2f92828279aae1d90d8eeda7ab/VSCodeUserSetup-x64-1.146.0.exe"
-            }
-          ]
-        },
-        {
-          "version": "1.145.3",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-10",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/dcd3ad6e368fbe19d03f37054a40dbaf40d676f4/VSCodeSetup-arm64-1.145.3.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/dcd3ad6e368fbe19d03f37054a40dbaf40d676f4/VSCodeUserSetup-arm64-1.145.3.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/dcd3ad6e368fbe19d03f37054a40dbaf40d676f4/VSCodeSetup-x64-1.145.3.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/dcd3ad6e368fbe19d03f37054a40dbaf40d676f4/VSCodeUserSetup-x64-1.145.3.exe"
             }
           ]
         }
