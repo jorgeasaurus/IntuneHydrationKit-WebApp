@@ -6,6 +6,7 @@
  *
  *   npm run sync:templates                        # copy again at the pinned commit
  *   npm run sync:templates -- --ref main          # move the pin to a branch, tag, or commit
+ *   npm run sync:templates -- --ref main --skip-metadata-only  # skip SHA/moduleVersion-only updates
  *   npm run sync:templates -- --source ../IntuneHydrationKit   # use a local module checkout (HEAD)
  */
 const { execFileSync } = require("child_process");
@@ -34,7 +35,8 @@ const {
   readModuleRef,
   readTemplateText,
 } = require("./lib/templateCatalog");
-const { writeGeneratedFiles } = require("./generate-template-catalog");
+const { findTemplateDifferences } = require("./check-template-parity");
+const { findStaleFiles, writeGeneratedFiles } = require("./generate-template-catalog");
 
 const MODULE_MANIFEST = "Templates/catalog.manifest.json";
 
@@ -114,13 +116,33 @@ function readModuleTemplates({ moduleDir, sha, manifest }) {
   });
 }
 
+function hasGeneratedDrift(repoRoot) {
+  try {
+    return findStaleFiles(repoRoot).length > 0;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Replaces the generated template folders in `repoRoot` with the module templates in `moduleDir`,
  * records `sha` as the pinned commit, and writes the generated lists. Each template is written
  * as UTF-8 without BOM: the text does not change, so the hash stays equal to the module manifest.
+ * When `skipMetadataOnly` is true and the new module manifest has zero parity differences (other
+ * than `moduleVersion` and commit SHA), zero `.windows-version` change, and zero stale generated
+ * files, leaves all files untouched and returns `skipped: true`.
  * Returns the added, removed, and changed files (paths relative to public/).
  */
-function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVERRIDES, overridesDir = OVERRIDES_DIR }) {
+function syncFromModule({
+  moduleDir,
+  sha,
+  repoRoot = REPO_ROOT,
+  overrides = OVERRIDES,
+  overridesDir = OVERRIDES_DIR,
+  excludedFiles = EXCLUDED_FILES,
+  excludedCategories = EXCLUDED_CATEGORIES,
+  skipMetadataOnly = false,
+}) {
   const manifestPath = path.join(moduleDir, MODULE_MANIFEST);
   if (!fs.existsSync(manifestPath)) {
     throw new Error(
@@ -143,35 +165,62 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVER
       );
     }
   }
-  const changes = { added: [], removed: [], changed: [] };
 
-  for (const { category, files } of moduleTemplates) {
+  const changes = { added: [], removed: [], changed: [] };
+  const plannedCategories = moduleTemplates.map(({ category, files }) => {
     const destDir = path.join(publicDir, category.dest);
     const before = new Map(
       listSyncedFiles(category, publicDir).map((relativePath) => [relativePath, hashTemplateFile(path.join(destDir, relativePath))])
     );
-
-    fs.rmSync(destDir, { recursive: true, force: true });
-    for (const { relativePath, sourcePath } of files) {
-      const destPath = path.join(destDir, relativePath);
+    const plannedFiles = files.map(({ relativePath, sourcePath, hash }) => {
       const override = overrides.find((entry) => entry.path === `${category.dest}/${relativePath}`);
-      fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.writeFileSync(destPath, readTemplateText(override ? path.join(overridesDir, override.override) : sourcePath));
+      const effectiveSource = override ? path.join(overridesDir, override.override) : sourcePath;
+      const effectiveHash = override ? hashTemplateFile(effectiveSource) : hash;
 
       if (!before.has(relativePath)) changes.added.push(`${category.dest}/${relativePath}`);
-      else if (before.get(relativePath) !== hashTemplateFile(destPath)) changes.changed.push(`${category.dest}/${relativePath}`);
+      else if (before.get(relativePath) !== effectiveHash) changes.changed.push(`${category.dest}/${relativePath}`);
       before.delete(relativePath);
-    }
-    changes.removed.push(...[...before.keys()].map((relativePath) => `${category.dest}/${relativePath}`));
-  }
 
-  fs.writeFileSync(
-    path.join(publicDir, "IntuneTemplates/OpenIntuneBaseline/.windows-version"),
-    `${windowsVersion}\n`
-  );
-  fs.writeFileSync(path.join(publicDir, MODULE_REF_FILE), `${sha}\n`);
+      return { relativePath, effectiveSource };
+    });
+    changes.removed.push(...[...before.keys()].map((relativePath) => `${category.dest}/${relativePath}`));
+    return { destDir, plannedFiles };
+  });
+
+  const windowsVersionPath = path.join(publicDir, "IntuneTemplates/OpenIntuneBaseline/.windows-version");
+  const windowsVersionChanged =
+    !fs.existsSync(windowsVersionPath) || fs.readFileSync(windowsVersionPath, "utf8").trim() !== windowsVersion;
 
   const contractPath = path.join(repoRoot, MODULE_CONTRACT_FILE);
+  if (skipMetadataOnly && !windowsVersionChanged && !hasGeneratedDrift(repoRoot) && fs.existsSync(contractPath)) {
+    const currentContract = readJsonFile(contractPath);
+    // Run the full parity check (templates, overrides, excluded files/categories,
+    // unknown categories, and functional contract fields) ignoring only moduleVersion.
+    const parityDiffs = findTemplateDifferences({
+      manifest: { ...manifest, moduleVersion: currentContract.moduleVersion },
+      repoRoot,
+      overrides,
+      overridesDir,
+      excludedFiles,
+      excludedCategories,
+    });
+    if (parityDiffs.length === 0) {
+      return { ...changes, skipped: true };
+    }
+  }
+
+  for (const { destDir, plannedFiles } of plannedCategories) {
+    fs.rmSync(destDir, { recursive: true, force: true });
+    for (const { relativePath, effectiveSource } of plannedFiles) {
+      const destPath = path.join(destDir, relativePath);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, readTemplateText(effectiveSource));
+    }
+  }
+
+  fs.writeFileSync(windowsVersionPath, `${windowsVersion}\n`);
+  fs.writeFileSync(path.join(publicDir, MODULE_REF_FILE), `${sha}\n`);
+
   fs.mkdirSync(path.dirname(contractPath), { recursive: true });
   fs.writeFileSync(
     contractPath,
@@ -188,12 +237,13 @@ function syncFromModule({ moduleDir, sha, repoRoot = REPO_ROOT, overrides = OVER
   );
 
   writeGeneratedFiles(repoRoot);
-  return changes;
+  return { ...changes, skipped: false };
 }
 
 function main() {
   const source = readCliOption("--source");
   const ref = readCliOption("--ref");
+  const skipMetadataOnly = process.argv.includes("--skip-metadata-only");
   if (source && ref) throw new Error("Use --source or --ref, not both.");
 
   let moduleDir;
@@ -216,7 +266,11 @@ function main() {
   }
 
   try {
-    const changes = syncFromModule({ moduleDir, sha });
+    const changes = syncFromModule({ moduleDir, sha, skipMetadataOnly });
+    if (changes.skipped) {
+      console.log(`Templates and module contract already match ${MODULE_REPO}@${sha}; skipping metadata-only update.`);
+      return;
+    }
     console.log(`Templates match ${MODULE_REPO}@${sha}.`);
     console.log(`Added ${changes.added.length}, removed ${changes.removed.length}, changed ${changes.changed.length}.`);
     for (const file of changes.added) console.log(`  + ${file}`);

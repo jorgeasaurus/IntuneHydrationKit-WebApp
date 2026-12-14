@@ -186,4 +186,107 @@ describe("syncFromModule", () => {
   it("maps every synced module category to a different folder", () => {
     expect(new Set(SYNCED_CATEGORIES.map((category) => category.dest)).size).toBe(SYNCED_CATEGORIES.length);
   });
+
+  it("skips metadata-only updates (new SHA and moduleVersion) when skipMetadataOnly is true", () => {
+    const repoRoot = tempDir();
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [], excludedFiles: [] });
+
+    const nextSha = "b".repeat(40);
+    const nextModule = createModule();
+    const manifestPath = path.join(nextModule, "Templates/catalog.manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.moduleVersion = "9.9.10";
+    write(nextModule, "Templates/catalog.manifest.json", JSON.stringify(manifest));
+
+    const result = syncFromModule({
+      moduleDir: nextModule,
+      sha: nextSha,
+      repoRoot,
+      overrides: [],
+      excludedFiles: [],
+      skipMetadataOnly: true,
+    });
+
+    expect(result).toEqual({ added: [], removed: [], changed: [], skipped: true });
+    expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${SHA}\n`);
+    expect(JSON.parse(readFileSync(path.join(repoRoot, "templates/generated/moduleContract.json"), "utf8")).moduleVersion).toBe("9.9.9");
+  });
+
+  it("still syncs with skipMetadataOnly when functional contract fields change", () => {
+    const repoRoot = tempDir();
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [], excludedFiles: [] });
+
+    const nextSha = "c".repeat(40);
+    const nextModule = createModule();
+    const manifestPath = path.join(nextModule, "Templates/catalog.manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.graphScopes = ["Group.ReadWrite.All", "Policy.ReadWrite.ConditionalAccess"];
+    write(nextModule, "Templates/catalog.manifest.json", JSON.stringify(manifest));
+
+    const result = syncFromModule({
+      moduleDir: nextModule,
+      sha: nextSha,
+      repoRoot,
+      overrides: [],
+      excludedFiles: [],
+      skipMetadataOnly: true,
+    });
+
+    expect(result.skipped).toBe(false);
+    expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${nextSha}\n`);
+    expect(JSON.parse(readFileSync(path.join(repoRoot, "templates/generated/moduleContract.json"), "utf8")).graphScopes).toEqual(
+      manifest.graphScopes
+    );
+  });
+
+  it("still syncs with skipMetadataOnly when a template file changes", () => {
+    const repoRoot = tempDir();
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [], excludedFiles: [] });
+
+    const nextSha = "d".repeat(40);
+    const nextModule = createModule({ ...MODULE_FILES, "Compliance/Windows.json": '{"displayName":"Updated Compliance"}' });
+
+    const result = syncFromModule({
+      moduleDir: nextModule,
+      sha: nextSha,
+      repoRoot,
+      overrides: [],
+      excludedFiles: [],
+      skipMetadataOnly: true,
+    });
+
+    expect(result.skipped).toBe(false);
+    expect(result.changed).toEqual(["IntuneTemplates/Compliance/Windows.json"]);
+    expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${nextSha}\n`);
+  });
+
+  it("does not skip when manifest drift exists (new module category or missing excluded file)", () => {
+    const repoRoot = tempDir();
+    syncFromModule({ moduleDir: createModule(), sha: SHA, repoRoot, overrides: [], excludedFiles: [] });
+
+    const nextSha = "e".repeat(40);
+    const withNewCategory = createModule({ ...MODULE_FILES, "NewCategory/Policy.json": '{"displayName":"New"}' });
+    const categoryResult = syncFromModule({
+      moduleDir: withNewCategory,
+      sha: nextSha,
+      repoRoot,
+      overrides: [],
+      excludedFiles: [],
+      skipMetadataOnly: true,
+    });
+    expect(categoryResult.skipped).toBe(false);
+    expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${nextSha}\n`);
+
+    const missingExcludedSha = "f".repeat(40);
+    const excludedResult = syncFromModule({
+      moduleDir: createModule(),
+      sha: missingExcludedSha,
+      repoRoot,
+      overrides: [],
+      excludedFiles: [{ path: "IntuneTemplates/ConditionalAccess/Removed.json", reason: "test" }],
+      skipMetadataOnly: true,
+    });
+    expect(excludedResult.skipped).toBe(false);
+    expect(readFileSync(path.join(repoRoot, "public/IntuneTemplates/.module-ref"), "utf8")).toBe(`${missingExcludedSha}\n`);
+  });
 });

@@ -109,19 +109,19 @@ export function ProgressBar({ tasks, title, description }: ProgressBarProps) {
         {/* Stats Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="rounded-lg border bg-card p-4 text-center">
-            <div className="text-3xl font-bold text-green-600 dark:text-green-400">
+            <div className="text-3xl font-bold text-green-400">
               {succeeded}
             </div>
             <div className="text-sm text-muted-foreground">Succeeded</div>
           </div>
           <div className="rounded-lg border bg-card p-4 text-center">
-            <div className="text-3xl font-bold text-red-600 dark:text-red-400">
+            <div className="text-3xl font-bold text-red-400">
               {failed}
             </div>
             <div className="text-sm text-muted-foreground">Failed</div>
           </div>
           <div className="rounded-lg border bg-card p-4 text-center">
-            <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">
+            <div className="text-3xl font-bold text-amber-400">
               {skipped}
             </div>
             <div className="text-sm text-muted-foreground">Skipped</div>

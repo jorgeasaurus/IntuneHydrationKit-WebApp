@@ -324,7 +324,7 @@ function RunResults({
           {!isPreview &&
             operationMode === "create" &&
             tasks.some((task) => task.category === "conditionalAccess") && (
-              <Alert className="border-amber-500/60 bg-card/95 text-card-foreground shadow-lg shadow-slate-950/15 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
+              <Alert className="border-amber-500/60 bg-card/95 text-card-foreground shadow-lg shadow-slate-950/15 [&>svg]:text-amber-400">
                 <AlertTriangle className="size-4" />
                 <AlertTitle>Conditional Access follow-up</AlertTitle>
                 <AlertDescription>
