@@ -270,9 +270,45 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.33.34",
+          "version": "3.33.38",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-09",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/arm64/system-setup/CursorSetup-arm64-3.33.38.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/arm64/user-setup/CursorUserSetup-arm64-3.33.38.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/x64/system-setup/CursorSetup-x64-3.33.38.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/x64/user-setup/CursorUserSetup-x64-3.33.38.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.33.34",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-07",
           "installers": [
             {
@@ -412,42 +448,6 @@
               "url": "https://downloads.cursor.com/production/d3b7354f6e7809088c6623719f50cfbdf33a048f/win32/x64/user-setup/CursorUserSetup-x64-3.32.25.exe"
             }
           ]
-        },
-        {
-          "version": "3.32.24",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-30",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/35373c21b6adbc9abeeaff77fdc78e2c008ba8a2/win32/arm64/system-setup/CursorSetup-arm64-3.32.24.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/35373c21b6adbc9abeeaff77fdc78e2c008ba8a2/win32/arm64/user-setup/CursorUserSetup-arm64-3.32.24.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/35373c21b6adbc9abeeaff77fdc78e2c008ba8a2/win32/x64/system-setup/CursorSetup-x64-3.32.24.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/35373c21b6adbc9abeeaff77fdc78e2c008ba8a2/win32/x64/user-setup/CursorUserSetup-x64-3.32.24.exe"
-            }
-          ]
         }
       ]
     },
@@ -491,6 +491,42 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.claude.ai/releases/win32/x64/19.9903.1/Claude-f254c3e77c997354f53c20415f7be138de1bcb8e.msix"
+            }
+          ]
+        },
+        {
+          "version": "19.9903.0",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-12-10",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.claude.ai/releases/win32/arm64/19.9903.0/Claude-12b14dcbe79700be693fe7914cb6e58b278f80f9.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/releases/win32/arm64/19.9903.0/Claude-12b14dcbe79700be693fe7914cb6e58b278f80f9.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.claude.ai/releases/win32/x64/19.9903.0/Claude-12b14dcbe79700be693fe7914cb6e58b278f80f9.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/releases/win32/x64/19.9903.0/Claude-12b14dcbe79700be693fe7914cb6e58b278f80f9.msix"
             }
           ]
         },
@@ -601,42 +637,6 @@
               "url": "https://downloads.claude.ai/releases/win32/x64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.msix"
             }
           ]
-        },
-        {
-          "version": "18.19841.1",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-01",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.claude.ai/releases/win32/arm64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/releases/win32/arm64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.claude.ai/releases/win32/x64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/releases/win32/x64/18.19841.1/Claude-8de9990d09702d40816f7eba4cbf8cdb52d52f5b.msix"
-            }
-          ]
         }
       ]
     },
@@ -648,9 +648,31 @@
       "manifestPath": "manifests/a/Anthropic/ClaudeCode",
       "versions": [
         {
-          "version": "2.1.341",
+          "version": "2.1.345",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-10",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.345/win32-arm64/claude.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.345/win32-x64/claude.exe"
+            }
+          ]
+        },
+        {
+          "version": "2.1.341",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-09",
           "installers": [
             {
@@ -732,28 +754,6 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.claude.ai/claude-code-releases/2.1.331/win32-x64/claude.exe"
-            }
-          ]
-        },
-        {
-          "version": "2.1.330",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-20",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.330/win32-arm64/claude.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.330/win32-x64/claude.exe"
             }
           ]
         }
@@ -1593,10 +1593,10 @@
       "manifestPath": "manifests/g/Google/Chrome",
       "versions": [
         {
-          "version": "157.0.8103.79",
+          "version": "159.0.8154.59",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-11-11",
+          "releaseDate": "2026-12-08",
           "installers": [
             {
               "architecture": "arm64",
@@ -2800,9 +2800,45 @@
       "manifestPath": "manifests/n/Notion/Notion",
       "versions": [
         {
-          "version": "7.46.1",
+          "version": "7.48.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-14",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://desktop-release.notion-static.com/Notion-arm64-7.48.0.msix"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "nullsoft",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://desktop-release.notion-static.com/Notion%20Setup%207.48.0%20arm64.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://desktop-release.notion-static.com/Notion-7.48.0.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "nullsoft",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://desktop-release.notion-static.com/Notion%20Setup%207.48.0.exe"
+            }
+          ]
+        },
+        {
+          "version": "7.46.1",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-05",
           "installers": [
             {
@@ -2942,42 +2978,6 @@
               "url": "https://desktop-release.notion-static.com/Notion%20Setup%207.44.0.exe"
             }
           ]
-        },
-        {
-          "version": "7.43.2",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-12",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://desktop-release.notion-static.com/Notion-arm64-7.43.2.msix"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "nullsoft",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://desktop-release.notion-static.com/Notion%20Setup%207.43.2%20arm64.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://desktop-release.notion-static.com/Notion-7.43.2.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "nullsoft",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://desktop-release.notion-static.com/Notion%20Setup%207.43.2.exe"
-            }
-          ]
         }
       ]
     },
@@ -2989,9 +2989,24 @@
       "manifestPath": "manifests/m/Microsoft/PowerBI",
       "versions": [
         {
-          "version": "2.160.1233.0",
+          "version": "2.161.732.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-14",
+          "installers": [
+            {
+              "architecture": "x64",
+              "installerType": "burn",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-12_x64.exe"
+            }
+          ]
+        },
+        {
+          "version": "2.160.1233.0",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-08",
           "installers": [
             {
@@ -3045,21 +3060,6 @@
               "nestedInstallerType": null,
               "scope": "machine",
               "url": "https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-08_x64.exe"
-            }
-          ]
-        },
-        {
-          "version": "2.156.951.0",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-07-21",
-          "installers": [
-            {
-              "architecture": "x64",
-              "installerType": "burn",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup-2026-07_x64.exe"
             }
           ]
         }
@@ -4075,9 +4075,38 @@
       "manifestPath": "manifests/m/Microsoft/WindowsApp",
       "versions": [
         {
-          "version": "2.0.1747.0",
+          "version": "2.0.1750.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-04",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://res.cdn.office.net/remote-desktop-windows-client/98f66af7-9e33-41fc-b6d3-f19a3b977151/WindowsApp_arm64_Release_2.0.1750.0.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://res.cdn.office.net/remote-desktop-windows-client/63e2c61e-d3fd-4cf7-b93d-2f366e7e4349/WindowsApp_x64_Release_2.0.1750.0.msix"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://res.cdn.office.net/remote-desktop-windows-client/95bd3527-d45f-4d78-a2a0-87004bb33838/WindowsApp_x86_Release_2.0.1750.0.msix"
+            }
+          ]
+        },
+        {
+          "version": "2.0.1747.0",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-11-24",
           "installers": [
             {
@@ -4187,35 +4216,6 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://res.cdn.office.net/remote-desktop-windows-client/0fefb833-865b-4e1c-b82b-a16a02c5ae15/WindowsApp_x86_Release_2.0.1485.0.msix"
-            }
-          ]
-        },
-        {
-          "version": "2.0.1484.0",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-10-10",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://res.cdn.office.net/remote-desktop-windows-client/f9df7302-441b-4f3b-9cfa-5a0666b55417/WindowsApp_arm64_Release_2.0.1484.0.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://res.cdn.office.net/remote-desktop-windows-client/93d213e1-8d69-45da-8d73-ab5516984427/WindowsApp_x64_Release_2.0.1484.0.msix"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://res.cdn.office.net/remote-desktop-windows-client/6b1e66b5-89fe-4e80-9d03-8da2dc3b6da8/WindowsApp_x86_Release_2.0.1484.0.msix"
             }
           ]
         }
