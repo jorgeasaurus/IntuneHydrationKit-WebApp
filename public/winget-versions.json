@@ -270,9 +270,45 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.33.38",
+          "version": "3.34.8",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-10",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/arm64/system-setup/CursorSetup-arm64-3.34.8.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/arm64/user-setup/CursorUserSetup-arm64-3.34.8.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/x64/system-setup/CursorSetup-x64-3.34.8.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/x64/user-setup/CursorUserSetup-x64-3.34.8.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.33.38",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-09",
           "installers": [
             {
@@ -410,42 +446,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://downloads.cursor.com/production/b4e9523beb0e43cb5d43c9f131b378ae54351879/win32/x64/user-setup/CursorUserSetup-x64-3.33.17.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.32.25",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-01",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/d3b7354f6e7809088c6623719f50cfbdf33a048f/win32/arm64/system-setup/CursorSetup-arm64-3.32.25.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/d3b7354f6e7809088c6623719f50cfbdf33a048f/win32/arm64/user-setup/CursorUserSetup-arm64-3.32.25.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/d3b7354f6e7809088c6623719f50cfbdf33a048f/win32/x64/system-setup/CursorSetup-x64-3.32.25.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/d3b7354f6e7809088c6623719f50cfbdf33a048f/win32/x64/user-setup/CursorUserSetup-x64-3.32.25.exe"
             }
           ]
         }
@@ -767,9 +767,31 @@
       "manifestPath": "manifests/d/Docker/DockerDesktop",
       "versions": [
         {
-          "version": "4.102.0",
+          "version": "4.103.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-14",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://desktop.docker.com/win/main/arm64/249122/Docker%20Desktop%20Installer.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://desktop.docker.com/win/main/amd64/249122/Docker%20Desktop%20Installer.exe"
+            }
+          ]
+        },
+        {
+          "version": "4.102.0",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-02",
           "installers": [
             {
@@ -851,28 +873,6 @@
               "nestedInstallerType": null,
               "scope": "machine",
               "url": "https://desktop.docker.com/win/main/amd64/246961/Docker%20Desktop%20Installer.exe"
-            }
-          ]
-        },
-        {
-          "version": "4.99.0",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-05",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://desktop.docker.com/win/main/arm64/245822/Docker%20Desktop%20Installer.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://desktop.docker.com/win/main/amd64/245822/Docker%20Desktop%20Installer.exe"
             }
           ]
         }
