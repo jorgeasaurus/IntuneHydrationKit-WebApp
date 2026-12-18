@@ -270,9 +270,117 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.34.23",
+          "version": "3.35.4",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-16",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/arm64/system-setup/CursorSetup-arm64-3.35.4.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.4.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/x64/system-setup/CursorSetup-x64-3.35.4.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/x64/user-setup/CursorUserSetup-x64-3.35.4.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.35.3",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-12-15",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/arm64/system-setup/CursorSetup-arm64-3.35.3.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.3.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/x64/system-setup/CursorSetup-x64-3.35.3.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/x64/user-setup/CursorUserSetup-x64-3.35.3.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.35.2",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-12-15",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/bf57e92d402eec10a6feed2465f869170b46445e/win32/arm64/system-setup/CursorSetup-arm64-3.35.2.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/bf57e92d402eec10a6feed2465f869170b46445e/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.2.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/bf57e92d402eec10a6feed2465f869170b46445e/win32/x64/system-setup/CursorSetup-x64-3.35.2.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/bf57e92d402eec10a6feed2465f869170b46445e/win32/x64/user-setup/CursorUserSetup-x64-3.35.2.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.34.23",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-14",
           "installers": [
             {
@@ -338,114 +446,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://downloads.cursor.com/production/7150af14776f93fecc5aa6e07b0ad37930f6e921/win32/x64/user-setup/CursorUserSetup-x64-3.34.14.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.34.8",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-10",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/arm64/system-setup/CursorSetup-arm64-3.34.8.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/arm64/user-setup/CursorUserSetup-arm64-3.34.8.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/x64/system-setup/CursorSetup-x64-3.34.8.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/c46d33c724e6701d300a14fedf90b9b3af416377/win32/x64/user-setup/CursorUserSetup-x64-3.34.8.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.33.38",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-09",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/arm64/system-setup/CursorSetup-arm64-3.33.38.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/arm64/user-setup/CursorUserSetup-arm64-3.33.38.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/x64/system-setup/CursorSetup-x64-3.33.38.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/a8bfc87b85413db79ee7568771c0de26b85f5150/win32/x64/user-setup/CursorUserSetup-x64-3.33.38.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.33.34",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-07",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/arm64/system-setup/CursorSetup-arm64-3.33.34.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/arm64/user-setup/CursorUserSetup-arm64-3.33.34.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/x64/system-setup/CursorSetup-x64-3.33.34.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/da7d658efea8dca5259143d66fbb2bbf4d289fc2/win32/x64/user-setup/CursorUserSetup-x64-3.33.34.exe"
             }
           ]
         }
@@ -648,9 +648,53 @@
       "manifestPath": "manifests/a/Anthropic/ClaudeCode",
       "versions": [
         {
-          "version": "2.1.348",
+          "version": "2.1.351",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-16",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/win32-arm64/claude.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/win32-x64/claude.exe"
+            }
+          ]
+        },
+        {
+          "version": "2.1.350",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-12-16",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.350/win32-arm64/claude.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "portable",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/claude-code-releases/2.1.350/win32-x64/claude.exe"
+            }
+          ]
+        },
+        {
+          "version": "2.1.348",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-15",
           "installers": [
             {
@@ -710,50 +754,6 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.claude.ai/claude-code-releases/2.1.346/win32-x64/claude.exe"
-            }
-          ]
-        },
-        {
-          "version": "2.1.345",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-10",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.345/win32-arm64/claude.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.345/win32-x64/claude.exe"
-            }
-          ]
-        },
-        {
-          "version": "2.1.341",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-09",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.341/win32-arm64/claude.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "portable",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/claude-code-releases/2.1.341/win32-x64/claude.exe"
             }
           ]
         }
@@ -1593,10 +1593,10 @@
       "manifestPath": "manifests/g/Google/Chrome",
       "versions": [
         {
-          "version": "159.0.8154.108",
+          "version": "159.0.8154.113",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-12-15",
+          "releaseDate": "2026-12-17",
           "installers": [
             {
               "architecture": "arm64",
@@ -1750,9 +1750,38 @@
       "manifestPath": "manifests/m/Microsoft/Edge",
       "versions": [
         {
-          "version": "156.0.4314.58",
+          "version": "159.0.4402.70",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": null,
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msi",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download.microsoft.com/download/95817642-04c6-4382-ac01-c00310522ce2/MicrosoftEdgeEnterpriseARM64.msi"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msi",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download.microsoft.com/download/95817642-04c6-4382-ac01-c00310522ce2/MicrosoftEdgeEnterpriseX64.msi"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "msi",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://download.microsoft.com/download/95817642-04c6-4382-ac01-c00310522ce2/MicrosoftEdgeEnterpriseX86.msi"
+            }
+          ]
+        },
+        {
+          "version": "156.0.4314.58",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": null,
           "installers": [
             {
@@ -1862,35 +1891,6 @@
               "nestedInstallerType": null,
               "scope": "machine",
               "url": "https://download.microsoft.com/download/2281f47e-9fc3-455e-9fad-1e0eac990e5e/MicrosoftEdgeEnterpriseX86.msi"
-            }
-          ]
-        },
-        {
-          "version": "155.0.4283.62",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": null,
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msi",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download.microsoft.com/download/48b150aa-ac45-4ff0-9d3f-9bcf1615f4f4/MicrosoftEdgeEnterpriseARM64.msi"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msi",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download.microsoft.com/download/48b150aa-ac45-4ff0-9d3f-9bcf1615f4f4/MicrosoftEdgeEnterpriseX64.msi"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "msi",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://download.microsoft.com/download/48b150aa-ac45-4ff0-9d3f-9bcf1615f4f4/MicrosoftEdgeEnterpriseX86.msi"
             }
           ]
         }
@@ -2093,9 +2093,59 @@
       "manifestPath": "manifests/m/Microsoft/Teams",
       "versions": [
         {
-          "version": "26304.1215.5447.8183",
+          "version": "26334.1703.5459.7547",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-04",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26334.1703.5459.7547/MSTeams-arm64.msix"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "zip",
+              "nestedInstallerType": "portable",
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26334.1703.5459.7547/MSTeams-arm64.msix?p"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26334.1703.5459.7547/MSTeams-x64.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "zip",
+              "nestedInstallerType": "portable",
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26334.1703.5459.7547/MSTeams-x64.msix?p"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26334.1703.5459.7547/MSTeams-x86.msix"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "zip",
+              "nestedInstallerType": "portable",
+              "scope": null,
+              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26334.1703.5459.7547/MSTeams-x86.msix?p"
+            }
+          ]
+        },
+        {
+          "version": "26304.1215.5447.8183",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-02",
           "installers": [
             {
@@ -2289,56 +2339,6 @@
               "nestedInstallerType": "portable",
               "scope": null,
               "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26276.513.5241.9675/MSTeams-x86.msix?p"
-            }
-          ]
-        },
-        {
-          "version": "26225.1806.5074.1452",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-08-31",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26225.1806.5074.1452/MSTeams-arm64.msix"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "zip",
-              "nestedInstallerType": "portable",
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-arm64/26225.1806.5074.1452/MSTeams-arm64.msix?p"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26225.1806.5074.1452/MSTeams-x64.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "zip",
-              "nestedInstallerType": "portable",
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x64/26225.1806.5074.1452/MSTeams-x64.msix?p"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26225.1806.5074.1452/MSTeams-x86.msix"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "zip",
-              "nestedInstallerType": "portable",
-              "scope": null,
-              "url": "https://teamsinstaller.public.onecdn.static.microsoft/production-windows-x86/26225.1806.5074.1452/MSTeams-x86.msix?p"
             }
           ]
         }
@@ -2989,10 +2989,10 @@
       "manifestPath": "manifests/m/Microsoft/PowerBI",
       "versions": [
         {
-          "version": "2.161.732.0",
+          "version": "2.161.851.0",
           "latest": true,
           "bestEffort": false,
-          "releaseDate": "2026-12-14",
+          "releaseDate": "2026-12-17",
           "installers": [
             {
               "architecture": "x64",
