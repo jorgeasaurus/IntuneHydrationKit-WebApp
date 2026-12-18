@@ -42,10 +42,31 @@ jobs:
             exit 0
           fi
 
-          compare="$(gh api "repos/${repo}/compare/main...dev" --jq '{ahead_by, commits: [.commits[] | {sha, subject: (.commit.message | split("\n")[0])}]}')"
+          # Compare branch tip trees directly. After a squash release into main,
+          # compare/main...dev still reports ahead_by > 0 (and non-empty three-dot
+          # files before main is backmerged into dev) even when both branches have
+          # identical trees.
+          main_tree="$(gh api "repos/${repo}/commits/main" --jq '.commit.tree.sha // empty')"
+          dev_tree="$(gh api "repos/${repo}/commits/dev" --jq '.commit.tree.sha // empty')"
+          if [ -z "$main_tree" ] || [ -z "$dev_tree" ]; then
+            echo "::error::Could not resolve commit tree SHAs for main and dev."
+            exit 1
+          fi
+          if [ "$main_tree" = "$dev_tree" ]; then
+            echo "dev and main have identical file trees (${main_tree})."
+            exit 0
+          fi
+
+          compare="$(gh api "repos/${repo}/compare/main...dev" --jq '{ahead_by, changed_files: ((.files // []) | length), commits: [.commits[] | {sha, subject: (.commit.message | split("\n")[0])}]}')"
           ahead_by="$(printf '%s' "$compare" | jq '.ahead_by')"
           if [ "$ahead_by" -eq 0 ]; then
             echo "dev has no commits that are not on main."
+            exit 0
+          fi
+
+          changed_files="$(printf '%s' "$compare" | jq '.changed_files')"
+          if [ "$changed_files" -eq 0 ]; then
+            echo "dev has no file changes relative to main."
             exit 0
           fi
 
