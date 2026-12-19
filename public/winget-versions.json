@@ -270,9 +270,45 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.35.4",
+          "version": "3.35.11",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-18",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/5f33098fd15d430a926ed47b4670d4ee2d1ee805/win32/arm64/system-setup/CursorSetup-arm64-3.35.11.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/5f33098fd15d430a926ed47b4670d4ee2d1ee805/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.11.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/5f33098fd15d430a926ed47b4670d4ee2d1ee805/win32/x64/system-setup/CursorSetup-x64-3.35.11.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/5f33098fd15d430a926ed47b4670d4ee2d1ee805/win32/x64/user-setup/CursorUserSetup-x64-3.35.11.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.35.4",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-16",
           "installers": [
             {
@@ -412,42 +448,6 @@
               "url": "https://downloads.cursor.com/production/33714e40ca193af7d35bce37ea8f21bc8f26ec32/win32/x64/user-setup/CursorUserSetup-x64-3.34.23.exe"
             }
           ]
-        },
-        {
-          "version": "3.34.14",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-11",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/7150af14776f93fecc5aa6e07b0ad37930f6e921/win32/arm64/system-setup/CursorSetup-arm64-3.34.14.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/7150af14776f93fecc5aa6e07b0ad37930f6e921/win32/arm64/user-setup/CursorUserSetup-arm64-3.34.14.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/7150af14776f93fecc5aa6e07b0ad37930f6e921/win32/x64/system-setup/CursorSetup-x64-3.34.14.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/7150af14776f93fecc5aa6e07b0ad37930f6e921/win32/x64/user-setup/CursorUserSetup-x64-3.34.14.exe"
-            }
-          ]
         }
       ]
     },
@@ -459,9 +459,45 @@
       "manifestPath": "manifests/a/Anthropic/Claude",
       "versions": [
         {
-          "version": "19.9903.1",
+          "version": "19.28495.1",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-15",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.claude.ai/releases/win32/arm64/19.28495.1/Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/releases/win32/arm64/19.28495.1/Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.msix"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.claude.ai/releases/win32/x64/19.28495.1/Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": null,
+              "url": "https://downloads.claude.ai/releases/win32/x64/19.28495.1/Claude-be6e82c95ab7bafdada597dc61e8c231289b62a4.msix"
+            }
+          ]
+        },
+        {
+          "version": "19.9903.1",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-10",
           "installers": [
             {
@@ -599,42 +635,6 @@
               "nestedInstallerType": null,
               "scope": null,
               "url": "https://downloads.claude.ai/releases/win32/x64/18.57950.1/Claude-26d9be8bf6768a2be5278b66ded4d120ac7240a7.msix"
-            }
-          ]
-        },
-        {
-          "version": "18.35363.2",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-04",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.claude.ai/releases/win32/arm64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/releases/win32/arm64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.msix"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.claude.ai/releases/win32/x64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": null,
-              "url": "https://downloads.claude.ai/releases/win32/x64/18.35363.2/Claude-46c892d3651cef29a7cebafbbdd8b13e91f4be30.msix"
             }
           ]
         }
@@ -3641,9 +3641,45 @@
       "manifestPath": "manifests/m/Microsoft/VisualStudioCode",
       "versions": [
         {
-          "version": "1.151.0",
+          "version": "1.151.1",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-19",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeSetup-arm64-1.151.1.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeUserSetup-arm64-1.151.1.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeSetup-x64-1.151.1.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCodeUserSetup-x64-1.151.1.exe"
+            }
+          ]
+        },
+        {
+          "version": "1.151.0",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-15",
           "installers": [
             {
@@ -3781,42 +3817,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/661626d0e72f97806550790a98fb87116c9db825/VSCodeUserSetup-x64-1.148.0.exe"
-            }
-          ]
-        },
-        {
-          "version": "1.147.0",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-11-17",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/VSCodeSetup-arm64-1.147.0.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/VSCodeUserSetup-arm64-1.147.0.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/VSCodeSetup-x64-1.147.0.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://vscode.download.prss.microsoft.com/dbazure/download/stable/8a14f0cc1b08d531eb83255ea3764ae22aa932b5/VSCodeUserSetup-x64-1.147.0.exe"
             }
           ]
         }
@@ -4229,9 +4229,38 @@
       "manifestPath": "manifests/m/Microsoft/WindowsTerminal",
       "versions": [
         {
-          "version": "1.25.3131.0",
+          "version": "1.25.3521.0",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-19",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://github.com/microsoft/terminal/releases/download/v1.25.3521.0/Microsoft.WindowsTerminal_1.25.3521.0_8wekyb3d8bbwe.msixbundle"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://github.com/microsoft/terminal/releases/download/v1.25.3521.0/Microsoft.WindowsTerminal_1.25.3521.0_8wekyb3d8bbwe.msixbundle"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "msix",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://github.com/microsoft/terminal/releases/download/v1.25.3521.0/Microsoft.WindowsTerminal_1.25.3521.0_8wekyb3d8bbwe.msixbundle"
+            }
+          ]
+        },
+        {
+          "version": "1.25.3131.0",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-11-11",
           "installers": [
             {
@@ -4341,35 +4370,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://github.com/microsoft/terminal/releases/download/v1.24.11911.0/Microsoft.WindowsTerminal_1.24.11911.0_8wekyb3d8bbwe.msixbundle"
-            }
-          ]
-        },
-        {
-          "version": "1.24.11321.0",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-05-13",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://github.com/microsoft/terminal/releases/download/v1.24.11321.0/Microsoft.WindowsTerminal_1.24.11321.0_8wekyb3d8bbwe.msixbundle"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://github.com/microsoft/terminal/releases/download/v1.24.11321.0/Microsoft.WindowsTerminal_1.24.11321.0_8wekyb3d8bbwe.msixbundle"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "msix",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://github.com/microsoft/terminal/releases/download/v1.24.11321.0/Microsoft.WindowsTerminal_1.24.11321.0_8wekyb3d8bbwe.msixbundle"
             }
           ]
         }
