@@ -165,9 +165,11 @@ describe('GraphClient retry policy', () => {
     it('retries a create on 503 without Retry-After when confirmed absent in the tenant', async () => {
       let posts = 0
       let reads = 0
+      const events: string[] = []
       server.use(
         http.post(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
           posts++
+          events.push(`post:${posts}`)
           if (posts === 1) {
             return HttpResponse.json({ error: { message: 'Busy' } }, { status: 503 })
           }
@@ -175,10 +177,16 @@ describe('GraphClient retry policy', () => {
         }),
         http.get(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
           reads++
+          events.push(`get:${reads}`)
           return HttpResponse.json({ value: [] })
         })
       )
-      const { client } = createClient()
+      const wait = vi.fn(async (ms: number) => {
+        events.push(`wait:${ms}`)
+        return 'completed' as const
+      })
+      const client = new GraphClient()
+      client.setExecutionControls({ wait })
 
       await expect(client.post('/deviceManagement/intents', { displayName: 'Intent' })).resolves.toEqual({
         id: 'i-2',
@@ -186,6 +194,9 @@ describe('GraphClient retry policy', () => {
       })
       expect(posts).toBe(2)
       expect(reads).toBe(2)
+      expect(events[0]).toBe('post:1')
+      expect(events[1]).toMatch(/^wait:/)
+      expect(events.slice(2)).toEqual(['wait:3000', 'get:1', 'wait:5000', 'get:2', 'post:2'])
     })
 
     it('fails with OUTCOME_UNKNOWN_UNVERIFIED without resending when tenant lookup fails after 503', async () => {
