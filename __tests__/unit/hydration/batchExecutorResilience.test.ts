@@ -5,6 +5,7 @@ import type { ExecutionContext } from "@/lib/hydration/types";
 import type { GroupTemplate } from "@/lib/templates/loader";
 import type { HydrationTask } from "@/types/hydration";
 import { OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED } from "@/lib/graph/client";
+import { MAX_RETRIES } from "@/lib/utils/retry";
 
 const { mockGetCachedTemplates, mockGetBatchConfig, mockSleepWithExecutionControl, mockWaitWhilePaused } =
   vi.hoisted(() => ({
@@ -223,6 +224,105 @@ describe("batch create resilience", () => {
       expect(batch).toHaveBeenCalledTimes(2);
       expect(batch.mock.calls[1][0]).toEqual([expect.objectContaining({ id: "req-1" })]);
       expect(mockSleepWithExecutionControl).toHaveBeenCalledWith(3000, context);
+    });
+
+    it("verifies a 503 without Retry-After and resends only the confirmed-absent item", async () => {
+      const batch = vi
+        .fn()
+        .mockResolvedValueOnce({
+          responses: [
+            created("0", GROUP_NAMES[0]),
+            { id: "req-1", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+          ],
+        })
+        .mockResolvedValueOnce({ responses: [created("1", GROUP_NAMES[1])] });
+      const findCreatedObjects = vi.fn().mockResolvedValue([undefined]);
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0), task(1)], context);
+
+      expect(results.map((r) => r.success)).toEqual([true, true]);
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1);
+      expect(findCreatedObjects).toHaveBeenCalledWith(
+        "/groups",
+        [expect.objectContaining({ displayName: GROUP_NAMES[1] })],
+        "v1.0"
+      );
+      expect(batch).toHaveBeenCalledTimes(2);
+      expect(batch.mock.calls[1][0]).toEqual([expect.objectContaining({ id: "req-1" })]);
+    });
+
+    it("recovers a 503 without Retry-After from the tenant without resending", async () => {
+      const batch = vi.fn().mockResolvedValue({
+        responses: [
+          { id: "req-0", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+        ],
+      });
+      const findCreatedObjects = vi.fn().mockResolvedValue([{ id: "group-a", displayName: GROUP_NAMES[0] }]);
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([expect.objectContaining({ success: true, createdId: "group-a" })]);
+      expect(context.cachedIntuneGroups).toEqual([expect.objectContaining({ id: "group-a" })]);
+    });
+
+    it("fails with OUTCOME_UNKNOWN_UNVERIFIED without resending when tenant verification fails after 503", async () => {
+      const batch = vi.fn().mockResolvedValue({
+        responses: [
+          { id: "req-0", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+        ],
+      });
+      const findCreatedObjects = vi.fn().mockRejectedValue(httpError(403));
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_UNVERIFIED) }),
+      ]);
+    });
+
+    it("fails with OUTCOME_UNKNOWN_NOT_FOUND after MAX_RETRIES when 503 without Retry-After stays absent", async () => {
+      const batch = vi.fn().mockResolvedValue({
+        responses: [
+          { id: "req-0", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+        ],
+      });
+      const findCreatedObjects = vi.fn().mockResolvedValue([undefined]);
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1 + MAX_RETRIES);
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1 + MAX_RETRIES);
+      expect(results).toEqual([
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_NOT_FOUND) }),
+      ]);
+    });
+
+    it("never resends a 504 or a missing sub-response even when confirmed absent", async () => {
+      const batch = vi.fn().mockResolvedValue({
+        responses: [
+          { id: "req-0", status: 504, headers: {}, body: { error: { message: "Gateway timeout" } } },
+        ],
+      });
+      const findCreatedObjects = vi.fn().mockResolvedValue([undefined, undefined]);
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0), task(1)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_NOT_FOUND) }),
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_NOT_FOUND) }),
+      ]);
+      expect(results[1].error).toContain("No response received");
     });
   });
 });
