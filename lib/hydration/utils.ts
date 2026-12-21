@@ -242,6 +242,13 @@ export async function sleepWithExecutionControl(
     return "cancelled";
   }
 
+  if (controls.shouldPause?.()) {
+    const pauseResult = await waitWhilePaused(controls, pollMs);
+    if (pauseResult === "cancelled") {
+      return "cancelled";
+    }
+  }
+
   return "completed";
 }
 

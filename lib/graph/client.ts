@@ -3,12 +3,16 @@ import { getGraphEndpoint } from "@/lib/graph/endpoints";
 import { isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 import { GraphResponse } from "@/types/graph";
 import {
+  MAX_RETRIES,
   RetryWait,
   RunCancelledError,
+  getErrorRetryAfterMs,
+  getRetryDelayMs,
   isAuthSessionError,
   isNotProcessedError,
   isOutcomeUnknownError,
   isRetryableError,
+  isVerifiedAbsentRetryableError,
   parseRetryAfterMs,
   retryWithBackoff,
 } from "@/lib/utils/retry";
@@ -64,7 +68,7 @@ export const OUTCOME_UNKNOWN_UNVERIFIED =
 /**
  * Name property and value of the object that a create body describes.
  */
-function getCreateName(body: unknown): { key: "name" | "displayName"; value: string } | undefined {
+export function getCreateName(body: unknown): { key: "name" | "displayName"; value: string } | undefined {
   const record = body as { name?: unknown; displayName?: unknown } | null;
   if (typeof record?.name === "string" && record.name) return { key: "name", value: record.name };
   if (typeof record?.displayName === "string" && record.displayName) {
@@ -119,6 +123,7 @@ export class GraphClient {
   /** Waits through the run controls when they are attached, so cancel and pause apply. "cancelled" when the run was cancelled. */
   wait(ms: number): Promise<"completed" | "cancelled"> {
     if (this.runControls) return this.runControls.wait(ms);
+    if (ms <= 0) return Promise.resolve("completed");
     return new Promise((resolve) => setTimeout(() => resolve("completed"), ms));
   }
 
@@ -238,23 +243,25 @@ export class GraphClient {
     }
   }
 
+  private async fetchJsonOnce<T>(url: string, init: RequestInit): Promise<T> {
+    const headers = await this.getHeaders();
+    const response = await fetch(url, {
+      ...init,
+      headers: {
+        ...headers,
+        ...init.headers,
+      },
+    });
+    return this.handleResponse<T>(response);
+  }
+
   private async fetchJson<T>(
     url: string,
     init: RequestInit,
     isRetryable: (error: unknown) => boolean = isRetryableError
   ): Promise<T> {
     return retryWithBackoff(
-      async () => {
-        const headers = await this.getHeaders();
-        const response = await fetch(url, {
-          ...init,
-          headers: {
-            ...headers,
-            ...init.headers,
-          },
-        });
-        return this.handleResponse<T>(response);
-      },
+      () => this.fetchJsonOnce<T>(url, init),
       { isRetryable, wait: (ms) => this.wait(ms) }
     );
   }
@@ -292,13 +299,15 @@ export class GraphClient {
   /**
    * POST request (create) to Graph API.
    *
-   * A create is sent again only when the response proves that Graph did not process it
-   * (429, or 503 with Retry-After). After any other 5xx response or a network error, the
-   * object can exist. The client then reads the collection and looks for the object by
-   * the name in the body. A found object is returned as the result. When the object is
-   * not found, or cannot be looked for, the error is thrown with a note. The request is
-   * not sent again, so a retry never makes a second copy. `isCreatedObject` replaces the
-   * default rule of the lookup, for objects that a run owns by another rule.
+   * A create is sent again immediately only when the response proves that Graph did not
+   * process it (429, or 503 with Retry-After). After any other 5xx response or a network
+   * error, the object can exist. For a 503 with retries remaining within MAX_RETRIES, the
+   * client waits the retry backoff first and then reads the collection to look for the
+   * object by the name in the body, resending immediately only if it is still absent. A
+   * found object is returned as the result. For any other unknown-outcome error, when the
+   * tenant cannot be read, or when retries are exhausted, the error is thrown with a note
+   * and the request is not sent again. `isCreatedObject` replaces the default rule of the
+   * lookup, for objects that a run owns by another rule.
    */
   async post<T>(
     endpoint: string,
@@ -313,6 +322,8 @@ export class GraphClient {
    * The same create as post. `recovered` is true when Graph did not answer the create and the
    * object was found by the lookup: the object then has only the fields of the list read, and
    * no proof that Graph applied the whole body (for example an `owners@odata.bind`).
+   * Verified-absent 503 resends and immediate 429/503-with-Retry-After retries share one
+   * MAX_RETRIES budget.
    */
   async postCreate<T>(
     endpoint: string,
@@ -321,28 +332,64 @@ export class GraphClient {
     isCreatedObject?: IsCreatedObject
   ): Promise<{ object: T; recovered: boolean }> {
     const url = `${this.baseUrl}/${version}${endpoint}`;
+    const body = JSON.stringify(data);
 
-    try {
-      const object = await this.fetchJson<T>(url, { method: "POST", body: JSON.stringify(data) }, isNotProcessedError);
-      return { object, recovered: false };
-    } catch (error) {
-      if (!isOutcomeUnknownError(error)) throw error;
-      if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
-
-      console.warn(`[GraphClient] POST ${endpoint} outcome unknown - looking for the object before any resend`);
-      let found: FoundObject | undefined;
+    for (let retryCount = 0; ; ) {
       try {
-        [found] = await this.findCreatedObjects(endpoint, [data], version, isCreatedObject);
-      } catch (readError) {
-        if (readError instanceof RunCancelledError) throw readError;
-        console.warn(`[GraphClient] Could not verify POST ${endpoint}:`, readError);
-        throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
+        const object = await this.fetchJsonOnce<T>(url, { method: "POST", body });
+        return { object, recovered: false };
+      } catch (error) {
+        if (isNotProcessedError(error) && retryCount < MAX_RETRIES) {
+          const delay = getRetryDelayMs(retryCount, getErrorRetryAfterMs(error));
+          retryCount++;
+          console.warn(
+            `[GraphClient] POST ${endpoint} not processed. Retrying in ${delay}ms... (Attempt ${retryCount}/${MAX_RETRIES})`
+          );
+          if ((await this.wait(delay)) === "cancelled") {
+            throw new RunCancelledError();
+          }
+          continue;
+        }
+
+        if (!isOutcomeUnknownError(error)) throw error;
+        if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
+
+        const willRetryIfAbsent = isVerifiedAbsentRetryableError(error) && retryCount < MAX_RETRIES;
+        if (willRetryIfAbsent) {
+          const delay = getRetryDelayMs(retryCount);
+          console.warn(
+            `[GraphClient] POST ${endpoint} got 503. Waiting ${delay}ms before verifying tenant state... (Attempt ${retryCount + 1}/${MAX_RETRIES})`
+          );
+          if ((await this.wait(delay)) === "cancelled") {
+            throw new RunCancelledError();
+          }
+        }
+
+        console.warn(`[GraphClient] POST ${endpoint} outcome unknown - looking for the object before any resend`);
+        let found: FoundObject | undefined;
+        try {
+          [found] = await this.findCreatedObjects(endpoint, [data], version, isCreatedObject);
+        } catch (readError) {
+          if (readError instanceof RunCancelledError) throw readError;
+          console.warn(`[GraphClient] Could not verify POST ${endpoint}:`, readError);
+          throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
+        }
+        if (found) {
+          console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${found.id})`);
+          return { object: found as T, recovered: true };
+        }
+        if (willRetryIfAbsent) {
+          if ((await this.wait(0)) === "cancelled") {
+            throw new RunCancelledError();
+          }
+          retryCount++;
+          console.warn(
+            `[GraphClient] POST ${endpoint} got 503 and was not found in the tenant. Resending... (Attempt ${retryCount}/${MAX_RETRIES})`
+          );
+          continue;
+        }
+        throw addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND);
       }
-      if (found) {
-        console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${found.id})`);
-        return { object: found as T, recovered: true };
-      }
-      throw addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND);
     }
   }
 

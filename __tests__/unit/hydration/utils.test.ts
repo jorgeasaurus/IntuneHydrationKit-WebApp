@@ -103,6 +103,30 @@ describe("hydration execution controls", () => {
       )
     ).resolves.toBe("cancelled");
   });
+
+  it("enforces pause before returning on a zero-ms controlled sleep", async () => {
+    let isPaused = true;
+    const resultPromise = sleepWithExecutionControl(
+      0,
+      {
+        shouldPause: () => isPaused,
+        shouldCancel: () => false,
+      },
+      100
+    );
+
+    let settled = false;
+    void resultPromise.then(() => {
+      settled = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled).toBe(false);
+
+    isPaused = false;
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(resultPromise).resolves.toBe("completed");
+  });
 });
 
 describe("hydration utility helpers", () => {
