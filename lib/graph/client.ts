@@ -68,7 +68,7 @@ export const OUTCOME_UNKNOWN_UNVERIFIED =
 /**
  * Name property and value of the object that a create body describes.
  */
-function getCreateName(body: unknown): { key: "name" | "displayName"; value: string } | undefined {
+export function getCreateName(body: unknown): { key: "name" | "displayName"; value: string } | undefined {
   const record = body as { name?: unknown; displayName?: unknown } | null;
   if (typeof record?.name === "string" && record.name) return { key: "name", value: record.name };
   if (typeof record?.displayName === "string" && record.displayName) {
@@ -300,12 +300,12 @@ export class GraphClient {
    *
    * A create is sent again immediately only when the response proves that Graph did not
    * process it (429, or 503 with Retry-After). After any other 5xx response or a network
-   * error, the object can exist. The client then reads the collection and looks for the
-   * object by the name in the body. A found object is returned as the result. When a 503
-   * create is confirmed absent in the tenant and retries remain within MAX_RETRIES, the
-   * client waits and resends it. For any other unknown-outcome error, when the tenant
-   * cannot be read, or when retries are exhausted, the error is thrown with a note and
-   * the request is not sent again. `isCreatedObject` replaces the default rule of the
+   * error, the object can exist. For a 503 with retries remaining within MAX_RETRIES, the
+   * client waits the retry backoff first and then reads the collection to look for the
+   * object by the name in the body, resending immediately only if it is still absent. A
+   * found object is returned as the result. For any other unknown-outcome error, when the
+   * tenant cannot be read, or when retries are exhausted, the error is thrown with a note
+   * and the request is not sent again. `isCreatedObject` replaces the default rule of the
    * lookup, for objects that a run owns by another rule.
    */
   async post<T>(
@@ -353,6 +353,17 @@ export class GraphClient {
         if (!isOutcomeUnknownError(error)) throw error;
         if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
 
+        const willRetryIfAbsent = isVerifiedAbsentRetryableError(error) && retryCount < MAX_RETRIES;
+        if (willRetryIfAbsent) {
+          const delay = getRetryDelayMs(retryCount);
+          console.warn(
+            `[GraphClient] POST ${endpoint} got 503. Waiting ${delay}ms before verifying tenant state... (Attempt ${retryCount + 1}/${MAX_RETRIES})`
+          );
+          if ((await this.wait(delay)) === "cancelled") {
+            throw new RunCancelledError();
+          }
+        }
+
         console.warn(`[GraphClient] POST ${endpoint} outcome unknown - looking for the object before any resend`);
         let found: FoundObject | undefined;
         try {
@@ -366,15 +377,11 @@ export class GraphClient {
           console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${found.id})`);
           return { object: found as T, recovered: true };
         }
-        if (isVerifiedAbsentRetryableError(error) && retryCount < MAX_RETRIES) {
-          const delay = getRetryDelayMs(retryCount);
+        if (willRetryIfAbsent) {
           retryCount++;
           console.warn(
-            `[GraphClient] POST ${endpoint} got 503 and was not found in the tenant. Retrying in ${delay}ms... (Attempt ${retryCount}/${MAX_RETRIES})`
+            `[GraphClient] POST ${endpoint} got 503 and was not found in the tenant. Resending... (Attempt ${retryCount}/${MAX_RETRIES})`
           );
-          if ((await this.wait(delay)) === "cancelled") {
-            throw new RunCancelledError();
-          }
           continue;
         }
         throw addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND);
