@@ -229,6 +229,14 @@ export function isOutcomeUnknownError(error: unknown): boolean {
 }
 
 /**
+ * True for an unknown-outcome create error that can be retried once a tenant lookup
+ * confirms the object was not created (HTTP 503).
+ */
+export function isVerifiedAbsentRetryableError(error: unknown): boolean {
+  return !isRunControlError(error) && getErrorStatus(error) === 503;
+}
+
+/**
  * Run a function and retry it with the retry policy.
  * Throws RunCancelledError when the run is cancelled during a wait.
  */

@@ -6,6 +6,7 @@ import {
   getRetryDelayMs,
   isNotProcessedError,
   isOutcomeUnknownError,
+  isVerifiedAbsentRetryableError,
   parseRetryAfterMs,
   retryWithBackoff,
 } from '@/lib/utils/retry'
@@ -434,6 +435,24 @@ describe('retryWithBackoff', () => {
       expect(isOutcomeUnknownError(withStatus(503, { retryAfterMs: 1000 }))).toBe(false)
       expect(isOutcomeUnknownError(withStatus(400))).toBe(false)
       expect(isOutcomeUnknownError(new RunCancelledError())).toBe(false)
+    })
+
+    it('treats only non-control 503 errors as retryable once confirmed absent', () => {
+      const auth503 = Object.assign(new Error('Session expired'), { name: 'AuthSessionExpiredError', status: 503 })
+      const interaction503 = Object.assign(new Error('Interaction required'), { name: 'InteractionRequiredError', status: 503 })
+      const cancelled503 = Object.assign(new RunCancelledError(), { status: 503 })
+
+      expect(isVerifiedAbsentRetryableError(withStatus(503))).toBe(true)
+      expect(isVerifiedAbsentRetryableError(new Response(null, { status: 503 }))).toBe(true)
+      expect(isVerifiedAbsentRetryableError(withStatus(500))).toBe(false)
+      expect(isVerifiedAbsentRetryableError(withStatus(504))).toBe(false)
+      expect(isVerifiedAbsentRetryableError(withStatus(429))).toBe(false)
+      expect(isVerifiedAbsentRetryableError(withStatus(400))).toBe(false)
+      expect(isVerifiedAbsentRetryableError(new TypeError('Failed to fetch'))).toBe(false)
+      expect(isVerifiedAbsentRetryableError(new RunCancelledError())).toBe(false)
+      expect(isVerifiedAbsentRetryableError(cancelled503)).toBe(false)
+      expect(isVerifiedAbsentRetryableError(auth503)).toBe(false)
+      expect(isVerifiedAbsentRetryableError(interaction503)).toBe(false)
     })
 
     it('does not retry a create on a 504 when the "not processed" rule is used', async () => {

@@ -23,6 +23,7 @@ import {
   getRetryDelayMs,
   isOutcomeUnknownError,
   isRunCancelledError,
+  isVerifiedAbsentRetryableError,
 } from "@/lib/utils/retry";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { HydrationTask, BatchProgress } from "@/types/hydration";
@@ -762,7 +763,8 @@ async function executeBatchGroup(
 
     console.log(`[BatchExecutor] Executing batch ${i + 1}/${totalEstimatedBatches} with ${chunk.length} requests`);
 
-    // Submit this chunk. Only requests that Graph proved it did not process are sent again.
+    // Submit this chunk. Requests that Graph did not process, and 503 creates
+    // confirmed absent in the tenant, are sent again within MAX_RETRIES.
     let currentItems = chunk;
     // The outer $batch request and the requests inside it have separate retry budgets,
     // so throttling of the outer request does not use up the retries of the inner ones.
@@ -834,9 +836,10 @@ async function executeBatchGroup(
             currentItems.map((item) => ({ item, error })),
             context,
             version,
-            results
+            results,
+            false
           );
-          if (outcome === "cancelled") {
+          if (outcome.status === "cancelled") {
             markPreparedTasksCancelled(remainingTasks, results, context);
             remainingTasks = [];
           }
@@ -941,13 +944,20 @@ async function executeBatchGroup(
       }
 
       if (unknownOutcomes.length > 0) {
-        const outcome = await resolveUnknownCreateOutcomes(unknownOutcomes, context, version, results);
-        if (outcome === "cancelled") {
+        const outcome = await resolveUnknownCreateOutcomes(
+          unknownOutcomes,
+          context,
+          version,
+          results,
+          retryCount < MAX_RETRIES
+        );
+        if (outcome.status === "cancelled") {
           markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
           remainingTasks = [];
           currentItems = [];
           break;
         }
+        pendingRetry.push(...outcome.resend);
       }
 
       if (pendingRetry.length > 0) {
@@ -1048,16 +1058,18 @@ interface UnknownCreateOutcome {
 /**
  * Find out which creates with an unknown outcome made an object. The tenant collection
  * of each endpoint is read once, and objects are matched by the name in the request body.
- * A found object is a success with its ID. A create that is not found, or that cannot be
- * verified, fails with an "Outcome unknown" message. Nothing is sent again, so this
- * never makes a second copy of an object.
+ * A found object is a success with its ID. When a 503 create is confirmed absent in the
+ * tenant and retries remain (`canResend`), it is returned in `resend` for another attempt.
+ * Every other create that is not found, cannot be verified, or has exhausted retries
+ * fails with an "Outcome unknown" message.
  */
 async function resolveUnknownCreateOutcomes(
   entries: UnknownCreateOutcome[],
   context: ExecutionContext,
   version: ApiVersion,
-  results: ExecutionResult[]
-): Promise<"completed" | "cancelled"> {
+  results: ExecutionResult[],
+  canResend: boolean
+): Promise<{ status: "completed" | "cancelled"; resend: PreparedBatchTask[] }> {
   const byEndpoint = new Map<string, UnknownCreateOutcome[]>();
   for (const entry of entries) {
     const group = byEndpoint.get(entry.item.request.url) ?? [];
@@ -1065,6 +1077,7 @@ async function resolveUnknownCreateOutcomes(
     byEndpoint.set(entry.item.request.url, group);
   }
 
+  const resend: PreparedBatchTask[] = [];
   const groups = [...byEndpoint.entries()];
   for (let index = 0; index < groups.length; index++) {
     const [endpoint, group] = groups[index];
@@ -1074,8 +1087,12 @@ async function resolveUnknownCreateOutcomes(
       found = await context.client.findCreatedObjects(endpoint, group.map(({ item }) => item.request.body), version);
     } catch (readError) {
       if (isRunCancelledError(readError)) {
-        markPreparedTasksCancelled(groups.slice(index).flatMap(([, rest]) => rest.map(({ item }) => item)), results, context);
-        return "cancelled";
+        markPreparedTasksCancelled(
+          [...resend, ...groups.slice(index).flatMap(([, rest]) => rest.map(({ item }) => item))],
+          results,
+          context
+        );
+        return { status: "cancelled", resend: [] };
       }
       console.warn(`[BatchExecutor] Could not read ${endpoint} to verify creates:`, readError);
     }
@@ -1092,11 +1109,16 @@ async function resolveUnknownCreateOutcomes(
         updateCacheAfterCreate(item, { id: item.request.id, status: 201, body: object }, context);
         return;
       }
+      if (found && canResend && isVerifiedAbsentRetryableError(error)) {
+        console.log(`[BatchExecutor] "${item.task.itemName}" got 503 and was not found in the tenant -- queued for retry`);
+        resend.push(item);
+        return;
+      }
       const note = found ? OUTCOME_UNKNOWN_NOT_FOUND : OUTCOME_UNKNOWN_UNVERIFIED;
       failPreparedTask(item, addErrorNote(error, note).message, results, context, getGraphErrorInfo(error));
     });
   }
-  return "completed";
+  return { status: "completed", resend };
 }
 
 /**
