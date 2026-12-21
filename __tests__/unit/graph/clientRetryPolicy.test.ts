@@ -196,7 +196,33 @@ describe('GraphClient retry policy', () => {
       expect(reads).toBe(2)
       expect(events[0]).toBe('post:1')
       expect(events[1]).toMatch(/^wait:/)
-      expect(events.slice(2)).toEqual(['wait:3000', 'get:1', 'wait:5000', 'get:2', 'post:2'])
+      expect(events.slice(2)).toEqual(['wait:3000', 'get:1', 'wait:5000', 'get:2', 'wait:0', 'post:2'])
+    })
+
+    it('stops without resending a 503 create when cancelled during the final tenant read', async () => {
+      let posts = 0
+      let reads = 0
+      let cancelled = false
+      server.use(
+        http.post(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          posts++
+          return HttpResponse.json({ error: { message: 'Busy' } }, { status: 503 })
+        }),
+        http.get(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          reads++
+          if (reads === 2) cancelled = true
+          return HttpResponse.json({ value: [] })
+        })
+      )
+      const wait = vi.fn(async (_ms: number) => (cancelled ? ('cancelled' as const) : ('completed' as const)))
+      const client = new GraphClient()
+      client.setExecutionControls({ wait })
+
+      await expect(client.post('/deviceManagement/intents', { displayName: 'Intent' })).rejects.toBeInstanceOf(
+        RunCancelledError
+      )
+      expect(posts).toBe(1)
+      expect(reads).toBe(2)
     })
 
     it('fails with OUTCOME_UNKNOWN_UNVERIFIED without resending when tenant lookup fails after 503', async () => {

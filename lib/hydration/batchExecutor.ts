@@ -1013,6 +1013,12 @@ async function executeBatchGroup(
             break;
           }
           pendingRetry.push(...outcome.resend);
+          if (pendingRetry.length > 0 && (await waitWhilePaused(context)) === "cancelled") {
+            markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+            remainingTasks = [];
+            currentItems = [];
+            break;
+          }
         }
 
         currentItems = pendingRetry;

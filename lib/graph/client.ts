@@ -123,6 +123,7 @@ export class GraphClient {
   /** Waits through the run controls when they are attached, so cancel and pause apply. "cancelled" when the run was cancelled. */
   wait(ms: number): Promise<"completed" | "cancelled"> {
     if (this.runControls) return this.runControls.wait(ms);
+    if (ms <= 0) return Promise.resolve("completed");
     return new Promise((resolve) => setTimeout(() => resolve("completed"), ms));
   }
 
@@ -378,6 +379,9 @@ export class GraphClient {
           return { object: found as T, recovered: true };
         }
         if (willRetryIfAbsent) {
+          if ((await this.wait(0)) === "cancelled") {
+            throw new RunCancelledError();
+          }
           retryCount++;
           console.warn(
             `[GraphClient] POST ${endpoint} got 503 and was not found in the tenant. Resending... (Attempt ${retryCount}/${MAX_RETRIES})`

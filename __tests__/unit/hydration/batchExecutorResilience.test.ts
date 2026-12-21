@@ -299,6 +299,28 @@ describe("batch create resilience", () => {
       expect(batch.mock.calls[1][0]).toEqual([expect.objectContaining({ id: "req-0" })]);
     });
 
+    it("cancels pending 429 and verified-absent 503 retries when cancelled during post-backoff verification", async () => {
+      let cancelled = false;
+      const batch = vi.fn().mockResolvedValue({
+        responses: [
+          { id: "req-0", status: 429, headers: { "Retry-After": "1" }, body: { error: { message: "Throttled" } } },
+          { id: "req-1", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+        ],
+      });
+      const findCreatedObjects = vi.fn().mockImplementation(async () => {
+        cancelled = true;
+        return [undefined];
+      });
+      mockWaitWhilePaused.mockImplementation(async () => (cancelled ? "cancelled" : "resumed"));
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0), task(1)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(results).toHaveLength(2);
+      expect(results.every((r) => r.skipped && r.skipKind === "cancelled")).toBe(true);
+    });
+
     it("recovers a 503 without Retry-After from the tenant without resending", async () => {
       const batch = vi.fn().mockResolvedValue({
         responses: [
