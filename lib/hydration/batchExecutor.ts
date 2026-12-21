@@ -16,7 +16,7 @@ import {
   getRetryAfterFromBatchResponse,
 } from "@/lib/graph/batch";
 import type { ApiVersion } from "@/lib/graph/batch";
-import { FoundObject, OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED, addErrorNote } from "@/lib/graph/client";
+import { FoundObject, OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED, addErrorNote, getCreateName } from "@/lib/graph/client";
 import {
   MAX_RETRIES,
   getErrorRetryAfterMs,
@@ -943,36 +943,84 @@ async function executeBatchGroup(
         }
       }
 
-      if (unknownOutcomes.length > 0) {
+      const deferred503s: UnknownCreateOutcome[] = [];
+      const terminalUnknowns: UnknownCreateOutcome[] = [];
+      for (const entry of unknownOutcomes) {
+        if (retryCount < MAX_RETRIES && isVerifiedAbsentRetryableError(entry.error)) {
+          deferred503s.push(entry);
+        } else {
+          terminalUnknowns.push(entry);
+        }
+      }
+
+      if (terminalUnknowns.length > 0) {
         const outcome = await resolveUnknownCreateOutcomes(
-          unknownOutcomes,
+          terminalUnknowns,
           context,
           version,
           results,
-          retryCount < MAX_RETRIES
+          false
         );
         if (outcome.status === "cancelled") {
-          markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+          markPreparedTasksCancelled(
+            [...pendingRetry, ...deferred503s.map(({ item }) => item), ...remainingTasks],
+            results,
+            context
+          );
           remainingTasks = [];
           currentItems = [];
           break;
         }
-        pendingRetry.push(...outcome.resend);
       }
 
-      if (pendingRetry.length > 0) {
+      if (pendingRetry.length > 0 || deferred503s.length > 0) {
         const delay = getRetryDelayMs(retryCount, retryAfterMs);
         retryCount++;
-        console.log(`[BatchExecutor] ${pendingRetry.length} responses need retry (attempt ${retryCount}/${MAX_RETRIES}), waiting ${delay}ms`);
-        emitStatus(context, `Retrying ${pendingRetry.length} throttled requests (attempt ${retryCount}/${MAX_RETRIES})...`, "warning");
+        const waitingCount = pendingRetry.length + deferred503s.length;
+        console.log(`[BatchExecutor] ${waitingCount} responses need retry or verification (attempt ${retryCount}/${MAX_RETRIES}), waiting ${delay}ms`);
+        emitStatus(
+          context,
+          pendingRetry.length > 0
+            ? `Retrying ${pendingRetry.length} throttled requests (attempt ${retryCount}/${MAX_RETRIES})...`
+            : `Waiting before checking ${deferred503s.length} failed create request(s) (attempt ${retryCount}/${MAX_RETRIES})...`,
+          "warning"
+        );
         const waitResult = await sleepWithExecutionControl(delay, context);
         if (waitResult === "cancelled") {
           console.log(`[BatchExecutor] Execution cancelled during retry backoff`);
-          markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+          markPreparedTasksCancelled(
+            [...pendingRetry, ...deferred503s.map(({ item }) => item), ...remainingTasks],
+            results,
+            context
+          );
           remainingTasks = [];
           currentItems = [];
           break;
         }
+
+        if (deferred503s.length > 0) {
+          const outcome = await resolveUnknownCreateOutcomes(
+            deferred503s,
+            context,
+            version,
+            results,
+            true
+          );
+          if (outcome.status === "cancelled") {
+            markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+            remainingTasks = [];
+            currentItems = [];
+            break;
+          }
+          pendingRetry.push(...outcome.resend);
+          if (pendingRetry.length > 0 && (await waitWhilePaused(context)) === "cancelled") {
+            markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+            remainingTasks = [];
+            currentItems = [];
+            break;
+          }
+        }
+
         currentItems = pendingRetry;
       } else {
         // All items handled, exit the retry loop
@@ -1109,12 +1157,13 @@ async function resolveUnknownCreateOutcomes(
         updateCacheAfterCreate(item, { id: item.request.id, status: 201, body: object }, context);
         return;
       }
-      if (found && canResend && isVerifiedAbsentRetryableError(error)) {
+      const verifiable = getCreateName(item.request.body) !== undefined;
+      if (found && verifiable && canResend && isVerifiedAbsentRetryableError(error)) {
         console.log(`[BatchExecutor] "${item.task.itemName}" got 503 and was not found in the tenant -- queued for retry`);
         resend.push(item);
         return;
       }
-      const note = found ? OUTCOME_UNKNOWN_NOT_FOUND : OUTCOME_UNKNOWN_UNVERIFIED;
+      const note = found && verifiable ? OUTCOME_UNKNOWN_NOT_FOUND : OUTCOME_UNKNOWN_UNVERIFIED;
       failPreparedTask(item, addErrorNote(error, note).message, results, context, getGraphErrorInfo(error));
     });
   }
