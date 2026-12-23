@@ -21,9 +21,15 @@ function Get-WinGetExecutablePath {
     [CmdletBinding()]
     param()
 
-    $programDataRoot = if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { 'C:\ProgramData' } else { $env:ProgramData }
-    $programDataWingetRoot = Join-Path -Path $programDataRoot -ChildPath 'Microsoft.DesktopAppInstaller'
-    $programDataWingetExe = Join-Path -Path $programDataWingetRoot -ChildPath 'winget.exe'
+    # SYSTEM runs winget.exe and the VC++ installer from here, so the folder must not be writable by
+    # standard users. ProgramData and Windows\Temp let them create folders; Program Files does not.
+    # ProgramW6432 is the 64-bit Program Files when a 32-bit host runs the script.
+    $programFilesRoot = @($env:ProgramW6432, $env:ProgramFiles, 'C:\Program Files') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -First 1
+    $hydrationRoot = Join-Path -Path $programFilesRoot -ChildPath 'IntuneHydrationKit'
+    $machineWingetRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGet'
+    $machineWingetExe = Join-Path -Path $machineWingetRoot -ChildPath 'winget.exe'
     $isSystem = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\SYSTEM'
 
     function Test-WinGetExecutable {
@@ -87,15 +93,15 @@ function Get-WinGetExecutablePath {
             return $userWingetExe
         }
 
-        if (Test-WinGetExecutable -Path $programDataWingetExe) {
-            return $programDataWingetExe
+        if (Test-WinGetExecutable -Path $machineWingetExe) {
+            return $machineWingetExe
         }
 
         return $null
     }
 
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     return $null

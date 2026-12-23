@@ -86,6 +86,24 @@ describe("WinGet wrapper scripts for a pinned version", () => {
     expect(script).toContain("$DisplayName = 'O''Brien Tool'");
     expect(script).toContain("$Publisher = 'O''Brien'");
   });
+
+  it("stages and runs bootstrapped WinGet under Program Files instead of user-writable folders", () => {
+    for (const script of [latest.install, latest.uninstall, latest.detection]) {
+      const start = script.indexOf("function Get-WinGetExecutablePath {");
+      expect(start).toBeGreaterThan(-1);
+      const locatorSection = script.slice(start);
+      const codeLines = locatorSection
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*#/.test(line))
+        .join("\n");
+
+      expect(codeLines).toContain("$machineWingetRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGet'");
+      expect(codeLines).not.toMatch(/ProgramData|GetTempPath|\$env:TEMP|Windows\\Temp/);
+    }
+
+    expect(latest.install).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
+    expect(latest.uninstall).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
+  });
 });
 
 const VERSION_PAIRS: Array<[string, string]> = [
@@ -207,19 +225,57 @@ describe.skipIf(!pwshAvailable)(
     expect(runPowerShell(body)).toEqual(["8.9.9.1", null, null]);
   });
 
-  it("parses the full pinned detection script without errors", () => {
-    const file = path.join(directory, "Detect-WinGetPackage.ps1");
-    writeFileSync(file, getWinGetDetectionScript(NOTEPAD, "8.9.9"));
-    const errors = execFileSync(
-      "pwsh",
-      [
-        "-NoProfile",
-        "-Command",
-        `$e = $null; [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e) | Out-Null; $e.Count`,
-      ],
-      { encoding: "utf8" },
-    );
-    expect(errors.trim()).toBe("0");
+  it("ignores a winget.exe planted under ProgramData and uses the Program Files copy as SYSTEM", () => {
+    const scripts = getWinGetScripts(NOTEPAD);
+    for (const [label, script, endMarker] of [
+      ["install", scripts.install, "$wingetCommand ="],
+      ["detection", scripts.detection, "function Test-InstalledApplicationRegistry {"],
+    ] as const) {
+      const start = script.indexOf("function Get-WinGetExecutablePath {");
+      const end = script.indexOf(endMarker, start);
+      const fragment = script
+        .slice(start, end)
+        .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\\SYSTEM'", "$true")
+        .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'");
+
+      const sandbox = mkdtempSync(path.join(directory, `decoy-${label}-`));
+      const body = [
+        fragment,
+        `$env:ProgramData = '${path.join(sandbox, "ProgramData").replace(/'/g, "''")}'`,
+        `$env:ProgramW6432 = '${path.join(sandbox, "ProgramFiles").replace(/'/g, "''")}'`,
+        "$planted = Join-Path $env:ProgramData 'Microsoft.DesktopAppInstaller'",
+        "$trusted = Join-Path $env:ProgramW6432 'IntuneHydrationKit' 'WinGet'",
+        "foreach ($folder in @($planted, $trusted)) {",
+        "  $null = New-Item -Path $folder -ItemType Directory -Force",
+        "  Set-Content -Path (Join-Path $folder 'winget.exe') -Value 'stub'",
+        "}",
+        "ConvertTo-Json -InputObject (Get-WinGetExecutablePath) -Compress",
+      ].join("\n");
+
+      expect(runPowerShell(body)).toBe(path.join(sandbox, "ProgramFiles", "IntuneHydrationKit", "WinGet", "winget.exe"));
+    }
+  });
+
+  it("parses the full generated install, uninstall, and pinned detection scripts without errors", () => {
+    const pinned = getWinGetScripts(NOTEPAD, "8.9.9");
+    for (const [name, content] of [
+      ["Install-WinGetPackage.ps1", pinned.install],
+      ["Uninstall-WinGetPackage.ps1", pinned.uninstall],
+      ["Detect-WinGetPackage.ps1", pinned.detection],
+    ] as const) {
+      const file = path.join(directory, name);
+      writeFileSync(file, content);
+      const errors = execFileSync(
+        "pwsh",
+        [
+          "-NoProfile",
+          "-Command",
+          `$e = $null; [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e) | Out-Null; $e.Count`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(errors.trim()).toBe("0");
+    }
   });
 },
 );
