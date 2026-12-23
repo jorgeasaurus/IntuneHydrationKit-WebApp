@@ -186,9 +186,15 @@ const WINGET_LOCATOR_PREAMBLE = `function Get-WinGetExecutablePath {
     [CmdletBinding()]
     param()
 
-    $programDataRoot = if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { 'C:\\ProgramData' } else { $env:ProgramData }
-    $programDataWingetRoot = Join-Path -Path $programDataRoot -ChildPath 'Microsoft.DesktopAppInstaller'
-    $programDataWingetExe = Join-Path -Path $programDataWingetRoot -ChildPath 'winget.exe'
+    # SYSTEM runs winget.exe and the VC++ installer from here, so the folder must not be writable by
+    # standard users. ProgramData and Windows\\Temp let them create folders; Program Files does not.
+    # ProgramW6432 is the 64-bit Program Files when a 32-bit host runs the script.
+    $programFilesRoot = @($env:ProgramW6432, $env:ProgramFiles, 'C:\\Program Files') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -First 1
+    $hydrationRoot = Join-Path -Path $programFilesRoot -ChildPath 'IntuneHydrationKit'
+    $machineWingetRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGet'
+    $machineWingetExe = Join-Path -Path $machineWingetRoot -ChildPath 'winget.exe'
     $isSystem = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\\SYSTEM'
 
     function Test-WinGetExecutable {
@@ -296,12 +302,7 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             Invoke-WebRequest @downloadParams
         }
 
-        $tempRoot = [System.IO.Path]::GetTempPath()
-        if ([string]::IsNullOrWhiteSpace($tempRoot)) {
-            $tempRoot = if ([string]::IsNullOrWhiteSpace($env:TEMP)) { 'C:\\Windows\\Temp' } else { $env:TEMP }
-        }
-
-        $stagingRoot = Join-Path -Path $tempRoot -ChildPath 'IntuneHydrationKit-WinGetBootstrap'
+        $stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'
         $bundlePath = Join-Path -Path $stagingRoot -ChildPath 'Microsoft.DesktopAppInstaller.msixbundle'
         $bundleExtractPath = Join-Path -Path $stagingRoot -ChildPath 'bundle'
         $msixExtractPath = Join-Path -Path $stagingRoot -ChildPath 'appinstaller'
@@ -331,14 +332,14 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
         [System.IO.Compression.ZipFile]::ExtractToDirectory($bundlePath, $bundleExtractPath)
         $msixPath = Get-AppInstallerMsixPath -Path $bundleExtractPath
 
-        if (Test-Path -Path $programDataWingetRoot) {
-            Remove-Item -Path $programDataWingetRoot -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -Path $machineWingetRoot) {
+            Remove-Item -Path $machineWingetRoot -Recurse -Force -ErrorAction SilentlyContinue
         }
 
-        $null = New-Item -Path $programDataWingetRoot -ItemType Directory -Force
+        $null = New-Item -Path $machineWingetRoot -ItemType Directory -Force
         [System.IO.Compression.ZipFile]::ExtractToDirectory($msixPath.FullName, $msixExtractPath)
-        Copy-Item -Path (Join-Path -Path $msixExtractPath -ChildPath '*') -Destination $programDataWingetRoot -Recurse -Force
-        ${logFunctionName} -Message "Bootstrapped WinGet to '$programDataWingetRoot'."
+        Copy-Item -Path (Join-Path -Path $msixExtractPath -ChildPath '*') -Destination $machineWingetRoot -Recurse -Force
+        ${logFunctionName} -Message "Bootstrapped WinGet to '$machineWingetRoot'."
     }
 
     if (-not $isSystem) {
@@ -347,20 +348,20 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             return $userWingetExe
         }
 
-        if (Test-WinGetExecutable -Path $programDataWingetExe) {
-            return $programDataWingetExe
+        if (Test-WinGetExecutable -Path $machineWingetExe) {
+            return $machineWingetExe
         }
 
         throw 'winget.exe could not be located for this user context. Ensure App Installer is installed for the signed-in user or pre-bootstrap WinGet in SYSTEM context.'
     }
 
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     Install-WinGetSystemBootstrap
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     throw 'winget.exe could not be located or bootstrapped successfully for this context.'
@@ -436,15 +437,15 @@ const DETECTION_WINGET_PATH_FRAGMENT = `${WINGET_LOCATOR_PREAMBLE}
             return $userWingetExe
         }
 
-        if (Test-WinGetExecutable -Path $programDataWingetExe) {
-            return $programDataWingetExe
+        if (Test-WinGetExecutable -Path $machineWingetExe) {
+            return $machineWingetExe
         }
 
         return $null
     }
 
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     return $null
