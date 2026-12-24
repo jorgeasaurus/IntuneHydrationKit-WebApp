@@ -211,31 +211,80 @@ describe("architecture module boundaries", () => {
     const violations: string[] = [];
     const libFiles = files.filter((file) => file.startsWith("lib/") && file.endsWith(".ts"));
 
-    const containsEncodeURIComponent = (node: ts.Node): boolean => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === "encodeURIComponent"
+    const unwrapExpr = (node: ts.Expression): ts.Expression => {
+      let current = node;
+      while (
+        ts.isParenthesizedExpression(current) ||
+        ts.isAsExpression(current) ||
+        ts.isTypeAssertionExpression(current) ||
+        ts.isNonNullExpression(current) ||
+        ts.isSatisfiesExpression(current)
       ) {
-        return true;
+        current = current.expression;
       }
-      let found = false;
-      ts.forEachChild(node, (child) => {
-        if (!found && containsEncodeURIComponent(child)) found = true;
-      });
-      return found;
+      return current;
     };
 
-    const isEncodedIdentifierInScope = (name: string, fromNode: ts.Node): boolean => {
+    const isDirectEncodeURIComponent = (node: ts.Expression): boolean => {
+      const expr = unwrapExpr(node);
+      return (
+        ts.isCallExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === "encodeURIComponent"
+      );
+    };
+
+    const bindingNamesInPattern = (binding: ts.BindingName): string[] => {
+      if (ts.isIdentifier(binding)) return [binding.text];
+      const names: string[] = [];
+      for (const el of binding.elements) {
+        if (ts.isBindingElement(el)) names.push(...bindingNamesInPattern(el.name));
+      }
+      return names;
+    };
+
+    const isEncodedConstIdentifierInScope = (name: string, fromNode: ts.Node): boolean => {
       let current: ts.Node | undefined = fromNode.parent;
       while (current) {
+        // Check parameters on enclosing function-likes (nearest binding wins -> shadows outer const)
+        if (ts.isFunctionLike(current)) {
+          for (const param of current.parameters) {
+            if (bindingNamesInPattern(param.name).includes(name)) return false;
+          }
+        }
+        // Check catch variable binding
+        if (ts.isCatchClause(current) && current.variableDeclaration) {
+          if (bindingNamesInPattern(current.variableDeclaration.name).includes(name)) return false;
+        }
+        // Check loop initializer bindings (for / for..of / for..in)
+        if (
+          (ts.isForOfStatement(current) || ts.isForInStatement(current) || ts.isForStatement(current)) &&
+          current.initializer &&
+          ts.isVariableDeclarationList(current.initializer)
+        ) {
+          for (const decl of current.initializer.declarations) {
+            if (bindingNamesInPattern(decl.name).includes(name)) return false;
+          }
+        }
+        // Check statements in block or source file (nearest declaration wins; must be const initialized from encodeURIComponent)
         if (ts.isBlock(current) || ts.isSourceFile(current)) {
           for (const stmt of current.statements) {
+            if (stmt.pos >= fromNode.pos) continue;
+            if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === name) return false;
             if (!ts.isVariableStatement(stmt)) continue;
+            const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
             for (const decl of stmt.declarationList.declarations) {
-              if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer) {
-                if (containsEncodeURIComponent(decl.initializer)) return true;
+              const bound = bindingNamesInPattern(decl.name);
+              if (!bound.includes(name)) continue;
+              if (
+                isConst &&
+                ts.isIdentifier(decl.name) &&
+                decl.initializer &&
+                isDirectEncodeURIComponent(decl.initializer)
+              ) {
+                return true;
               }
+              return false;
             }
           }
         }
@@ -244,10 +293,11 @@ describe("architecture module boundaries", () => {
       return false;
     };
 
-    const isSafeFilterExpr = (expr: ts.Expression): boolean => {
+    const isSafeFilterExpr = (node: ts.Expression): boolean => {
+      const expr = unwrapExpr(node);
       if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return true;
-      if (containsEncodeURIComponent(expr)) return true;
-      if (ts.isIdentifier(expr) && isEncodedIdentifierInScope(expr.text, expr)) return true;
+      if (isDirectEncodeURIComponent(expr)) return true;
+      if (ts.isIdentifier(expr) && isEncodedConstIdentifierInScope(expr.text, expr)) return true;
       return false;
     };
 
@@ -300,44 +350,38 @@ describe("architecture module boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("forbids swallowing Graph read errors as null/undefined/false/empty array inside lib/graph/ lookup helpers", () => {
+  it("forbids swallowing Graph read errors inside lib/graph/ lookup helpers", () => {
     const violations: string[] = [];
     const graphFiles = files.filter((file) => file.startsWith("lib/graph/") && file.endsWith(".ts"));
     const LOOKUP_NAME_PATTERN = /^(?:find|get|list|fetch|read|check)|Exists$/;
-    // Explicitly documented non-lookup fallbacks
+    // Explicitly documented non-lookup helpers whose catch clauses intentionally do not end with throw
     const ALLOWLISTED_SWALLOW_FUNCTIONS = new Set([
+      "lib/graph/client.ts:getHeaders",
       "lib/graph/prerequisites.ts:checkPermissions",
       "lib/graph/groups.ts:getProvisioningClientServicePrincipalId",
     ]);
 
-    const isSwallowedReturnValue = (expr: ts.Expression | undefined): boolean => {
-      if (!expr) return true; // bare `return;` -> undefined
-      if (expr.kind === ts.SyntaxKind.NullKeyword || expr.kind === ts.SyntaxKind.FalseKeyword) return true;
-      if (ts.isIdentifier(expr) && expr.text === "undefined") return true;
-      if (ts.isArrayLiteralExpression(expr) && expr.elements.length === 0) return true;
-      return false;
-    };
-
     const getEnclosingFunctionName = (fn: ts.FunctionLikeDeclaration): string | null => {
       if (fn.name && ts.isIdentifier(fn.name)) return fn.name.text;
       if (ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name)) return fn.parent.name.text;
+      if (ts.isPropertyAssignment(fn.parent) && (ts.isIdentifier(fn.parent.name) || ts.isStringLiteral(fn.parent.name))) {
+        return fn.parent.name.text;
+      }
       return null;
     };
 
-    const containsSwallowedReturn = (block: ts.Node): boolean => {
-      let found = false;
-      const walk = (n: ts.Node) => {
-        if (found) return;
-        // Do not descend into nested functions
-        if (n !== block && ts.isFunctionLike(n)) return;
-        if (ts.isReturnStatement(n) && isSwallowedReturnValue(n.expression)) {
-          found = true;
-          return;
-        }
-        ts.forEachChild(n, walk);
-      };
-      walk(block);
-      return found;
+    const statementEndsWithThrow = (stmt: ts.Statement): boolean => {
+      if (ts.isThrowStatement(stmt)) return true;
+      if (ts.isBlock(stmt)) return blockEndsWithThrow(stmt);
+      if (ts.isIfStatement(stmt) && stmt.elseStatement) {
+        return statementEndsWithThrow(stmt.thenStatement) && statementEndsWithThrow(stmt.elseStatement);
+      }
+      return false;
+    };
+
+    const blockEndsWithThrow = (block: ts.Block): boolean => {
+      if (block.statements.length === 0) return false;
+      return statementEndsWithThrow(block.statements[block.statements.length - 1]);
     };
 
     for (const file of graphFiles) {
@@ -354,10 +398,9 @@ describe("architecture module boundaries", () => {
           const fnName = getEnclosingFunctionName(node);
           if (fnName && LOOKUP_NAME_PATTERN.test(fnName) && !ALLOWLISTED_SWALLOW_FUNCTIONS.has(`${file}:${fnName}`) && node.body) {
             const inspectLookupBody = (inner: ts.Node) => {
-              if (inner !== node.body && ts.isFunctionLike(inner)) return;
-              if (ts.isCatchClause(inner) && containsSwallowedReturn(inner.block)) {
+              if (ts.isCatchClause(inner) && !blockEndsWithThrow(inner.block)) {
                 const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
-                violations.push(`${file}:${line} (${fnName}) catches errors and returns null/undefined/false/[]`);
+                violations.push(`${file}:${line} (${fnName}) catch block does not end with throw`);
               }
               if (
                 ts.isCallExpression(inner) &&
@@ -368,12 +411,10 @@ describe("architecture module boundaries", () => {
               ) {
                 const handler = inner.arguments[0];
                 if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) {
-                  const swallows = ts.isBlock(handler.body)
-                    ? containsSwallowedReturn(handler.body)
-                    : isSwallowedReturnValue(handler.body);
-                  if (swallows) {
+                  const rethrows = ts.isBlock(handler.body) && blockEndsWithThrow(handler.body);
+                  if (!rethrows) {
                     const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
-                    violations.push(`${file}:${line} (${fnName}) uses .catch() to swallow errors as null/undefined/false/[]`);
+                    violations.push(`${file}:${line} (${fnName}) .catch() handler does not end with throw`);
                   }
                 }
               }
