@@ -12,7 +12,11 @@ import { REQUIRED_SCOPES } from "@/lib/auth/msalConfig";
 import moduleContract from "@/templates/generated/moduleContract.json";
 import moduleParity from "@/templates/moduleParity.json";
 import { TASK_CATEGORIES } from "@/types/hydration";
-import { REQUIRED_GRAPH_SCOPES } from "@/types/prerequisites";
+import {
+  CONDITIONAL_ACCESS_SERVICE_PLANS,
+  INTUNE_SERVICE_PLANS,
+  REQUIRED_GRAPH_SCOPES,
+} from "@/types/prerequisites";
 
 const FIX = "Change the code, or record the difference with a reason in templates/moduleParity.json.";
 const differences = moduleParity.intentionalDifferences;
@@ -90,5 +94,18 @@ describe("intentional differences", () => {
     const gone = differences.webAppOnlyFeatures.filter((feature) => !existsSync(path.join(process.cwd(), feature.path)));
 
     expect(gone.map((feature) => feature.name), "Remove these entries from templates/moduleParity.json or correct their path").toEqual([]);
+  });
+});
+
+describe("license service plan parity with the PowerShell module", () => {
+  it("matches Test-IntunePrerequisites.ps1 Intune service plans without Entra ID P1/P2", () => {
+    expect(sorted(INTUNE_SERVICE_PLANS)).toEqual(["EMSPREMIUM", "INTUNE_A", "INTUNE_EDU", "INTUNE_SMBIZ"]);
+    expect(INTUNE_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
+    expect(INTUNE_SERVICE_PLANS).not.toContain("AAD_PREMIUM_P2");
+  });
+
+  it("keeps Entra ID P1 and P2 in Conditional Access service plans", () => {
+    expect(CONDITIONAL_ACCESS_SERVICE_PLANS).toContain("AAD_PREMIUM");
+    expect(CONDITIONAL_ACCESS_SERVICE_PLANS).toContain("AAD_PREMIUM_P2");
   });
 });

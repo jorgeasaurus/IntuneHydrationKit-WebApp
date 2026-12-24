@@ -205,4 +205,46 @@ describe("architecture module boundaries", () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it("URL-encodes every dynamic OData $filter interpolation in lib/graph/", () => {
+    const violations: string[] = [];
+    const graphFiles = files.filter((file) => file.startsWith("lib/graph/"));
+    const filterInterpPattern = /\$filter=\$\{([^}]+)\}/g;
+
+    for (const file of graphFiles) {
+      const content = fileContents.get(file)!;
+      for (const match of content.matchAll(filterInterpPattern)) {
+        const expr = match[1].trim();
+        if (expr.includes("encodeURIComponent(")) continue;
+        if (/^[A-Za-z_$][\w$]*$/.test(expr)) {
+          const encodedDecl = new RegExp(`(?:const|let)\\s+${expr}\\s*=\\s*encodeURIComponent\\(`);
+          if (encodedDecl.test(content)) continue;
+        }
+        violations.push(`${file} interpolates unencoded OData $filter=\${${expr}}`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids swallowing Graph read errors as null/false inside lib/graph/ lookup helpers", () => {
+    const violations: string[] = [];
+    const graphFiles = files.filter((file) => file.startsWith("lib/graph/"));
+    const lookupFnPattern =
+      /(?:export\s+)?async\s+function\s+(find\w+|get\w+ByName|\w+Exists)\s*\([^)]*\)[^{]*\{([\s\S]*?)\n\}/g;
+    const swallowCatchPattern = /catch\s*(?:\([^)]*\))?\s*\{[\s\S]*?return\s+(?:null|false)\s*;[\s\S]*?\}/;
+
+    for (const file of graphFiles) {
+      const content = fileContents.get(file)!;
+      for (const match of content.matchAll(lookupFnPattern)) {
+        const fnName = match[1];
+        const body = match[2];
+        if (swallowCatchPattern.test(body)) {
+          violations.push(`${file}:${fnName} catches errors and returns null/false; let lookup errors propagate`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
 });

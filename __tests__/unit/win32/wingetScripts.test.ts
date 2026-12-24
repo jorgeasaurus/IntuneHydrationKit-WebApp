@@ -277,25 +277,34 @@ describe.skipIf(!pwshAvailable)(
     }
   });
 
-  it("parses the full generated install, uninstall, and pinned detection scripts without errors", () => {
+  it("parses the full generated install, uninstall, and latest/pinned detection scripts with Windows PowerShell 5.1 compatibility", () => {
+    const latestScripts = getWinGetScripts(NOTEPAD);
     const pinned = getWinGetScripts(NOTEPAD, "8.9.9");
     for (const [name, content] of [
       ["Install-WinGetPackage.ps1", pinned.install],
       ["Uninstall-WinGetPackage.ps1", pinned.uninstall],
-      ["Detect-WinGetPackage.ps1", pinned.detection],
+      ["Detect-WinGetPackage-Latest.ps1", latestScripts.detection],
+      ["Detect-WinGetPackage-Pinned.ps1", pinned.detection],
     ] as const) {
       const file = path.join(directory, name);
       writeFileSync(file, content);
-      const errors = execFileSync(
+      const output = execFileSync(
         "pwsh",
         [
           "-NoProfile",
           "-Command",
-          `$e = $null; [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e) | Out-Null; $e.Count`,
+          [
+            "$t = $null; $e = $null;",
+            `$ast = [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$t, [ref]$e);`,
+            "$ternary = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.TernaryExpressionAst] }, $true)).Count;",
+            "$ps7Kinds = @('QuestionQuestion','QuestionQuestionEquals','AndAnd','OrOr');",
+            "$ps7Tokens = @($t | Where-Object { $_.Kind.ToString() -in $ps7Kinds }).Count;",
+            "Write-Output \"$($e.Count),$ternary,$ps7Tokens\"",
+          ].join(" "),
         ],
         { encoding: "utf8" },
       );
-      expect(errors.trim()).toBe("0");
+      expect(output.trim(), `${name} must parse cleanly with zero PS7-only syntax`).toBe("0,0,0");
     }
   });
 
