@@ -265,7 +265,7 @@ function Get-WinGetExecutablePath {
         $msixExtractPath = Join-Path -Path $stagingRoot -ChildPath 'appinstaller'
         $vcRedistPath = Join-Path -Path $stagingRoot -ChildPath 'vc_redist.x64.exe'
 
-        Write-WinGetWrapperLog -Message 'Resolving WinGet for current execution context.'
+        $null = Write-WinGetWrapperLog -Message 'Resolving WinGet for current execution context.'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -280,9 +280,9 @@ function Get-WinGetExecutablePath {
         try {
             Invoke-WinGetBootstrapDownload -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vcRedistPath
             $vcRedist = Start-Process -FilePath $vcRedistPath -ArgumentList '/q /norestart' -Wait -PassThru
-            Write-WinGetWrapperLog -Message "VC++ bootstrap exited with code $($vcRedist.ExitCode)."
+            $null = Write-WinGetWrapperLog -Message "VC++ bootstrap exited with code $($vcRedist.ExitCode)."
         } catch {
-            Write-WinGetWrapperLog -Message "VC++ bootstrap failed: $($_.Exception.Message)" -Level 'WARN'
+            $null = Write-WinGetWrapperLog -Message "VC++ bootstrap failed: $($_.Exception.Message)" -Level 'WARN'
         }
 
         Invoke-WinGetBootstrapDownload -Uri 'https://aka.ms/getwinget' -OutFile $bundlePath
@@ -296,7 +296,7 @@ function Get-WinGetExecutablePath {
         $null = New-Item -Path $machineWingetRoot -ItemType Directory -Force
         [System.IO.Compression.ZipFile]::ExtractToDirectory($msixPath.FullName, $msixExtractPath)
         Copy-Item -Path (Join-Path -Path $msixExtractPath -ChildPath '*') -Destination $machineWingetRoot -Recurse -Force
-        Write-WinGetWrapperLog -Message "Bootstrapped WinGet to '$machineWingetRoot'."
+        $null = Write-WinGetWrapperLog -Message "Bootstrapped WinGet to '$machineWingetRoot'."
     }
 
     if (-not $isSystem) {

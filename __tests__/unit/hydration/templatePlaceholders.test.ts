@@ -3,7 +3,11 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { resolveOIBOrganizationId } from "@/lib/hydration/templatePlaceholders";
+import {
+  findTemplatePlaceholders,
+  formatUnfilledPlaceholdersSkipReason,
+  resolveOIBOrganizationId,
+} from "@/lib/hydration/templatePlaceholders";
 import manifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
 
 const OIB_ROOT = path.join(process.cwd(), "public/IntuneTemplates/OpenIntuneBaseline");
@@ -87,5 +91,86 @@ describe("resolveOIBOrganizationId", () => {
     }, 0);
 
     expect(totalPlaceholders).toBe(5);
+  });
+});
+
+describe("findTemplatePlaceholders", () => {
+  it("detects placeholder patterns across settings, group policy definitions, and OMA-URI nodes", () => {
+    const policy = {
+      name: "YOUR_POLICY_NAME",
+      description: "Configure <YOUR_DOMAIN> in this template",
+      settings: [
+        {
+          settingInstance: {
+            simpleSettingValue: { value: "  <YOUR_TENANT_ID>  " },
+          },
+        },
+        {
+          settingInstance: {
+            simpleSettingCollectionValue: [
+              { value: "%OrganizationId%" },
+              { value: "YOUR_KERBEROS_REALM" },
+              { value: "YourOwnTenantId" },
+              { value: "contoso.com" },
+            ],
+          },
+        },
+        {
+          settingInstance: {
+            choiceSettingValue: {
+              children: [
+                {
+                  simpleSettingValue: { value: "REPLACE_SCRIPT_ID" },
+                },
+              ],
+            },
+          },
+        },
+      ],
+      definitionValues: [
+        {
+          presentationValues: [
+            { value: "FolderName" },
+            { values: [{ name: "FolderID", value: "safe-value" }] },
+          ],
+        },
+      ],
+      omaSettings: [{ value: "YOUR_DOMAIN" }],
+    };
+
+    expect(findTemplatePlaceholders(policy)).toEqual([
+      "<YOUR_TENANT_ID>",
+      "%OrganizationId%",
+      "YOUR_KERBEROS_REALM",
+      "YourOwnTenantId",
+      "REPLACE_SCRIPT_ID",
+      "FolderName",
+      "FolderID",
+      "YOUR_DOMAIN",
+    ]);
+  });
+
+  it("ignores prose fields and runs in linear time on adversarial non-matching YOUR strings", () => {
+    const start = performance.now();
+    const result = findTemplatePlaceholders({
+      name: "YOUR_PROSE_TITLE",
+      description: "Set %OrganizationId% and <YOUR_VALUE> before assigning",
+      settings: [
+        {
+          settingInstance: {
+            simpleSettingValue: {
+              value: "YOUR_ORGANIZATION_SUPPORT_EMAIL_ADDRESS_GOES_HERE.",
+            },
+          },
+        },
+      ],
+    });
+    const elapsedMs = performance.now() - start;
+
+    expect(result).toEqual([]);
+    expect(elapsedMs).toBeLessThan(100);
+    expect(formatUnfilledPlaceholdersSkipReason(["<YOUR_DOMAIN>"])).toBe(
+      "Requires customization: unfilled placeholder(s): <YOUR_DOMAIN>"
+    );
   });
 });

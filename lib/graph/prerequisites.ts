@@ -54,6 +54,8 @@ export async function getOrganizationInfo(
   };
 }
 
+const ACTIVE_SKU_CAPABILITY_STATUSES = new Set(["Enabled", "Warning"]);
+
 /**
  * Fetch subscribed SKUs and check for Intune and Premium P2 licenses
  */
@@ -64,15 +66,22 @@ export async function checkLicenses(
 
   // Fetch all subscribed SKUs
   const skus = await client.getCollection<SubscribedSku>(
-    "/subscribedSkus?$select=skuId,skuPartNumber,servicePlans",
+    "/subscribedSkus?$select=skuId,skuPartNumber,capabilityStatus,servicePlans",
     "beta"
   );
 
   console.log(`[Prerequisites] Found ${skus.length} SKUs`);
 
-  // Extract all service plan names from all SKUs
+  // Extract active, provisioned service plan names from enabled/grace-period SKUs
+  // Matches PowerShell module Get-HydrationEnabledServicePlan.ps1
   const allServicePlanNames = new Set(
-    skus.flatMap((sku) => sku.servicePlans?.map((plan) => plan.servicePlanName) ?? [])
+    skus
+      .filter((sku) => ACTIVE_SKU_CAPABILITY_STATUSES.has(sku.capabilityStatus))
+      .flatMap((sku) =>
+        (sku.servicePlans ?? [])
+          .filter((plan) => plan.provisioningStatus === "Success" && Boolean(plan.servicePlanName))
+          .map((plan) => plan.servicePlanName)
+      )
   );
 
   // Check for Intune licenses

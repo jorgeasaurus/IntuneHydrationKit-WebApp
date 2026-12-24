@@ -41,7 +41,12 @@ const DEFAULT_SUBSCRIBED_SKUS = [
   {
     skuId: "05e9a617-0261-4cee-bb44-138d3ef5d965",
     skuPartNumber: "SPE_E3",
-    servicePlans: [{ servicePlanName: "INTUNE_A" }, { servicePlanName: "AAD_PREMIUM" }, { servicePlanName: "WIN10_PRO_ENT_SUB" }],
+    capabilityStatus: "Enabled",
+    servicePlans: [
+      { servicePlanName: "INTUNE_A", provisioningStatus: "Success" },
+      { servicePlanName: "AAD_PREMIUM", provisioningStatus: "Success" },
+      { servicePlanName: "WIN10_PRO_ENT_SUB", provisioningStatus: "Success" },
+    ],
   },
 ];
 

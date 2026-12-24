@@ -19,6 +19,11 @@ import {
   createCISSecurityIntent,
 } from "../policyCreators";
 import { findCISBaselineTemplate, findExistingByName, requireTenantCache } from "../utils";
+import {
+  findTemplatePlaceholders,
+  formatUnfilledPlaceholdersSkipReason,
+  resolveOIBOrganizationId,
+} from "../templatePlaceholders";
 import { isRunCancelledError } from "@/lib/utils/retry";
 
 function alreadyExists(task: HydrationTask, label: string, policyName: string): ExecutionResult {
@@ -41,12 +46,14 @@ export async function executeCISBaselineTask(
 
   const { client, operationMode: mode, isPreview } = context;
 
-  const template = findCISBaselineTemplate(task);
+  const rawTemplate = findCISBaselineTemplate(task);
 
-  if (!template) {
+  if (!rawTemplate) {
     console.error(`[CIS Baseline Task] Template not found for: "${task.templatePath || task.itemName}"`);
     return { task, success: false, skipped: false, error: "Template not found" };
   }
+
+  const template = resolveOIBOrganizationId(rawTemplate, context.tenantId);
 
   // Detect the policy type for proper routing
   const policyType = detectCISPolicyType(template as Record<string, unknown>);
@@ -56,6 +63,14 @@ export async function executeCISBaselineTask(
   console.log(`[CIS Baseline Task] Processing "${policyName}" (type: ${policyType}, @odata.type: ${odataType})`);
 
   if (mode === "create") {
+    const unfilledPlaceholders = findTemplatePlaceholders(template);
+    const placeholderSkipResult = (): ExecutionResult | undefined => {
+      if (unfilledPlaceholders.length === 0) return undefined;
+      const reason = formatUnfilledPlaceholdersSkipReason(unfilledPlaceholders);
+      console.warn(`[CIS Baseline Task] Skipping "${policyName}" - ${reason}`);
+      return { task, success: false, skipped: true, skipKind: "blocked", error: reason };
+    };
+
     try {
       switch (policyType) {
         case "GroupPolicyConfiguration": {
@@ -63,6 +78,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(groupPolicyConfigurations, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "Group Policy Configuration", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -76,6 +93,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(securityIntents, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "Security Intent", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -94,6 +113,8 @@ export async function executeCISBaselineTask(
           if (existingV2Policy) {
             return alreadyExists(task, "V2 Compliance policy", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -108,6 +129,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(compliancePolicies, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "V1 Compliance policy", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -122,6 +145,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(deviceConfigurations, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "Device Configuration", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -137,6 +162,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(settingsCatalogPolicies, policyName, (policy) => policy.name)) {
             return alreadyExists(task, "Settings Catalog policy", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }

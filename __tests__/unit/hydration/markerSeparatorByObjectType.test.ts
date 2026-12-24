@@ -529,9 +529,10 @@ describe("hydration marker separator per object type (real loaders and Graph pat
 
   describe("CIS baseline policies", () => {
     const CIS_PATH =
-      "2.0 - Apple Benchmarks/Apple iOS Benchmarks/Baseline - iOS - Allowed Camera Restriction Bundle IDs.json";
-    const POLICY_NAME = "[IHD] Baseline - iOS - Allowed Camera Restriction Bundle IDs";
-    const BASE_DESC = "Baseline - iOS -  Default Applications";
+      "4.0 - CIS Benchmarks/Intune Win11/CISv4 - WIN - L1 -  Service Enabled.json";
+    const POLICY_NAME = "[IHD] CISv4 - WIN - L1 -  Service Enabled";
+    const BASE_DESC =
+      "This policy setting determines whether Enhanced Phishing Protection is in audit mode. This allows notifications to be sent to users regarding unsafe password events. Additionally, Enhanced Phishing Protection captures unsafe password entry events and sends diagnostic data through Microsoft Defender.\n\nThe recommended state for this setting is: Enabled.\n";
 
     async function loadBundledCISPolicy() {
       const restoreFetch = serveTemplateFiles();

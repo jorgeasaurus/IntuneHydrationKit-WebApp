@@ -293,4 +293,120 @@ describe("executeCISBaselineTask", () => {
       error: "Invalid operation mode",
     });
   });
+
+  it("substitutes %OrganizationId% with context.tenantId before creating a CIS policy", async () => {
+    const policyName = "[IHD] CIS OneDrive Policy";
+    const tenantId = "12345678-1234-1234-1234-123456789abc";
+    const cachedTemplate = {
+      displayName: policyName,
+      settings: [
+        {
+          settingInstance: {
+            simpleSettingValue: { value: "%OrganizationId%" },
+          },
+        },
+      ],
+    };
+
+    mockGetCachedTemplates.mockReturnValue([cachedTemplate]);
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+    mockCreateSettingsCatalogPolicy.mockResolvedValue({ id: "created-cis-id" });
+
+    const result = await executeCISBaselineTask(createTask(policyName), {
+      client: createClient(),
+      tenantId,
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: false,
+      cachedSettingsCatalogPolicies: [],
+    });
+
+    expect(result).toMatchObject({
+      success: true,
+      skipped: false,
+      createdId: "created-cis-id",
+    });
+    expect(mockCreateSettingsCatalogPolicy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        settings: [
+          {
+            settingInstance: {
+              simpleSettingValue: { value: tenantId },
+            },
+          },
+        ],
+      })
+    );
+    // Does not mutate the cached template
+    expect(cachedTemplate.settings[0].settingInstance.simpleSettingValue.value).toBe("%OrganizationId%");
+  });
+
+  it("skips CIS policies with unfilled placeholders without calling Graph", async () => {
+    const policyName = "[IHD] CIS Policy With Placeholder";
+
+    mockGetCachedTemplates.mockReturnValue([
+      {
+        displayName: policyName,
+        settings: [
+          {
+            settingInstance: {
+              simpleSettingValue: { value: "<YOUR_DOMAIN>" },
+            },
+          },
+        ],
+      },
+    ]);
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const result = await executeCISBaselineTask(createTask(policyName), {
+      client: createClient(),
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: false,
+      cachedSettingsCatalogPolicies: [],
+    });
+
+    expect(result).toMatchObject({
+      success: false,
+      skipped: true,
+      skipKind: "blocked",
+      error: "Requires customization: unfilled placeholder(s): <YOUR_DOMAIN>",
+    });
+    expect(mockCreateSettingsCatalogPolicy).not.toHaveBeenCalled();
+  });
+
+  it("reports already-existing CIS policies as noOp even when the bundled template has placeholders", async () => {
+    const policyName = "[IHD] CIS Customized Existing Policy";
+
+    mockGetCachedTemplates.mockReturnValue([
+      {
+        displayName: policyName,
+        settings: [
+          {
+            settingInstance: {
+              simpleSettingValue: { value: "YOURDOMAIN" },
+            },
+          },
+        ],
+      },
+    ]);
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const result = await executeCISBaselineTask(createTask(policyName), {
+      client: createClient(),
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: false,
+      cachedSettingsCatalogPolicies: [{ id: "existing-custom-id", name: policyName }],
+    });
+
+    expect(result).toMatchObject({
+      success: true,
+      skipped: true,
+      skipKind: "noOp",
+      error: "Already exists",
+    });
+    expect(mockCreateSettingsCatalogPolicy).not.toHaveBeenCalled();
+  });
 });

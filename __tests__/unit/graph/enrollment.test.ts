@@ -170,8 +170,7 @@ describe("lib/graph/enrollment", () => {
     await expect(enrollmentProfileExists(client, autopilotProfile)).resolves.toBe(false);
   });
 
-  it("returns false when device preparation lookup fails", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  it("propagates read errors when device preparation lookup fails", async () => {
     const client = {
       getCollection: vi.fn().mockRejectedValue(new Error("Lookup failed")),
     } as unknown as GraphClient;
@@ -181,11 +180,7 @@ describe("lib/graph/enrollment", () => {
         client,
         makeDevicePreparationProfile({ name: "Broken policy" })
       )
-    ).resolves.toBe(false);
-    expect(errorSpy).toHaveBeenCalledWith(
-      "[DevicePreparation] Error checking if policy exists: Broken policy",
-      expect.any(Error)
-    );
+    ).rejects.toThrow("Lookup failed");
   });
 
   it("finds enrollment objects for delete by normalized name", async () => {
