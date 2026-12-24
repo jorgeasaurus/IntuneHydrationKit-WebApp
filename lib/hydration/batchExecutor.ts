@@ -30,7 +30,11 @@ import { HydrationTask, BatchProgress } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult, CISPolicyType, TenantCacheKey } from "./types";
 import { detectCISPolicyType } from "./policyDetection";
 import { findBaselineMatch, recordBaselineMatch } from "./baselineEvidence";
-import { resolveOIBOrganizationId } from "./templatePlaceholders";
+import {
+  findTemplatePlaceholders,
+  formatUnfilledPlaceholdersSkipReason,
+  resolveOIBOrganizationId,
+} from "./templatePlaceholders";
 import { findExistingFilter, findExistingGroup } from "./existingObjects";
 import { getExistingSkipReason } from "./updateResolver";
 import {
@@ -277,10 +281,11 @@ interface BaselineRequestResult {
   policyType: CISPolicyType;
 }
 
-/** Returned when a policy already exists and should be skipped (not sent to sequential) */
+/** Returned when a policy should be skipped (already exists or requires customization) */
 interface BaselineSkipResult {
   skip: true;
   reason: string;
+  skipKind?: "noOp" | "blocked";
 }
 
 type BaselineBuildResult = BaselineRequestResult | BaselineSkipResult | null;
@@ -373,14 +378,25 @@ async function buildCISBaselineRequestBody(
   task: HydrationTask,
   context: ExecutionContext
 ): Promise<BaselineBuildResult> {
-  const template = findCISBaselineTemplate(task);
-  if (!template) {
+  const rawTemplate = findCISBaselineTemplate(task);
+  if (!rawTemplate) {
     console.log(`[BatchExecutor] No template found for CIS task: "${task.templatePath || task.itemName}"`);
     return null;
   }
 
+  const template = resolveOIBOrganizationId(rawTemplate, context.tenantId);
+
   const policyName = (template.name || template.displayName) as string;
   const policyType = detectCISPolicyType(template as Record<string, unknown>);
+
+  const unfilledPlaceholders = findTemplatePlaceholders(template);
+  if (unfilledPlaceholders.length > 0) {
+    return {
+      skip: true,
+      skipKind: "blocked",
+      reason: formatUnfilledPlaceholdersSkipReason(unfilledPlaceholders),
+    };
+  }
 
   // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
   // SecurityIntent, and V2Compliance
@@ -501,7 +517,7 @@ async function prepareTaskForBatch(
     case "baseline": {
       const baselineResult = await buildBaselineRequestBody(task, context);
       if (!baselineResult) return { type: "sequential" };
-      if ("skip" in baselineResult) return { type: "skip", reason: baselineResult.reason, skipKind: "noOp" };
+      if ("skip" in baselineResult) return { type: "skip", reason: baselineResult.reason, skipKind: baselineResult.skipKind ?? "noOp" };
       body = baselineResult.body;
       endpoint = baselineResult.endpoint;
       break;
@@ -514,7 +530,7 @@ async function prepareTaskForBatch(
         console.log(`[BatchExecutor] CIS task "${task.itemName}" could not be prepared for batch`);
         return { type: "sequential" };
       }
-      if ("skip" in cisResult) return { type: "skip", reason: cisResult.reason, skipKind: "noOp" };
+      if ("skip" in cisResult) return { type: "skip", reason: cisResult.reason, skipKind: cisResult.skipKind ?? "noOp" };
       console.log(`[BatchExecutor] CIS task "${task.itemName}" prepared with endpoint: ${cisResult.endpoint}`);
       body = cisResult.body;
       endpoint = cisResult.endpoint;

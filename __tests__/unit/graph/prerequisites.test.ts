@@ -8,15 +8,19 @@ import {
 } from "@/lib/graph/prerequisites";
 import type { SubscribedSku } from "@/types/prerequisites";
 
-function makeSku(servicePlanNames: string[]): SubscribedSku {
+function makeSku(
+  servicePlanNames: string[],
+  options?: { capabilityStatus?: string; provisioningStatus?: string }
+): SubscribedSku {
   return {
     skuId: `sku-${servicePlanNames.join("-") || "empty"}`,
     skuPartNumber: "TEST_SKU",
-    capabilityStatus: "Enabled",
+    capabilityStatus: options?.capabilityStatus ?? "Enabled",
     servicePlans: servicePlanNames.map((servicePlanName, index) => ({
       servicePlanId: `plan-${index}-${servicePlanName}`,
       servicePlanName,
       appliesTo: "User",
+      provisioningStatus: options?.provisioningStatus ?? "Success",
     })),
   };
 }
@@ -68,7 +72,7 @@ describe("graph/prerequisites", () => {
     expect(result.hasConditionalAccessLicense).toBe(true);
     expect(result.hasPremiumP2License).toBe(true);
     expect(result.hasWindowsDriverUpdateLicense).toBe(true);
-    expect(result.intuneServicePlans).toEqual(["INTUNE_A", "AAD_PREMIUM"]);
+    expect(result.intuneServicePlans).toEqual(["INTUNE_A"]);
     expect(result.conditionalAccessServicePlans).toEqual(["AAD_PREMIUM", "AAD_PREMIUM_P2", "SPE_E3"]);
     expect(result.premiumP2ServicePlans).toEqual(["AAD_PREMIUM_P2"]);
     expect(result.windowsDriverUpdateServicePlans).toEqual([
@@ -76,9 +80,39 @@ describe("graph/prerequisites", () => {
       "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
     ]);
     expect(getCollection).toHaveBeenCalledWith(
-      "/subscribedSkus?$select=skuId,skuPartNumber,servicePlans",
+      "/subscribedSkus?$select=skuId,skuPartNumber,capabilityStatus,servicePlans",
       "beta"
     );
+  });
+
+  it("does not treat Entra ID P1 (AAD_PREMIUM) alone as an Intune license", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const client = {
+      getCollection: vi.fn().mockResolvedValue([makeSku(["AAD_PREMIUM"])]),
+    } as unknown as GraphClient;
+
+    const result = await checkLicenses(client);
+
+    expect(result.hasIntuneLicense).toBe(false);
+    expect(result.intuneServicePlans).toEqual([]);
+    expect(result.hasConditionalAccessLicense).toBe(true);
+  });
+
+  it("ignores suspended or unprovisioned SKUs while allowing Warning grace-period SKUs", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const client = {
+      getCollection: vi.fn().mockResolvedValue([
+        makeSku(["INTUNE_A", "AAD_PREMIUM_P2"], { capabilityStatus: "Suspended" }),
+        makeSku(["INTUNE_A"], { capabilityStatus: "Enabled", provisioningStatus: "Disabled" }),
+        makeSku(["INTUNE_EDU"], { capabilityStatus: "Warning", provisioningStatus: "Success" }),
+      ]),
+    } as unknown as GraphClient;
+
+    const result = await checkLicenses(client);
+
+    expect(result.hasIntuneLicense).toBe(true);
+    expect(result.intuneServicePlans).toEqual(["INTUNE_EDU"]);
+    expect(result.hasPremiumP2License).toBe(false);
   });
 
   it("reports granted and missing delegated scopes from oauth permission grants", async () => {

@@ -104,6 +104,27 @@ describe("WinGet wrapper scripts for a pinned version", () => {
     expect(latest.install).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
     expect(latest.uninstall).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
   });
+
+  it("silences log calls inside Install-WinGetSystemBootstrap and guards winget list with try/catch and exit code", () => {
+    for (const wrapper of [latest.install, latest.uninstall]) {
+      const start = wrapper.indexOf("function Install-WinGetSystemBootstrap {");
+      const end = wrapper.indexOf("if (-not $isSystem) {", start);
+      const bootstrapBody = wrapper.slice(start, end);
+      const logLines = bootstrapBody
+        .split(/\r?\n/)
+        .filter((line) => line.includes("Write-WinGetWrapperLog"));
+      expect(logLines.length).toBeGreaterThan(0);
+      for (const line of logLines) {
+        expect(line.trimStart().startsWith("$null = Write-WinGetWrapperLog")).toBe(true);
+      }
+    }
+
+    for (const detect of [latest.detection, pinned.detection]) {
+      expect(detect).toContain("if ($LASTEXITCODE -eq 0");
+      expect(detect).toContain("falling back to uninstall registry.");
+    }
+    expect(latest.detection).toContain("if ($LASTEXITCODE -eq 0 -and ($installed -match \"(?:^|\\s)$PackageIdentifierPattern(?:\\s|$)\"))");
+  });
 });
 
 const VERSION_PAIRS: Array<[string, string]> = [
@@ -276,6 +297,40 @@ describe.skipIf(!pwshAvailable)(
       );
       expect(errors.trim()).toBe("0");
     }
+  });
+
+  it("matches exact/versioned display names without matching companion apps like WebView2 or Claude Code", () => {
+    const edgeDetect = getWinGetDetectionScript({
+      packageIdentifier: "Microsoft.Edge",
+      displayName: "Microsoft Edge",
+      publisher: "Microsoft Corporation",
+    });
+    const fnStart = edgeDetect.indexOf("function Test-ApplicationDisplayName {");
+    const fnEnd = edgeDetect.indexOf("$registryPaths = @(", fnStart);
+    const fnCode = edgeDetect.slice(fnStart, fnEnd);
+
+    const cases: Array<[string, boolean]> = [
+      ["Microsoft Edge", true],
+      ["Microsoft Edge  ", true],
+      ["Microsoft Edge 130.0.2849.46", true],
+      ["Microsoft Edge (x64)", true],
+      ["Microsoft Edge - x64", true],
+      ["Microsoft Edge x64", true],
+      ["Microsoft Edge WebView2 Runtime", false],
+      ["Microsoft Edge Update", false],
+      ["Microsoft.EdgeWebView2Runtime", false],
+    ];
+
+    const body = [
+      "$PackageIdentifier = 'Microsoft.Edge'",
+      "$DisplayName = 'Microsoft Edge'",
+      fnCode,
+      `$cases = '${JSON.stringify(cases.map(([name]) => name)).replace(/'/g, "''")}' | ConvertFrom-Json`,
+      "$results = foreach ($c in $cases) { [bool](Test-ApplicationDisplayName -InstalledDisplayName $c) }",
+      "ConvertTo-Json -InputObject @($results) -Compress",
+    ].join("\n");
+
+    expect(runPowerShell(body)).toEqual(cases.map(([, expected]) => expected));
   });
 },
 );

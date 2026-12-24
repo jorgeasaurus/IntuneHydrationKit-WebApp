@@ -16,6 +16,7 @@ export interface ServicePlan {
   servicePlanId: string;
   servicePlanName: string;
   appliesTo: string;
+  provisioningStatus?: string;
 }
 
 export interface SubscribedSku {
@@ -76,10 +77,9 @@ export interface PrerequisiteValidationProgress {
  * Intune service plan names that indicate Intune licensing
  */
 export const INTUNE_SERVICE_PLANS = [
-  "INTUNE_A", // Intune for Education
-  "INTUNE_EDU", // Intune for Education (alternate)
+  "INTUNE_A", // Intune Plan 1
+  "INTUNE_EDU", // Intune for Education
   "INTUNE_SMBIZ", // Intune for Small Business
-  "AAD_PREMIUM", // Azure AD Premium (includes Intune)
   "EMSPREMIUM", // Enterprise Mobility + Security E5
 ] as const;
 
