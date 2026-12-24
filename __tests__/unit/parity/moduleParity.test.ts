@@ -128,9 +128,42 @@ describe("license service plan parity with the PowerShell module", () => {
   });
 
   it("matches Test-WindowsDriverUpdateLicense.ps1 driver update service plans", () => {
-    expect(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS).toContain("WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE");
-    expect(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS).toContain("WIN10_PRO_ENT_SUB");
-    expect(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS).toContain("INTUNE_SUITE");
+    expect(sorted(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS)).toEqual(
+      sorted([
+        "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
+        "WIN10_PRO_ENT_SUB",
+        "WIN10_ENT_A3_GOV",
+        "WIN10_ENT_A5_GOV",
+        "WINE5_GCC_COMPAT",
+        "WIN10_VDA_E3",
+        "WIN10_VDA_E5",
+        "WINDOWS_STORE",
+        "SPE_E3",
+        "SPE_E5",
+        "SPE_E3_GOV",
+        "SPE_E5_GOV",
+        "SPE_E3_RPA1",
+        "M365_E3",
+        "M365_E5",
+        "M365EDU_A3_FACULTY",
+        "M365EDU_A3_STUDENT",
+        "M365EDU_A5_FACULTY",
+        "M365EDU_A5_STUDENT",
+        "SPE_E3_USGOV_GCCHIGH",
+        "SPE_E5_USGOV_GCCHIGH",
+        "SPB",
+        "SMB_BUSINESS_PREMIUM",
+        "O365_BUSINESS_PREMIUM",
+        "CPC_E_2C_4GB_64GB",
+        "CPC_E_2C_8GB_128GB",
+        "CPC_E_4C_16GB_128GB",
+        "CPC_E_4C_16GB_256GB",
+        "CPC_E_8C_32GB_128GB",
+        "CPC_E_8C_32GB_256GB",
+        "CPC_E_8C_32GB_512GB",
+        "INTUNE_SUITE",
+      ])
+    );
   });
 
   it("keeps Entra ID P1 and P2 in Conditional Access service plans", () => {

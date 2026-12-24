@@ -67,6 +67,11 @@
         "name": "Autopilot Branding Win32 app",
         "path": "lib/win32/autopilotBrandingPackage.ts",
         "reason": "A web app feature with its own customization dialog."
+      },
+      {
+        "name": "Whitespace-collapsing CIS batch deduplication",
+        "path": "lib/hydration/batchExecutor.ts",
+        "reason": "The web app deduplicates queued CIS batch policies with normalizeName (collapsing extra whitespace to match its existence matcher), whereas the PowerShell module keys on Trim() plus case-insensitive comparison."
       }
     ]
   }
