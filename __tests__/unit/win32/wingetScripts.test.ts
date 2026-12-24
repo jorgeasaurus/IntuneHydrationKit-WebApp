@@ -117,6 +117,7 @@ describe("WinGet wrapper scripts for a pinned version", () => {
       for (const line of logLines) {
         expect(line.trimStart().startsWith("$null = Write-WinGetWrapperLog")).toBe(true);
       }
+      expect(wrapper).toContain("$null = Install-WinGetSystemBootstrap");
     }
 
     for (const detect of [latest.detection, pinned.detection]) {
@@ -172,7 +173,8 @@ function detectionFunctions(minimumVersion: string): string {
 }
 
 // PowerShell startup on the CI runner can exceed the 5 second default.
-describe.skipIf(!pwshAvailable)(
+// Never skip silently on CI if pwsh is missing from the runner image.
+describe.skipIf(!pwshAvailable && !process.env.CI)(
   "version comparison inside the detection script (PowerShell)",
   { timeout: 20_000 },
   () => {
@@ -297,14 +299,15 @@ describe.skipIf(!pwshAvailable)(
             "$t = $null; $e = $null;",
             `$ast = [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$t, [ref]$e);`,
             "$ternary = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.TernaryExpressionAst] }, $true)).Count;",
+            "$nullCond = @($ast.FindAll({ param($n) ($n -is [System.Management.Automation.Language.MemberExpressionAst] -or $n -is [System.Management.Automation.Language.IndexExpressionAst]) -and $n.NullConditional }, $true)).Count;",
             "$ps7Kinds = @('QuestionQuestion','QuestionQuestionEquals','AndAnd','OrOr');",
             "$ps7Tokens = @($t | Where-Object { $_.Kind.ToString() -in $ps7Kinds }).Count;",
-            "Write-Output \"$($e.Count),$ternary,$ps7Tokens\"",
+            "Write-Output \"$($e.Count),$ternary,$nullCond,$ps7Tokens\"",
           ].join(" "),
         ],
         { encoding: "utf8" },
       );
-      expect(output.trim(), `${name} must parse cleanly with zero PS7-only syntax`).toBe("0,0,0");
+      expect(output.trim(), `${name} must parse cleanly with zero PS7-only syntax`).toBe("0,0,0,0");
     }
   });
 

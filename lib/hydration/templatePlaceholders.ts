@@ -1,4 +1,4 @@
-const ORGANIZATION_ID_PLACEHOLDER = "%OrganizationId%";
+const ORGANIZATION_ID_PLACEHOLDER_PATTERN = /%OrganizationId%/gi;
 const ORGANIZATION_ID_LOWER = "%organizationid%";
 
 const ANGLE_BRACKET_YOUR_PATTERN = /<YOUR[^<>]+>/i;
@@ -17,7 +17,7 @@ export function resolveOIBOrganizationId<T>(template: T, tenantId?: string): T {
   const replaceValue = (value: unknown): unknown => {
     if (typeof value === "string") {
       return tenantId
-        ? value.replaceAll(ORGANIZATION_ID_PLACEHOLDER, tenantId)
+        ? value.replace(ORGANIZATION_ID_PLACEHOLDER_PATTERN, () => tenantId)
         : value;
     }
 

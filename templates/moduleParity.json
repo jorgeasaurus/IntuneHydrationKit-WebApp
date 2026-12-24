@@ -36,6 +36,10 @@
       {
         "name": "Store, Microsoft 365, and macOS mobile app templates (Templates/MobileApps, not WinGet)",
         "reason": "The web app offers Win32 apps only (templates/win32Apps.ts). The template sync does not copy Templates/MobileApps (EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)."
+      },
+      {
+        "name": "App Installer bootstrap inside WinGet detection script",
+        "reason": "The web app's WinGet detection script locates winget.exe and falls back to the uninstall registry without downloading App Installer during detection (documented in lib/win32/wingetScripts.ts)."
       }
     ],
     "webAppOnlyFeatures": [

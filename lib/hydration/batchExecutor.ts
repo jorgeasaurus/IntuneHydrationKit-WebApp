@@ -50,7 +50,7 @@ import {
   getLicenseSkipReason,
   getOIBPolicyType,
 } from "./utils";
-import { addHydrationMarker, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
+import { addHydrationMarker, isStrictPrefix, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
 import {
   buildCISDeviceConfigurationPayload,
   buildCISGroupPolicyConfigurationPayload,
@@ -376,7 +376,8 @@ async function buildBaselineRequestBody(
  */
 async function buildCISBaselineRequestBody(
   task: HydrationTask,
-  context: ExecutionContext
+  context: ExecutionContext,
+  seenCisBatchKeys?: Set<string>
 ): Promise<BaselineBuildResult> {
   const rawTemplate = findCISBaselineTemplate(task);
   if (!rawTemplate) {
@@ -446,6 +447,17 @@ async function buildCISBaselineRequestBody(
       return null;
   }
 
+  const dedupName = isStrictPrefix() ? policyName : normalizeName(policyName);
+  const dedupKey = `${endpoint}::${dedupName}`;
+  if (seenCisBatchKeys?.has(dedupKey)) {
+    return {
+      skip: true,
+      skipKind: "noOp",
+      reason: `${policyType} "${policyName}" duplicate template already queued in this run`,
+    };
+  }
+  seenCisBatchKeys?.add(dedupKey);
+
   return { body, endpoint, policyType };
 }
 
@@ -456,7 +468,8 @@ async function buildCISBaselineRequestBody(
 async function prepareTaskForBatch(
   task: HydrationTask,
   context: ExecutionContext,
-  requestId: string
+  requestId: string,
+  seenCisBatchKeys?: Set<string>
 ): Promise<BatchPrepareResult> {
   let body: Record<string, unknown> | null = null;
   let endpoint = "";
@@ -526,7 +539,7 @@ async function prepareTaskForBatch(
 
     case "cisBaseline": {
       console.log(`[BatchExecutor] Preparing CIS task: "${task.itemName}"`);
-      const cisResult = await buildCISBaselineRequestBody(task, context);
+      const cisResult = await buildCISBaselineRequestBody(task, context, seenCisBatchKeys);
       if (!cisResult) {
         console.log(`[BatchExecutor] CIS task "${task.itemName}" could not be prepared for batch`);
         return { type: "sequential" };
@@ -575,6 +588,7 @@ export async function executeTasksInBatches(
   const batchableTasks: PreparedBatchTask[] = [];
   const nonBatchableTasks: HydrationTask[] = [];
   const skippedTasks: { task: HydrationTask; reason: string; skipKind: "noOp" | "blocked" }[] = [];
+  const seenCisBatchKeys = new Set<string>();
 
   // Build a category summary for logging
   const categoryCounts = tasks.reduce((acc, t) => {
@@ -626,7 +640,7 @@ export async function executeTasksInBatches(
     }
 
     console.log(`[BatchExecutor] Preparing task ${i + 1}/${tasks.length}: "${task.itemName}" (${task.category})`);
-    const prepared = await prepareTaskForBatch(task, context, `req-${i}`);
+    const prepared = await prepareTaskForBatch(task, context, `req-${i}`, seenCisBatchKeys);
 
     switch (prepared.type) {
       case "batch":

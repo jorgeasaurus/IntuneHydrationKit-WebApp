@@ -316,7 +316,7 @@ function Get-WinGetExecutablePath {
         return $machineWingetExe
     }
 
-    Install-WinGetSystemBootstrap
+    $null = Install-WinGetSystemBootstrap
     if (Test-WinGetExecutable -Path $machineWingetExe) {
         return $machineWingetExe
     }
