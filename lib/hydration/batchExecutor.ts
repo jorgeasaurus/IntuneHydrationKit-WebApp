@@ -389,6 +389,20 @@ async function buildCISBaselineRequestBody(
   const policyName = (template.name || template.displayName) as string;
   const policyType = detectCISPolicyType(template as Record<string, unknown>);
 
+  // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
+  // SecurityIntent, and V2Compliance
+  if (policyType === "V1Compliance") {
+    return null;
+  }
+
+  // Check if policy already exists in the prefetched tenant cache before placeholder gating
+  // so reruns report already-customized tenant policies as existing rather than blocked.
+  const exists = await policyExistsInCache(policyType as PolicyExistsPolicyType, policyName, context, "[BatchExecutor] CIS");
+  if (exists === undefined) return null;
+  if (exists) {
+    return { skip: true, reason: `${policyType} "${policyName}" already exists` };
+  }
+
   const unfilledPlaceholders = findTemplatePlaceholders(template);
   if (unfilledPlaceholders.length > 0) {
     return {
@@ -396,19 +410,6 @@ async function buildCISBaselineRequestBody(
       skipKind: "blocked",
       reason: formatUnfilledPlaceholdersSkipReason(unfilledPlaceholders),
     };
-  }
-
-  // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
-  // SecurityIntent, and V2Compliance
-  if (policyType === "V1Compliance") {
-    return null;
-  }
-
-  // Check if policy already exists in the prefetched tenant cache
-  const exists = await policyExistsInCache(policyType as PolicyExistsPolicyType, policyName, context, "[BatchExecutor] CIS");
-  if (exists === undefined) return null;
-  if (exists) {
-    return { skip: true, reason: `${policyType} "${policyName}" already exists` };
   }
 
   // Build the appropriate request body

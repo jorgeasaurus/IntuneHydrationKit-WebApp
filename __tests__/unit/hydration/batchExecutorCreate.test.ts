@@ -915,4 +915,52 @@ describe("executeTasksInBatches", () => {
       error: "Requires customization: unfilled placeholder(s): <YOUR_DOMAIN>",
     });
   });
+
+  it("reports already-existing CIS policies as noOp in batch mode even when the template has placeholders", async () => {
+    const existingPolicyName = "[IHD] CIS Customized Existing Batch Policy";
+
+    mockGetAllTemplateCacheKeys.mockReturnValue(["intune-hydration-templates-cisBaseline-default"]);
+    mockGetCachedTemplates.mockImplementation((category?: string) => {
+      if (category === "cisBaseline-default") {
+        return [
+          {
+            name: existingPolicyName,
+            description: "Customized in tenant",
+            settings: [
+              {
+                settingInstance: {
+                  simpleSettingValue: { value: "YOURDOMAIN" },
+                },
+              },
+            ],
+          },
+        ];
+      }
+      return undefined;
+    });
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const task: HydrationTask = {
+      id: "cis-existing-placeholder-1",
+      category: "cisBaseline",
+      operation: "create",
+      itemName: existingPolicyName,
+      status: "pending",
+    };
+    const client = createBatchClient({});
+    const context = createCreateContext(client, {
+      cachedSettingsCatalogPolicies: [{ id: "existing-batch-id", name: existingPolicyName }],
+    });
+
+    const results = await executeTasksInBatches([task], context);
+
+    expect(client.batch).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      expect.objectContaining({
+        skipped: true,
+        skipKind: "noOp",
+        error: expect.stringContaining("already exists"),
+      }),
+    ]);
+  });
 });

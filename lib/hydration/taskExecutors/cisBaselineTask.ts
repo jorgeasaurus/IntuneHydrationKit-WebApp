@@ -64,11 +64,12 @@ export async function executeCISBaselineTask(
 
   if (mode === "create") {
     const unfilledPlaceholders = findTemplatePlaceholders(template);
-    if (unfilledPlaceholders.length > 0) {
+    const placeholderSkipResult = (): ExecutionResult | undefined => {
+      if (unfilledPlaceholders.length === 0) return undefined;
       const reason = formatUnfilledPlaceholdersSkipReason(unfilledPlaceholders);
       console.warn(`[CIS Baseline Task] Skipping "${policyName}" - ${reason}`);
       return { task, success: false, skipped: true, skipKind: "blocked", error: reason };
-    }
+    };
 
     try {
       switch (policyType) {
@@ -77,6 +78,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(groupPolicyConfigurations, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "Group Policy Configuration", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -90,6 +93,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(securityIntents, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "Security Intent", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -108,6 +113,8 @@ export async function executeCISBaselineTask(
           if (existingV2Policy) {
             return alreadyExists(task, "V2 Compliance policy", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -122,6 +129,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(compliancePolicies, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "V1 Compliance policy", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -136,6 +145,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(deviceConfigurations, policyName, (policy) => policy.displayName)) {
             return alreadyExists(task, "Device Configuration", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -151,6 +162,8 @@ export async function executeCISBaselineTask(
           if (findExistingByName(settingsCatalogPolicies, policyName, (policy) => policy.name)) {
             return alreadyExists(task, "Settings Catalog policy", policyName);
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }

@@ -375,4 +375,38 @@ describe("executeCISBaselineTask", () => {
     });
     expect(mockCreateSettingsCatalogPolicy).not.toHaveBeenCalled();
   });
+
+  it("reports already-existing CIS policies as noOp even when the bundled template has placeholders", async () => {
+    const policyName = "[IHD] CIS Customized Existing Policy";
+
+    mockGetCachedTemplates.mockReturnValue([
+      {
+        displayName: policyName,
+        settings: [
+          {
+            settingInstance: {
+              simpleSettingValue: { value: "YOURDOMAIN" },
+            },
+          },
+        ],
+      },
+    ]);
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const result = await executeCISBaselineTask(createTask(policyName), {
+      client: createClient(),
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: false,
+      cachedSettingsCatalogPolicies: [{ id: "existing-custom-id", name: policyName }],
+    });
+
+    expect(result).toMatchObject({
+      success: true,
+      skipped: true,
+      skipKind: "noOp",
+      error: "Already exists",
+    });
+    expect(mockCreateSettingsCatalogPolicy).not.toHaveBeenCalled();
+  });
 });
