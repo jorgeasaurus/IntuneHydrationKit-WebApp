@@ -15,7 +15,9 @@ import { TASK_CATEGORIES } from "@/types/hydration";
 import {
   CONDITIONAL_ACCESS_SERVICE_PLANS,
   INTUNE_SERVICE_PLANS,
+  PREMIUM_P2_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
+  WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
 } from "@/types/prerequisites";
 
 const FIX = "Change the code, or record the difference with a reason in templates/moduleParity.json.";
@@ -102,6 +104,33 @@ describe("license service plan parity with the PowerShell module", () => {
     expect(sorted(INTUNE_SERVICE_PLANS)).toEqual(["EMSPREMIUM", "INTUNE_A", "INTUNE_EDU", "INTUNE_SMBIZ"]);
     expect(INTUNE_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
     expect(INTUNE_SERVICE_PLANS).not.toContain("AAD_PREMIUM_P2");
+  });
+
+  it("matches Get-PremiumP2ServicePlans.ps1 without non-P2 Defender add-ons", () => {
+    expect(sorted(PREMIUM_P2_SERVICE_PLANS)).toEqual(
+      sorted([
+        "AAD_PREMIUM_P2",
+        "SPE_E5",
+        "SPE_E5_GOV",
+        "M365_E5",
+        "SPE_E5_USGOV_GCCHIGH",
+        "INFORMATION_PROTECTION_COMPLIANCE",
+        "M365_E5_SUITE_COMPONENTS",
+        "M365EDU_A5_FACULTY",
+        "M365EDU_A5_STUDENT",
+        "EMSPREMIUM",
+        "EMS",
+        "IDENTITY_THREAT_PROTECTION",
+      ])
+    );
+    expect(PREMIUM_P2_SERVICE_PLANS).not.toContain("ADALLOM_S_STANDALONE");
+    expect(PREMIUM_P2_SERVICE_PLANS).not.toContain("ATA");
+  });
+
+  it("matches Test-WindowsDriverUpdateLicense.ps1 driver update service plans", () => {
+    expect(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS).toContain("WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE");
+    expect(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS).toContain("WIN10_PRO_ENT_SUB");
+    expect(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS).toContain("INTUNE_SUITE");
   });
 
   it("keeps Entra ID P1 and P2 in Conditional Access service plans", () => {

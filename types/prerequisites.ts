@@ -109,12 +109,6 @@ export const PREMIUM_P2_SERVICE_PLANS = [
 
   // Identity & Threat Protection (standalone add-on)
   "IDENTITY_THREAT_PROTECTION", // Microsoft 365 E5 Security
-
-  // Microsoft Defender for Cloud Apps (formerly MCAS)
-  "ADALLOM_S_STANDALONE", // Microsoft Defender for Cloud Apps
-
-  // Azure Advanced Threat Protection (now part of Defender for Identity)
-  "ATA", // Azure ATP
 ] as const;
 
 /**

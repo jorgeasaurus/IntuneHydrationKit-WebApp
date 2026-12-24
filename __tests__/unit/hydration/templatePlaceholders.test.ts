@@ -62,13 +62,14 @@ describe("resolveOIBOrganizationId", () => {
     expect(template.settings[0].value).toBe("%OrganizationId%");
   });
 
-  it("replaces organization IDs in nested payload values", () => {
+  it("replaces organization IDs case-insensitively in nested payload values", () => {
     const resolved = resolveOIBOrganizationId(
-      { settings: [{ value: "%OrganizationId%" }] },
+      { settings: [{ value: "%OrganizationId%" }, { value: "%organizationid%" }] },
       "12345678-1234-1234-1234-123456789abc"
     );
 
     expect(resolved.settings[0].value).toBe("12345678-1234-1234-1234-123456789abc");
+    expect(resolved.settings[1].value).toBe("12345678-1234-1234-1234-123456789abc");
   });
 
   it("resolves every OrganizationId placeholder in the bundled OIB templates", () => {

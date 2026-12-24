@@ -963,4 +963,47 @@ describe("executeTasksInBatches", () => {
       }),
     ]);
   });
+
+  it("deduplicates same-name CIS templates queued from different files within one batch run", async () => {
+    const duplicateName = "[IHD] Smartscreen Enhanced Phishing Protection";
+    const pathA = "4.0 - CIS Benchmarks/Intune Win11/Smartscreen Enhanced Phishing Protection.json";
+    const pathB = "8.0 - Windows 11 Benchmarks/Smartscreen Enhanced Phishing Protection.json";
+
+    mockGetAllTemplateCacheKeys.mockReturnValue(["intune-hydration-templates-cisBaseline-default"]);
+    mockGetCachedTemplates.mockImplementation((category?: string) => {
+      if (category === "cisBaseline-default") {
+        return [
+          { name: duplicateName, description: "Copy A", _cisFilePath: pathA },
+          { name: duplicateName, description: "Copy B", _cisFilePath: pathB },
+        ];
+      }
+      return undefined;
+    });
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const tasks: HydrationTask[] = [
+      { id: "cis-dup-1", category: "cisBaseline", operation: "create", itemName: duplicateName, templatePath: pathA, status: "pending" },
+      { id: "cis-dup-2", category: "cisBaseline", operation: "create", itemName: duplicateName, templatePath: pathB, status: "pending" },
+    ];
+    const client = createBatchClient({
+      batchResult: {
+        responses: [{ id: "req-0", status: 201, body: { id: "cis-created-once" } }],
+      },
+    });
+    const context = createCreateContext(client, { cachedSettingsCatalogPolicies: [] });
+
+    const results = await executeTasksInBatches(tasks, context);
+
+    expect(client.batch).toHaveBeenCalledTimes(1);
+    const batchRequests = client.batch.mock.calls[0][0] as Array<{ body: { name: string } }>;
+    expect(batchRequests).toHaveLength(1);
+    expect(batchRequests[0].body.name).toBe(duplicateName);
+
+    const dupResult = results.find((r) => r.task.id === "cis-dup-2");
+    expect(dupResult).toMatchObject({
+      skipped: true,
+      skipKind: "noOp",
+      error: expect.stringContaining("duplicate template already queued"),
+    });
+  });
 });

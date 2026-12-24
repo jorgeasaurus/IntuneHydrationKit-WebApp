@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(__dirname, "../../..");
@@ -206,43 +207,185 @@ describe("architecture module boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("URL-encodes every dynamic OData $filter interpolation in lib/graph/", () => {
+  it("URL-encodes every dynamic OData $filter expression across lib/", () => {
     const violations: string[] = [];
-    const graphFiles = files.filter((file) => file.startsWith("lib/graph/"));
-    const filterInterpPattern = /\$filter=\$\{([^}]+)\}/g;
+    const libFiles = files.filter((file) => file.startsWith("lib/") && file.endsWith(".ts"));
 
-    for (const file of graphFiles) {
-      const content = fileContents.get(file)!;
-      for (const match of content.matchAll(filterInterpPattern)) {
-        const expr = match[1].trim();
-        if (expr.includes("encodeURIComponent(")) continue;
-        if (/^[A-Za-z_$][\w$]*$/.test(expr)) {
-          const encodedDecl = new RegExp(`(?:const|let)\\s+${expr}\\s*=\\s*encodeURIComponent\\(`);
-          if (encodedDecl.test(content)) continue;
-        }
-        violations.push(`${file} interpolates unencoded OData $filter=\${${expr}}`);
+    const containsEncodeURIComponent = (node: ts.Node): boolean => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "encodeURIComponent"
+      ) {
+        return true;
       }
+      let found = false;
+      ts.forEachChild(node, (child) => {
+        if (!found && containsEncodeURIComponent(child)) found = true;
+      });
+      return found;
+    };
+
+    const isEncodedIdentifierInScope = (name: string, fromNode: ts.Node): boolean => {
+      let current: ts.Node | undefined = fromNode.parent;
+      while (current) {
+        if (ts.isBlock(current) || ts.isSourceFile(current)) {
+          for (const stmt of current.statements) {
+            if (!ts.isVariableStatement(stmt)) continue;
+            for (const decl of stmt.declarationList.declarations) {
+              if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer) {
+                if (containsEncodeURIComponent(decl.initializer)) return true;
+              }
+            }
+          }
+        }
+        current = current.parent;
+      }
+      return false;
+    };
+
+    const isSafeFilterExpr = (expr: ts.Expression): boolean => {
+      if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return true;
+      if (containsEncodeURIComponent(expr)) return true;
+      if (ts.isIdentifier(expr) && isEncodedIdentifierInScope(expr.text, expr)) return true;
+      return false;
+    };
+
+    const FILTER_START_PATTERN = /\$filter=/i;
+
+    for (const file of libFiles) {
+      const content = fileContents.get(file)!;
+      const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+
+      const visit = (node: ts.Node) => {
+        if (ts.isTemplateExpression(node)) {
+          let inFilter = FILTER_START_PATTERN.test(node.head.text);
+          if (inFilter) {
+            const afterFilter = node.head.text.slice(node.head.text.search(FILTER_START_PATTERN) + 8);
+            if (afterFilter.includes("&")) inFilter = false;
+          }
+          for (const span of node.templateSpans) {
+            if (inFilter && !isSafeFilterExpr(span.expression)) {
+              const line = sourceFile.getLineAndCharacterOfPosition(span.expression.getStart(sourceFile)).line + 1;
+              violations.push(`${file}:${line} interpolates unencoded expression into OData $filter=`);
+            }
+            const litText = span.literal.text;
+            if (FILTER_START_PATTERN.test(litText)) {
+              const afterFilter = litText.slice(litText.search(FILTER_START_PATTERN) + 8);
+              inFilter = !afterFilter.includes("&");
+            } else if (inFilter && litText.includes("&")) {
+              inFilter = false;
+            }
+          }
+        } else if (
+          ts.isBinaryExpression(node) &&
+          node.operatorToken.kind === ts.SyntaxKind.PlusToken
+        ) {
+          const leftText = node.left.getText(sourceFile);
+          if (FILTER_START_PATTERN.test(leftText)) {
+            const afterFilter = leftText.slice(leftText.search(FILTER_START_PATTERN) + 8);
+            if (!afterFilter.includes("&") && !isSafeFilterExpr(node.right)) {
+              const line = sourceFile.getLineAndCharacterOfPosition(node.right.getStart(sourceFile)).line + 1;
+              violations.push(`${file}:${line} concatenates unencoded expression into OData $filter=`);
+            }
+          }
+        }
+
+        ts.forEachChild(node, visit);
+      };
+
+      visit(sourceFile);
     }
 
     expect(violations).toEqual([]);
   });
 
-  it("forbids swallowing Graph read errors as null/false inside lib/graph/ lookup helpers", () => {
+  it("forbids swallowing Graph read errors as null/undefined/false/empty array inside lib/graph/ lookup helpers", () => {
     const violations: string[] = [];
-    const graphFiles = files.filter((file) => file.startsWith("lib/graph/"));
-    const lookupFnPattern =
-      /(?:export\s+)?async\s+function\s+(find\w+|get\w+ByName|\w+Exists)\s*\([^)]*\)[^{]*\{([\s\S]*?)\n\}/g;
-    const swallowCatchPattern = /catch\s*(?:\([^)]*\))?\s*\{[\s\S]*?return\s+(?:null|false)\s*;[\s\S]*?\}/;
+    const graphFiles = files.filter((file) => file.startsWith("lib/graph/") && file.endsWith(".ts"));
+    const LOOKUP_NAME_PATTERN = /^(?:find|get|list|fetch|read|check)|Exists$/;
+    // Explicitly documented non-lookup fallbacks
+    const ALLOWLISTED_SWALLOW_FUNCTIONS = new Set([
+      "lib/graph/prerequisites.ts:checkPermissions",
+      "lib/graph/groups.ts:getProvisioningClientServicePrincipalId",
+    ]);
+
+    const isSwallowedReturnValue = (expr: ts.Expression | undefined): boolean => {
+      if (!expr) return true; // bare `return;` -> undefined
+      if (expr.kind === ts.SyntaxKind.NullKeyword || expr.kind === ts.SyntaxKind.FalseKeyword) return true;
+      if (ts.isIdentifier(expr) && expr.text === "undefined") return true;
+      if (ts.isArrayLiteralExpression(expr) && expr.elements.length === 0) return true;
+      return false;
+    };
+
+    const getEnclosingFunctionName = (fn: ts.FunctionLikeDeclaration): string | null => {
+      if (fn.name && ts.isIdentifier(fn.name)) return fn.name.text;
+      if (ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name)) return fn.parent.name.text;
+      return null;
+    };
+
+    const containsSwallowedReturn = (block: ts.Node): boolean => {
+      let found = false;
+      const walk = (n: ts.Node) => {
+        if (found) return;
+        // Do not descend into nested functions
+        if (n !== block && ts.isFunctionLike(n)) return;
+        if (ts.isReturnStatement(n) && isSwallowedReturnValue(n.expression)) {
+          found = true;
+          return;
+        }
+        ts.forEachChild(n, walk);
+      };
+      walk(block);
+      return found;
+    };
 
     for (const file of graphFiles) {
       const content = fileContents.get(file)!;
-      for (const match of content.matchAll(lookupFnPattern)) {
-        const fnName = match[1];
-        const body = match[2];
-        if (swallowCatchPattern.test(body)) {
-          violations.push(`${file}:${fnName} catches errors and returns null/false; let lookup errors propagate`);
+      const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+
+      const visit = (node: ts.Node) => {
+        if (
+          ts.isFunctionDeclaration(node) ||
+          ts.isArrowFunction(node) ||
+          ts.isFunctionExpression(node) ||
+          ts.isMethodDeclaration(node)
+        ) {
+          const fnName = getEnclosingFunctionName(node);
+          if (fnName && LOOKUP_NAME_PATTERN.test(fnName) && !ALLOWLISTED_SWALLOW_FUNCTIONS.has(`${file}:${fnName}`) && node.body) {
+            const inspectLookupBody = (inner: ts.Node) => {
+              if (inner !== node.body && ts.isFunctionLike(inner)) return;
+              if (ts.isCatchClause(inner) && containsSwallowedReturn(inner.block)) {
+                const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
+                violations.push(`${file}:${line} (${fnName}) catches errors and returns null/undefined/false/[]`);
+              }
+              if (
+                ts.isCallExpression(inner) &&
+                ts.isPropertyAccessExpression(inner.expression) &&
+                inner.expression.name.text === "catch" &&
+                inner.arguments.length > 0 &&
+                !inner.expression.expression.getText(sourceFile).endsWith(".json()")
+              ) {
+                const handler = inner.arguments[0];
+                if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) {
+                  const swallows = ts.isBlock(handler.body)
+                    ? containsSwallowedReturn(handler.body)
+                    : isSwallowedReturnValue(handler.body);
+                  if (swallows) {
+                    const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
+                    violations.push(`${file}:${line} (${fnName}) uses .catch() to swallow errors as null/undefined/false/[]`);
+                  }
+                }
+              }
+              ts.forEachChild(inner, inspectLookupBody);
+            };
+            inspectLookupBody(node.body);
+          }
         }
-      }
+        ts.forEachChild(node, visit);
+      };
+
+      visit(sourceFile);
     }
 
     expect(violations).toEqual([]);

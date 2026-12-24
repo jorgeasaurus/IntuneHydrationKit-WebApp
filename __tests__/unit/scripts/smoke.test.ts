@@ -417,7 +417,12 @@ describe("smoke runner", () => {
 
     it("stops with aborted results, like the wizard, when the tenant has no Intune licence", async () => {
       const { result, tenant } = await dryRun(valid, (fake) => {
-        fake.subscribedSkus.splice(0, fake.subscribedSkus.length, { skuId: "sku", skuPartNumber: "AAD_PREMIUM", servicePlans: [{ servicePlanName: "AAD_PREMIUM_P1_ONLY" }] });
+        fake.subscribedSkus.splice(0, fake.subscribedSkus.length, {
+          skuId: "sku",
+          skuPartNumber: "AAD_PREMIUM",
+          capabilityStatus: "Enabled",
+          servicePlans: [{ servicePlanName: "AAD_PREMIUM_P1_ONLY", provisioningStatus: "Success" }],
+        });
       });
       expect(result.exitCode).toBe(1);
       expect(result.results).toMatchObject({ aborted: true, items: [], abortMessage: expect.stringMatching(/^Pre-flight check failed: No Intune license found/) });
