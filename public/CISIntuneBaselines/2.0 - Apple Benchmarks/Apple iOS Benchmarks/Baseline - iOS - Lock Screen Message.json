@@ -59,7 +59,7 @@
                                                                                                               "simpleSettingValue":  {
                                                                                                                                          "@odata.type":  "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
                                                                                                                                          "settingValueTemplateReference":  null,
-                                                                                                                                         "value":  "Iphone van x"
+                                                                                                                                         "value":  "<YOURLOCKSCREENMESSAGE>"
                                                                                                                                      }
                                                                                                           },
                                                                                                           {
@@ -69,7 +69,7 @@
                                                                                                               "simpleSettingValue":  {
                                                                                                                                          "@odata.type":  "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
                                                                                                                                          "settingValueTemplateReference":  null,
-                                                                                                                                         "value":  "Iphone van x"
+                                                                                                                                         "value":  "<YOURLOCKSCREENMESSAGE>"
                                                                                                                                      }
                                                                                                           }
                                                                                                       ]

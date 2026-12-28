@@ -1,5 +1,5 @@
 {
-  "totalFiles": 728,
+  "totalFiles": 724,
   "categories": [
     {
       "id": "cis-android",
@@ -41,7 +41,7 @@
       "folder": "6.0 - Microsoft Endpoint Security Benchmarks",
       "name": "Microsoft Endpoint Security",
       "description": "Endpoint Security antivirus and firewall policies",
-      "count": 60
+      "count": 59
     },
     {
       "id": "cis-visual-studio",
@@ -55,7 +55,7 @@
       "folder": "8.0 - Windows 11 Benchmarks",
       "name": "Windows 11 Benchmarks",
       "description": "Windows 11 BitLocker, Edge, and M365 Apps settings",
-      "count": 58
+      "count": 55
     },
     {
       "id": "cis-cloud-pc",
@@ -2575,10 +2575,6 @@
       "displayName": "Baseline - Intune Security Baseline - Windows 365"
     },
     {
-      "path": "6.0 - Microsoft Endpoint Security Benchmarks/Intune Default Security Baselines/Baseline - Intune Security Baseline - Windows Defender  Security Experience.json",
-      "displayName": "Baseline - Intune Security Baseline - Windows Defender  Security Experience"
-    },
-    {
       "path": "6.0 - Microsoft Endpoint Security Benchmarks/Intune Default Security Baselines/Baseline - Intune Security Baseline -Windows 11.json",
       "displayName": "Baseline - Intune Security Baseline -Windows 11"
     },
@@ -2699,10 +2695,6 @@
       "displayName": "Baseline - Delivery Optimization"
     },
     {
-      "path": "8.0 - Windows 11 Benchmarks/Intune Modern Workplace Windows 11/Baseline - Disable Web Distribution App Installation EU.json",
-      "displayName": "Baseline - Disable Web Distribution App Installation EU"
-    },
-    {
       "path": "8.0 - Windows 11 Benchmarks/Intune Modern Workplace Windows 11/Baseline - Disable Xbox services.json",
       "displayName": "Baseline - Disable Xbox services"
     },
@@ -2759,10 +2751,6 @@
       "displayName": "Baseline - SkipUserStatusPage ESP"
     },
     {
-      "path": "8.0 - Windows 11 Benchmarks/Intune Modern Workplace Windows 11/Baseline - Smartscreen Enhanced Phishing Protection.json",
-      "displayName": "Baseline - Smartscreen Enhanced Phishing Protection"
-    },
-    {
       "path": "8.0 - Windows 11 Benchmarks/Intune Modern Workplace Windows 11/Baseline - SSL Cipher Suite Order.json",
       "displayName": "Baseline - SSL Cipher Suite Order"
     },
@@ -2801,10 +2789,6 @@
     {
       "path": "8.0 - Windows 11 Benchmarks/Intune Modern Workplace Windows 11/Baseline - Windows Subsystem For Linux.json",
       "displayName": "Baseline - Windows Subsystem For Linux"
-    },
-    {
-      "path": "8.0 - Windows 11 Benchmarks/Microsoft Teams/Baseline - AVD - FSLogic Include Teams data.json",
-      "displayName": "Baseline - AVD - FSLogic Include Teams data"
     },
     {
       "path": "8.0 - Windows 11 Benchmarks/Microsoft Teams/Baseline - Teams - Don’t install Microsoft Teams with new installations or updates of Office.json",
