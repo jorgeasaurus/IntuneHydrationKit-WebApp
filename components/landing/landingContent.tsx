@@ -71,7 +71,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   enrollment: 4,
   notification: 1,
   baseline: 102,
-  cisBaseline: 728,
+  cisBaseline: 724,
 } as const satisfies Record<TaskCategory, number>;
 
 export const LANDING_TEMPLATE_TOTAL = Object.values(LANDING_TEMPLATE_COUNTS).reduce(
