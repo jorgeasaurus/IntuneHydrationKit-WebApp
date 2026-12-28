@@ -280,7 +280,92 @@ describe('GraphClient retry policy', () => {
       expect(posts).toBe(1 + MAX_RETRIES)
     })
 
-    it.each([500, 504])('never resends a create on %i even when confirmed absent', async (status) => {
+    it('does not resend a 503 create when the object appears during the backoff', async () => {
+      const events: string[] = []
+      let appeared = false
+      server.use(
+        http.post(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          events.push('post')
+          return HttpResponse.json({ error: { message: 'Busy' } }, { status: 503 })
+        }),
+        http.get(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          events.push('verify')
+          return HttpResponse.json({ value: appeared ? [{ id: 'i-late', displayName: 'Intent' }] : [] })
+        })
+      )
+      const wait = vi.fn(async (_ms: number) => {
+        // The first wait is the backoff. A read before it would not see the object.
+        if (events.at(-1) === 'post') appeared = true
+        events.push('wait')
+        return 'completed' as const
+      })
+      const client = new GraphClient()
+      client.setExecutionControls({ wait })
+
+      await expect(client.post('/deviceManagement/intents', { displayName: 'Intent' })).resolves.toMatchObject({
+        id: 'i-late',
+      })
+      expect(events).toEqual(['post', 'wait', 'wait', 'verify'])
+    })
+
+    it('does not resend a 503 create without a name to verify, and does not read the tenant', async () => {
+      let posts = 0
+      let reads = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          posts++
+          return HttpResponse.json({ error: { message: 'Busy' } }, { status: 503 })
+        }),
+        http.get(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          reads++
+          return HttpResponse.json({ value: [] })
+        })
+      )
+      const { client } = createClient()
+
+      await expect(client.post('/deviceManagement/intents', { description: 'No name' })).rejects.toThrow(
+        OUTCOME_UNKNOWN_UNVERIFIED
+      )
+      expect(posts).toBe(1)
+      expect(reads).toBe(0)
+    })
+
+    it('holds the resend of a verified-absent 503 create while the run is paused', async () => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {
+          posts++
+          return posts === 1
+            ? HttpResponse.json({ error: { message: 'Busy' } }, { status: 503 })
+            : HttpResponse.json({ id: 'i-2' }, { status: 201 })
+        }),
+        http.get(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => HttpResponse.json({ value: [] }))
+      )
+      let resume = () => {}
+      const paused = new Promise<void>((resolve) => { resume = resolve })
+      let reachedCheckpoint = () => {}
+      const checkpoint = new Promise<void>((resolve) => { reachedCheckpoint = resolve })
+      const client = new GraphClient()
+      client.setExecutionControls({
+        wait: async (ms: number) => {
+          if (ms === 0) {
+            reachedCheckpoint()
+            await paused
+          }
+          return 'completed' as const
+        },
+      })
+
+      const create = client.post('/deviceManagement/intents', { displayName: 'Intent' })
+      await checkpoint
+      expect(posts).toBe(1)
+      resume()
+
+      await expect(create).resolves.toEqual({ id: 'i-2' })
+      expect(posts).toBe(2)
+    })
+
+    it.each([500, 502, 504])('never resends a create on %i even when confirmed absent', async (status) => {
       let posts = 0
       server.use(
         http.post(`${GRAPH_BASE}/beta/deviceManagement/intents`, () => {

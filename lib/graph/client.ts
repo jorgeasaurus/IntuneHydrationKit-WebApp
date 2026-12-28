@@ -90,6 +90,45 @@ export function addErrorNote(error: unknown, note: string): Error {
   return result;
 }
 
+/**
+ * True when a create with an unknown outcome can be sent again if the tenant then shows
+ * that the object is absent: a 503 that is not a cancel or sign-in error, with retries
+ * remaining and a name to look for. `retriesUsed` is the number of resends before this error.
+ */
+export function canResendCreateIfAbsent(error: unknown, body: unknown, retriesUsed: number): boolean {
+  return (
+    isVerifiedAbsentRetryableError(error) && retriesUsed < MAX_RETRIES && getCreateName(body) !== undefined
+  );
+}
+
+/** What to do with a create that has an unknown outcome, after the tenant read. */
+export type UnknownCreateDecision =
+  | { action: "recovered"; object: FoundObject }
+  | { action: "resend" }
+  | { action: "fail"; error: Error };
+
+/**
+ * The one rule for a create with an unknown outcome, used by GraphClient.postCreate and by the
+ * batch executor. A resend is safe only if the caller did these steps in this order: wait the
+ * retry backoff, read the tenant, and then check for cancel or pause before the resend. A read
+ * before the wait can miss an object that appears during the wait.
+ */
+export function decideUnknownCreate(create: {
+  error: unknown;
+  body: unknown;
+  retriesUsed: number;
+  /** Result of the tenant read after the backoff. `read: false` means that the tenant could not be read. */
+  tenant: { read: true; found: FoundObject | undefined } | { read: false };
+}): UnknownCreateDecision {
+  const { error, body, retriesUsed, tenant } = create;
+  if (tenant.read && tenant.found) return { action: "recovered", object: tenant.found };
+  if (!tenant.read || !getCreateName(body)) {
+    return { action: "fail", error: addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED) };
+  }
+  if (canResendCreateIfAbsent(error, body, retriesUsed)) return { action: "resend" };
+  return { action: "fail", error: addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND) };
+}
+
 /** True for a Graph 404, or a 400 that says ResourceNotFound. */
 export function isNotFoundError(error: unknown): boolean {
   const { status, message } = (error ?? {}) as { status?: number; message?: string };
@@ -354,8 +393,7 @@ export class GraphClient {
         if (!isOutcomeUnknownError(error)) throw error;
         if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
 
-        const willRetryIfAbsent = isVerifiedAbsentRetryableError(error) && retryCount < MAX_RETRIES;
-        if (willRetryIfAbsent) {
+        if (canResendCreateIfAbsent(error, data, retryCount)) {
           const delay = getRetryDelayMs(retryCount);
           console.warn(
             `[GraphClient] POST ${endpoint} got 503. Waiting ${delay}ms before verifying tenant state... (Attempt ${retryCount + 1}/${MAX_RETRIES})`
@@ -366,29 +404,30 @@ export class GraphClient {
         }
 
         console.warn(`[GraphClient] POST ${endpoint} outcome unknown - looking for the object before any resend`);
-        let found: FoundObject | undefined;
+        let tenant: Parameters<typeof decideUnknownCreate>[0]["tenant"];
         try {
-          [found] = await this.findCreatedObjects(endpoint, [data], version, isCreatedObject);
+          const [found] = await this.findCreatedObjects(endpoint, [data], version, isCreatedObject);
+          tenant = { read: true, found };
         } catch (readError) {
           if (readError instanceof RunCancelledError) throw readError;
           console.warn(`[GraphClient] Could not verify POST ${endpoint}:`, readError);
-          throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
+          tenant = { read: false };
         }
-        if (found) {
-          console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${found.id})`);
-          return { object: found as T, recovered: true };
+
+        const decision = decideUnknownCreate({ error, body: data, retriesUsed: retryCount, tenant });
+        if (decision.action === "recovered") {
+          console.log(`[GraphClient] POST ${endpoint} created the object despite the error (ID: ${decision.object.id})`);
+          return { object: decision.object as T, recovered: true };
         }
-        if (willRetryIfAbsent) {
-          if ((await this.wait(0)) === "cancelled") {
-            throw new RunCancelledError();
-          }
-          retryCount++;
-          console.warn(
-            `[GraphClient] POST ${endpoint} got 503 and was not found in the tenant. Resending... (Attempt ${retryCount}/${MAX_RETRIES})`
-          );
-          continue;
+        if (decision.action === "fail") throw decision.error;
+
+        if ((await this.wait(0)) === "cancelled") {
+          throw new RunCancelledError();
         }
-        throw addErrorNote(error, OUTCOME_UNKNOWN_NOT_FOUND);
+        retryCount++;
+        console.warn(
+          `[GraphClient] POST ${endpoint} got 503 and was not found in the tenant. Resending... (Attempt ${retryCount}/${MAX_RETRIES})`
+        );
       }
     }
   }
