@@ -86,6 +86,46 @@ describe("WinGet wrapper scripts for a pinned version", () => {
     expect(script).toContain("$DisplayName = 'O''Brien Tool'");
     expect(script).toContain("$Publisher = 'O''Brien'");
   });
+
+  it("stages and runs bootstrapped WinGet under Program Files instead of user-writable folders", () => {
+    for (const script of [latest.install, latest.uninstall, latest.detection]) {
+      const start = script.indexOf("function Get-WinGetExecutablePath {");
+      expect(start).toBeGreaterThan(-1);
+      const locatorSection = script.slice(start);
+      const codeLines = locatorSection
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*#/.test(line))
+        .join("\n");
+
+      expect(codeLines).toContain("$machineWingetRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGet'");
+      expect(codeLines).not.toMatch(/ProgramData|GetTempPath|\$env:TEMP|Windows\\Temp/);
+    }
+
+    expect(latest.install).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
+    expect(latest.uninstall).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
+  });
+
+  it("silences log calls inside Install-WinGetSystemBootstrap and guards winget list with try/catch and exit code", () => {
+    for (const wrapper of [latest.install, latest.uninstall]) {
+      const start = wrapper.indexOf("function Install-WinGetSystemBootstrap {");
+      const end = wrapper.indexOf("if (-not $isSystem) {", start);
+      const bootstrapBody = wrapper.slice(start, end);
+      const logLines = bootstrapBody
+        .split(/\r?\n/)
+        .filter((line) => line.includes("Write-WinGetWrapperLog"));
+      expect(logLines.length).toBeGreaterThan(0);
+      for (const line of logLines) {
+        expect(line.trimStart().startsWith("$null = Write-WinGetWrapperLog")).toBe(true);
+      }
+      expect(wrapper).toContain("$null = Install-WinGetSystemBootstrap");
+    }
+
+    for (const detect of [latest.detection, pinned.detection]) {
+      expect(detect).toContain("if ($LASTEXITCODE -eq 0");
+      expect(detect).toContain("falling back to uninstall registry.");
+    }
+    expect(latest.detection).toContain("if ($LASTEXITCODE -eq 0 -and ($installed -match \"(?:^|\\s)$PackageIdentifierPattern(?:\\s|$)\"))");
+  });
 });
 
 const VERSION_PAIRS: Array<[string, string]> = [
@@ -133,7 +173,8 @@ function detectionFunctions(minimumVersion: string): string {
 }
 
 // PowerShell startup on the CI runner can exceed the 5 second default.
-describe.skipIf(!pwshAvailable)(
+// Never skip silently on CI if pwsh is missing from the runner image.
+describe.skipIf(!pwshAvailable && !process.env.CI)(
   "version comparison inside the detection script (PowerShell)",
   { timeout: 20_000 },
   () => {
@@ -207,19 +248,101 @@ describe.skipIf(!pwshAvailable)(
     expect(runPowerShell(body)).toEqual(["8.9.9.1", null, null]);
   });
 
-  it("parses the full pinned detection script without errors", () => {
-    const file = path.join(directory, "Detect-WinGetPackage.ps1");
-    writeFileSync(file, getWinGetDetectionScript(NOTEPAD, "8.9.9"));
-    const errors = execFileSync(
-      "pwsh",
-      [
-        "-NoProfile",
-        "-Command",
-        `$e = $null; [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e) | Out-Null; $e.Count`,
-      ],
-      { encoding: "utf8" },
-    );
-    expect(errors.trim()).toBe("0");
+  it("ignores a winget.exe planted under ProgramData and uses the Program Files copy as SYSTEM", () => {
+    const scripts = getWinGetScripts(NOTEPAD);
+    for (const [label, script, endMarker] of [
+      ["install", scripts.install, "$wingetCommand ="],
+      ["detection", scripts.detection, "function Test-InstalledApplicationRegistry {"],
+    ] as const) {
+      const start = script.indexOf("function Get-WinGetExecutablePath {");
+      const end = script.indexOf(endMarker, start);
+      const fragment = script
+        .slice(start, end)
+        .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\\SYSTEM'", "$true")
+        .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'");
+
+      const sandbox = mkdtempSync(path.join(directory, `decoy-${label}-`));
+      const body = [
+        fragment,
+        `$env:ProgramData = '${path.join(sandbox, "ProgramData").replace(/'/g, "''")}'`,
+        `$env:ProgramW6432 = '${path.join(sandbox, "ProgramFiles").replace(/'/g, "''")}'`,
+        "$planted = Join-Path $env:ProgramData 'Microsoft.DesktopAppInstaller'",
+        "$trusted = Join-Path $env:ProgramW6432 'IntuneHydrationKit' 'WinGet'",
+        "foreach ($folder in @($planted, $trusted)) {",
+        "  $null = New-Item -Path $folder -ItemType Directory -Force",
+        "  Set-Content -Path (Join-Path $folder 'winget.exe') -Value 'stub'",
+        "}",
+        "ConvertTo-Json -InputObject (Get-WinGetExecutablePath) -Compress",
+      ].join("\n");
+
+      expect(runPowerShell(body)).toBe(path.join(sandbox, "ProgramFiles", "IntuneHydrationKit", "WinGet", "winget.exe"));
+    }
+  });
+
+  it("parses the full generated install, uninstall, and latest/pinned detection scripts with Windows PowerShell 5.1 compatibility", () => {
+    const latestScripts = getWinGetScripts(NOTEPAD);
+    const pinned = getWinGetScripts(NOTEPAD, "8.9.9");
+    for (const [name, content] of [
+      ["Install-WinGetPackage.ps1", pinned.install],
+      ["Uninstall-WinGetPackage.ps1", pinned.uninstall],
+      ["Detect-WinGetPackage-Latest.ps1", latestScripts.detection],
+      ["Detect-WinGetPackage-Pinned.ps1", pinned.detection],
+    ] as const) {
+      const file = path.join(directory, name);
+      writeFileSync(file, content);
+      const output = execFileSync(
+        "pwsh",
+        [
+          "-NoProfile",
+          "-Command",
+          [
+            "$t = $null; $e = $null;",
+            `$ast = [System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$t, [ref]$e);`,
+            "$ternary = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.TernaryExpressionAst] }, $true)).Count;",
+            "$nullCond = @($ast.FindAll({ param($n) ($n -is [System.Management.Automation.Language.MemberExpressionAst] -or $n -is [System.Management.Automation.Language.IndexExpressionAst]) -and $n.NullConditional }, $true)).Count;",
+            "$ps7Kinds = @('QuestionQuestion','QuestionQuestionEquals','AndAnd','OrOr');",
+            "$ps7Tokens = @($t | Where-Object { $_.Kind.ToString() -in $ps7Kinds }).Count;",
+            "Write-Output \"$($e.Count),$ternary,$nullCond,$ps7Tokens\"",
+          ].join(" "),
+        ],
+        { encoding: "utf8" },
+      );
+      expect(output.trim(), `${name} must parse cleanly with zero PS7-only syntax`).toBe("0,0,0,0");
+    }
+  });
+
+  it("matches exact/versioned display names without matching companion apps like WebView2 or Claude Code", () => {
+    const edgeDetect = getWinGetDetectionScript({
+      packageIdentifier: "Microsoft.Edge",
+      displayName: "Microsoft Edge",
+      publisher: "Microsoft Corporation",
+    });
+    const fnStart = edgeDetect.indexOf("function Test-ApplicationDisplayName {");
+    const fnEnd = edgeDetect.indexOf("$registryPaths = @(", fnStart);
+    const fnCode = edgeDetect.slice(fnStart, fnEnd);
+
+    const cases: Array<[string, boolean]> = [
+      ["Microsoft Edge", true],
+      ["Microsoft Edge  ", true],
+      ["Microsoft Edge 130.0.2849.46", true],
+      ["Microsoft Edge (x64)", true],
+      ["Microsoft Edge - x64", true],
+      ["Microsoft Edge x64", true],
+      ["Microsoft Edge WebView2 Runtime", false],
+      ["Microsoft Edge Update", false],
+      ["Microsoft.EdgeWebView2Runtime", false],
+    ];
+
+    const body = [
+      "$PackageIdentifier = 'Microsoft.Edge'",
+      "$DisplayName = 'Microsoft Edge'",
+      fnCode,
+      `$cases = '${JSON.stringify(cases.map(([name]) => name)).replace(/'/g, "''")}' | ConvertFrom-Json`,
+      "$results = foreach ($c in $cases) { [bool](Test-ApplicationDisplayName -InstalledDisplayName $c) }",
+      "ConvertTo-Json -InputObject @($results) -Compress",
+    ].join("\n");
+
+    expect(runPowerShell(body)).toEqual(cases.map(([, expected]) => expected));
   });
 },
 );

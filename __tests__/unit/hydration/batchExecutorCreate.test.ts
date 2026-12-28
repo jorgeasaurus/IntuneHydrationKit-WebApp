@@ -835,4 +835,175 @@ describe("executeTasksInBatches", () => {
       expect(request.body.description.endsWith(" - Imported by Intune Hydration Kit")).toBe(true);
     }
   });
+
+  it("substitutes %OrganizationId% and skips unfilled placeholders for CIS batch creates", async () => {
+    const tenantId = "12345678-1234-1234-1234-123456789abc";
+    const orgPolicyName = "[IHD] CIS OneDrive OrgId";
+    const placeholderPolicyName = "[IHD] CIS Unfilled Placeholder";
+
+    mockGetAllTemplateCacheKeys.mockReturnValue(["intune-hydration-templates-cisBaseline-default"]);
+    mockGetCachedTemplates.mockImplementation((category?: string) => {
+      if (category === "cisBaseline-default") {
+        return [
+          {
+            name: orgPolicyName,
+            description: "OneDrive CIS",
+            settings: [
+              {
+                settingInstance: {
+                  simpleSettingValue: { value: "%OrganizationId%" },
+                },
+              },
+            ],
+          },
+          {
+            name: placeholderPolicyName,
+            description: "Needs customization",
+            settings: [
+              {
+                settingInstance: {
+                  simpleSettingValue: { value: "<YOUR_DOMAIN>" },
+                },
+              },
+            ],
+          },
+        ];
+      }
+      return undefined;
+    });
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const tasks: HydrationTask[] = [
+      {
+        id: "cis-org-1",
+        category: "cisBaseline",
+        operation: "create",
+        itemName: orgPolicyName,
+        status: "pending",
+      },
+      {
+        id: "cis-placeholder-1",
+        category: "cisBaseline",
+        operation: "create",
+        itemName: placeholderPolicyName,
+        status: "pending",
+      },
+    ];
+    const client = createBatchClient({
+      batchResult: {
+        responses: [{ id: "req-0", status: 201, body: { id: "cis-org-created" } }],
+      },
+    });
+    const context = createCreateContext(client, {
+      tenantId,
+      cachedSettingsCatalogPolicies: [],
+    });
+
+    const results = await executeTasksInBatches(tasks, context);
+
+    expect(client.batch).toHaveBeenCalledTimes(1);
+    const batchRequests = client.batch.mock.calls[0][0] as Array<{ body: { name: string; settings: Array<{ settingInstance: { simpleSettingValue: { value: string } } }> } }>;
+    expect(batchRequests).toHaveLength(1);
+    expect(batchRequests[0].body.name).toBe(orgPolicyName);
+    expect(batchRequests[0].body.settings[0].settingInstance.simpleSettingValue.value).toBe(tenantId);
+
+    const placeholderResult = results.find((result) => result.task.id === "cis-placeholder-1");
+    expect(placeholderResult).toMatchObject({
+      success: false,
+      skipped: true,
+      skipKind: "blocked",
+      error: "Requires customization: unfilled placeholder(s): <YOUR_DOMAIN>",
+    });
+  });
+
+  it("reports already-existing CIS policies as noOp in batch mode even when the template has placeholders", async () => {
+    const existingPolicyName = "[IHD] CIS Customized Existing Batch Policy";
+
+    mockGetAllTemplateCacheKeys.mockReturnValue(["intune-hydration-templates-cisBaseline-default"]);
+    mockGetCachedTemplates.mockImplementation((category?: string) => {
+      if (category === "cisBaseline-default") {
+        return [
+          {
+            name: existingPolicyName,
+            description: "Customized in tenant",
+            settings: [
+              {
+                settingInstance: {
+                  simpleSettingValue: { value: "YOURDOMAIN" },
+                },
+              },
+            ],
+          },
+        ];
+      }
+      return undefined;
+    });
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const task: HydrationTask = {
+      id: "cis-existing-placeholder-1",
+      category: "cisBaseline",
+      operation: "create",
+      itemName: existingPolicyName,
+      status: "pending",
+    };
+    const client = createBatchClient({});
+    const context = createCreateContext(client, {
+      cachedSettingsCatalogPolicies: [{ id: "existing-batch-id", name: existingPolicyName }],
+    });
+
+    const results = await executeTasksInBatches([task], context);
+
+    expect(client.batch).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      expect.objectContaining({
+        skipped: true,
+        skipKind: "noOp",
+        error: expect.stringContaining("already exists"),
+      }),
+    ]);
+  });
+
+  it("deduplicates same-name CIS templates queued from different files within one batch run", async () => {
+    const duplicateName = "[IHD] Smartscreen Enhanced Phishing Protection";
+    const pathA = "4.0 - CIS Benchmarks/Intune Win11/Smartscreen Enhanced Phishing Protection.json";
+    const pathB = "8.0 - Windows 11 Benchmarks/Smartscreen Enhanced Phishing Protection.json";
+
+    mockGetAllTemplateCacheKeys.mockReturnValue(["intune-hydration-templates-cisBaseline-default"]);
+    mockGetCachedTemplates.mockImplementation((category?: string) => {
+      if (category === "cisBaseline-default") {
+        return [
+          { name: duplicateName, description: "Copy A", _cisFilePath: pathA },
+          { name: duplicateName, description: "Copy B", _cisFilePath: pathB },
+        ];
+      }
+      return undefined;
+    });
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const tasks: HydrationTask[] = [
+      { id: "cis-dup-1", category: "cisBaseline", operation: "create", itemName: duplicateName, templatePath: pathA, status: "pending" },
+      { id: "cis-dup-2", category: "cisBaseline", operation: "create", itemName: duplicateName, templatePath: pathB, status: "pending" },
+    ];
+    const client = createBatchClient({
+      batchResult: {
+        responses: [{ id: "req-0", status: 201, body: { id: "cis-created-once" } }],
+      },
+    });
+    const context = createCreateContext(client, { cachedSettingsCatalogPolicies: [] });
+
+    const results = await executeTasksInBatches(tasks, context);
+
+    expect(client.batch).toHaveBeenCalledTimes(1);
+    const batchRequests = client.batch.mock.calls[0][0] as Array<{ body: { name: string } }>;
+    expect(batchRequests).toHaveLength(1);
+    expect(batchRequests[0].body.name).toBe(duplicateName);
+
+    const dupResult = results.find((r) => r.task.id === "cis-dup-2");
+    expect(dupResult).toMatchObject({
+      skipped: true,
+      skipKind: "noOp",
+      error: expect.stringContaining("duplicate template already queued"),
+    });
+  });
 });

@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **One rule for sending a create again after HTTP 503** - `GraphClient.postCreate` and the batch executor now use the same function (`decideUnknownCreate`) to decide if a create with an unknown outcome can be sent again: only a 503, with retries remaining, a name to look for, and a tenant read after the backoff that found nothing. A batch create without a name no longer waits for the backoff before it fails. `templates/moduleParity.json` records that the PowerShell module never retries a create after a 5xx response.
 - **Hydration marker separator for filters, compliance policies, app protection, Baseline and CIS policies** - The marker is appended with `" - "` like groups. Autopilot profiles keep a plain space because Graph rejects hyphens there. Objects created earlier with a space are still recognized.
 - **Autopilot device preparation group marker separator** - Groups created through `lib/graph/groups.ts`, including groups loaded from bundled templates, now use `" - "` before the hydration marker. Groups created earlier with a space before the marker are still recognized.
 - **CIS Group Policy OData bind properties** - CIS Group Policy Configuration payloads keep `definition@odata.bind` and `presentation@odata.bind` inside `definitionValues` and `presentationValues`. `cleanPolicyRecursively` now keeps every `*@odata.bind` key at any depth to match the PowerShell module.

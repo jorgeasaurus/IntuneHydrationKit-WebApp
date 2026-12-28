@@ -63,7 +63,7 @@
                                                                                                  "simpleSettingValue":  {
                                                                                                                             "@odata.type":  "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
                                                                                                                             "settingValueTemplateReference":  null,
-                                                                                                                            "value":  "\u003cYOURTENANTID\u003e"
+                                                                                                                            "value":  "%OrganizationId%"
                                                                                                                         }
                                                                                              }
                                                                                          ]

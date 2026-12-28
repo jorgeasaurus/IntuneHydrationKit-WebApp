@@ -21,9 +21,15 @@ function Get-WinGetExecutablePath {
     [CmdletBinding()]
     param()
 
-    $programDataRoot = if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { 'C:\ProgramData' } else { $env:ProgramData }
-    $programDataWingetRoot = Join-Path -Path $programDataRoot -ChildPath 'Microsoft.DesktopAppInstaller'
-    $programDataWingetExe = Join-Path -Path $programDataWingetRoot -ChildPath 'winget.exe'
+    # SYSTEM runs winget.exe and the VC++ installer from here, so the folder must not be writable by
+    # standard users. ProgramData and Windows\Temp let them create folders; Program Files does not.
+    # ProgramW6432 is the 64-bit Program Files when a 32-bit host runs the script.
+    $programFilesRoot = @($env:ProgramW6432, $env:ProgramFiles, 'C:\Program Files') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -First 1
+    $hydrationRoot = Join-Path -Path $programFilesRoot -ChildPath 'IntuneHydrationKit'
+    $machineWingetRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGet'
+    $machineWingetExe = Join-Path -Path $machineWingetRoot -ChildPath 'winget.exe'
     $isSystem = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\SYSTEM'
 
     function Test-WinGetExecutable {
@@ -87,15 +93,15 @@ function Get-WinGetExecutablePath {
             return $userWingetExe
         }
 
-        if (Test-WinGetExecutable -Path $programDataWingetExe) {
-            return $programDataWingetExe
+        if (Test-WinGetExecutable -Path $machineWingetExe) {
+            return $machineWingetExe
         }
 
         return $null
     }
 
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     return $null
@@ -135,17 +141,24 @@ function Test-InstalledApplicationRegistry {
             $namePatterns += $DisplayName
         }
 
+        $normalizedInstalledName = $InstalledDisplayName.Trim()
+
         foreach ($namePattern in $namePatterns) {
             if ([string]::IsNullOrWhiteSpace($namePattern)) {
                 continue
             }
 
-            if ($InstalledDisplayName.Equals($namePattern, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $normalizedPattern = $namePattern.Trim()
+
+            if ($normalizedInstalledName.Equals($normalizedPattern, [System.StringComparison]::OrdinalIgnoreCase)) {
                 return $true
             }
 
-            if ($InstalledDisplayName.StartsWith($namePattern, [System.StringComparison]::OrdinalIgnoreCase)) {
-                return $true
+            if ($normalizedInstalledName.StartsWith($normalizedPattern, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $suffix = $normalizedInstalledName.Substring($normalizedPattern.Length)
+                if ($suffix -match '^(?:\s+\(|\s+(?:v|ver(?:sion)?|release)?\s*\d|\s+-\s+(?:v?\d|x64|x86|arm64|64-bit|32-bit)\b|\s+(?:x64|x86|arm64|64-bit|32-bit)\s*$)') {
+                    return $true
+                }
             }
         }
 
@@ -179,13 +192,20 @@ function Test-InstalledApplicationRegistry {
     return $false
 }
 
-$Winget = Get-WinGetExecutablePath
-$installed = if (-not [string]::IsNullOrWhiteSpace($Winget)) {
-    & $Winget list --id "$PackageIdentifier" --exact --accept-source-agreements 2>&1
-} else {
-    @()
+$wingetDetected = $false
+try {
+    $Winget = Get-WinGetExecutablePath
+    if (-not [string]::IsNullOrWhiteSpace($Winget)) {
+        $installed = & $Winget list --id "$PackageIdentifier" --exact --accept-source-agreements 2>&1
+        if ($LASTEXITCODE -eq 0 -and ($installed -match "(?:^|\s)$PackageIdentifierPattern(?:\s|$)")) {
+            $wingetDetected = $true
+        }
+    }
+} catch {
+    Write-WinGetDetectionLog -Message "WinGet detection unavailable ($($_.Exception.Message)); falling back to uninstall registry." -Level 'WARN'
 }
-if ($installed -match $PackageIdentifierPattern) {
+
+if ($wingetDetected) {
     Write-Output "$PackageIdentifier is installed"
     exit 0
 } elseif (Test-InstalledApplicationRegistry) {

@@ -12,7 +12,13 @@ import { REQUIRED_SCOPES } from "@/lib/auth/msalConfig";
 import moduleContract from "@/templates/generated/moduleContract.json";
 import moduleParity from "@/templates/moduleParity.json";
 import { TASK_CATEGORIES } from "@/types/hydration";
-import { REQUIRED_GRAPH_SCOPES } from "@/types/prerequisites";
+import {
+  CONDITIONAL_ACCESS_SERVICE_PLANS,
+  INTUNE_SERVICE_PLANS,
+  PREMIUM_P2_SERVICE_PLANS,
+  REQUIRED_GRAPH_SCOPES,
+  WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
+} from "@/types/prerequisites";
 
 const FIX = "Change the code, or record the difference with a reason in templates/moduleParity.json.";
 const differences = moduleParity.intentionalDifferences;
@@ -90,5 +96,78 @@ describe("intentional differences", () => {
     const gone = differences.webAppOnlyFeatures.filter((feature) => !existsSync(path.join(process.cwd(), feature.path)));
 
     expect(gone.map((feature) => feature.name), "Remove these entries from templates/moduleParity.json or correct their path").toEqual([]);
+  });
+});
+
+describe("license service plan parity with the PowerShell module", () => {
+  it("matches Test-IntunePrerequisites.ps1 Intune service plans without Entra ID P1/P2", () => {
+    expect(sorted(INTUNE_SERVICE_PLANS)).toEqual(["EMSPREMIUM", "INTUNE_A", "INTUNE_EDU", "INTUNE_SMBIZ"]);
+    expect(INTUNE_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
+    expect(INTUNE_SERVICE_PLANS).not.toContain("AAD_PREMIUM_P2");
+  });
+
+  it("matches Get-PremiumP2ServicePlans.ps1 without non-P2 Defender add-ons", () => {
+    expect(sorted(PREMIUM_P2_SERVICE_PLANS)).toEqual(
+      sorted([
+        "AAD_PREMIUM_P2",
+        "SPE_E5",
+        "SPE_E5_GOV",
+        "M365_E5",
+        "SPE_E5_USGOV_GCCHIGH",
+        "INFORMATION_PROTECTION_COMPLIANCE",
+        "M365_E5_SUITE_COMPONENTS",
+        "M365EDU_A5_FACULTY",
+        "M365EDU_A5_STUDENT",
+        "EMSPREMIUM",
+        "EMS",
+        "IDENTITY_THREAT_PROTECTION",
+      ])
+    );
+    expect(PREMIUM_P2_SERVICE_PLANS).not.toContain("ADALLOM_S_STANDALONE");
+    expect(PREMIUM_P2_SERVICE_PLANS).not.toContain("ATA");
+  });
+
+  it("matches Test-WindowsDriverUpdateLicense.ps1 driver update service plans", () => {
+    expect(sorted(WINDOWS_DRIVER_UPDATE_SERVICE_PLANS)).toEqual(
+      sorted([
+        "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
+        "WIN10_PRO_ENT_SUB",
+        "WIN10_ENT_A3_GOV",
+        "WIN10_ENT_A5_GOV",
+        "WINE5_GCC_COMPAT",
+        "WIN10_VDA_E3",
+        "WIN10_VDA_E5",
+        "WINDOWS_STORE",
+        "SPE_E3",
+        "SPE_E5",
+        "SPE_E3_GOV",
+        "SPE_E5_GOV",
+        "SPE_E3_RPA1",
+        "M365_E3",
+        "M365_E5",
+        "M365EDU_A3_FACULTY",
+        "M365EDU_A3_STUDENT",
+        "M365EDU_A5_FACULTY",
+        "M365EDU_A5_STUDENT",
+        "SPE_E3_USGOV_GCCHIGH",
+        "SPE_E5_USGOV_GCCHIGH",
+        "SPB",
+        "SMB_BUSINESS_PREMIUM",
+        "O365_BUSINESS_PREMIUM",
+        "CPC_E_2C_4GB_64GB",
+        "CPC_E_2C_8GB_128GB",
+        "CPC_E_4C_16GB_128GB",
+        "CPC_E_4C_16GB_256GB",
+        "CPC_E_8C_32GB_128GB",
+        "CPC_E_8C_32GB_256GB",
+        "CPC_E_8C_32GB_512GB",
+        "INTUNE_SUITE",
+      ])
+    );
+  });
+
+  it("keeps Entra ID P1 and P2 in Conditional Access service plans", () => {
+    expect(CONDITIONAL_ACCESS_SERVICE_PLANS).toContain("AAD_PREMIUM");
+    expect(CONDITIONAL_ACCESS_SERVICE_PLANS).toContain("AAD_PREMIUM_P2");
   });
 });

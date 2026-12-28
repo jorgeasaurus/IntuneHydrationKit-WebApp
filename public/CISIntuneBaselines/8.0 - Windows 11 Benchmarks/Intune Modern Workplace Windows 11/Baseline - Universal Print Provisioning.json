@@ -62,7 +62,7 @@
                                                                                                               "simpleSettingValue":  {
                                                                                                                                          "@odata.type":  "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
                                                                                                                                          "settingValueTemplateReference":  null,
-                                                                                                                                         "value":  "3519500f-f971-4afa-a014-32d4cd5aad0e"
+                                                                                                                                         "value":  "<YOURPRINTERCLOUDDEVICEID>"
                                                                                                                                      }
                                                                                                           },
                                                                                                           {
@@ -86,7 +86,7 @@
                                                                                                               "simpleSettingValue":  {
                                                                                                                                          "@odata.type":  "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
                                                                                                                                          "settingValueTemplateReference":  null,
-                                                                                                                                         "value":  "Azure Printer"
+                                                                                                                                         "value":  "<YOURPRINTERNAME>"
                                                                                                                                      }
                                                                                                           },
                                                                                                           {
@@ -96,7 +96,7 @@
                                                                                                               "simpleSettingValue":  {
                                                                                                                                          "@odata.type":  "#microsoft.graph.deviceManagementConfigurationStringSettingValue",
                                                                                                                                          "settingValueTemplateReference":  null,
-                                                                                                                                         "value":  "c03d7dec-dddf-468c-bfaf-448aad73af12"
+                                                                                                                                         "value":  "<YOURPRINTERSHAREDID>"
                                                                                                                                      }
                                                                                                           }
                                                                                                       ]

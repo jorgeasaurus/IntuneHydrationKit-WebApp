@@ -36,6 +36,10 @@
       {
         "name": "Store, Microsoft 365, and macOS mobile app templates (Templates/MobileApps, not WinGet)",
         "reason": "The web app offers Win32 apps only (templates/win32Apps.ts). The template sync does not copy Templates/MobileApps (EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)."
+      },
+      {
+        "name": "App Installer bootstrap inside WinGet detection script",
+        "reason": "The web app's WinGet detection script locates winget.exe and falls back to the uninstall registry without downloading App Installer during detection (documented in lib/win32/wingetScripts.ts)."
       }
     ],
     "webAppOnlyFeatures": [
@@ -63,6 +67,16 @@
         "name": "Autopilot Branding Win32 app",
         "path": "lib/win32/autopilotBrandingPackage.ts",
         "reason": "A web app feature with its own customization dialog."
+      },
+      {
+        "name": "Whitespace-collapsing CIS batch deduplication",
+        "path": "lib/hydration/batchExecutor.ts",
+        "reason": "The web app deduplicates queued CIS batch policies with normalizeName (collapsing extra whitespace to match its existence matcher), whereas the PowerShell module keys on Trim() plus case-insensitive comparison."
+      },
+      {
+        "name": "Create (POST) resend after HTTP 503",
+        "path": "lib/graph/client.ts",
+        "reason": "The web app sends a create again after a 503 with Retry-After, or after a 503 without it once a tenant read that follows the retry backoff shows that the object is absent (decideUnknownCreate). The PowerShell module never retries a POST after a 5xx response, because the outcome is unknown and it does not read the tenant to check (Invoke-HydrationGraphRequest, Test-HydrationBatchStatusRetryable)."
       }
     ]
   }

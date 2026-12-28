@@ -186,9 +186,15 @@ const WINGET_LOCATOR_PREAMBLE = `function Get-WinGetExecutablePath {
     [CmdletBinding()]
     param()
 
-    $programDataRoot = if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { 'C:\\ProgramData' } else { $env:ProgramData }
-    $programDataWingetRoot = Join-Path -Path $programDataRoot -ChildPath 'Microsoft.DesktopAppInstaller'
-    $programDataWingetExe = Join-Path -Path $programDataWingetRoot -ChildPath 'winget.exe'
+    # SYSTEM runs winget.exe and the VC++ installer from here, so the folder must not be writable by
+    # standard users. ProgramData and Windows\\Temp let them create folders; Program Files does not.
+    # ProgramW6432 is the 64-bit Program Files when a 32-bit host runs the script.
+    $programFilesRoot = @($env:ProgramW6432, $env:ProgramFiles, 'C:\\Program Files') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -First 1
+    $hydrationRoot = Join-Path -Path $programFilesRoot -ChildPath 'IntuneHydrationKit'
+    $machineWingetRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGet'
+    $machineWingetExe = Join-Path -Path $machineWingetRoot -ChildPath 'winget.exe'
     $isSystem = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\\SYSTEM'
 
     function Test-WinGetExecutable {
@@ -296,18 +302,13 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             Invoke-WebRequest @downloadParams
         }
 
-        $tempRoot = [System.IO.Path]::GetTempPath()
-        if ([string]::IsNullOrWhiteSpace($tempRoot)) {
-            $tempRoot = if ([string]::IsNullOrWhiteSpace($env:TEMP)) { 'C:\\Windows\\Temp' } else { $env:TEMP }
-        }
-
-        $stagingRoot = Join-Path -Path $tempRoot -ChildPath 'IntuneHydrationKit-WinGetBootstrap'
+        $stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'
         $bundlePath = Join-Path -Path $stagingRoot -ChildPath 'Microsoft.DesktopAppInstaller.msixbundle'
         $bundleExtractPath = Join-Path -Path $stagingRoot -ChildPath 'bundle'
         $msixExtractPath = Join-Path -Path $stagingRoot -ChildPath 'appinstaller'
         $vcRedistPath = Join-Path -Path $stagingRoot -ChildPath 'vc_redist.x64.exe'
 
-        ${logFunctionName} -Message '${bootstrapMessage}'
+        $null = ${logFunctionName} -Message '${bootstrapMessage}'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -322,23 +323,23 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
         try {
             Invoke-WinGetBootstrapDownload -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vcRedistPath
             $vcRedist = Start-Process -FilePath $vcRedistPath -ArgumentList '/q /norestart' -Wait -PassThru
-            ${logFunctionName} -Message "VC++ bootstrap exited with code $($vcRedist.ExitCode)."
+            $null = ${logFunctionName} -Message "VC++ bootstrap exited with code $($vcRedist.ExitCode)."
         } catch {
-            ${logFunctionName} -Message "VC++ bootstrap failed: $($_.Exception.Message)" -Level 'WARN'
+            $null = ${logFunctionName} -Message "VC++ bootstrap failed: $($_.Exception.Message)" -Level 'WARN'
         }
 
         Invoke-WinGetBootstrapDownload -Uri 'https://aka.ms/getwinget' -OutFile $bundlePath
         [System.IO.Compression.ZipFile]::ExtractToDirectory($bundlePath, $bundleExtractPath)
         $msixPath = Get-AppInstallerMsixPath -Path $bundleExtractPath
 
-        if (Test-Path -Path $programDataWingetRoot) {
-            Remove-Item -Path $programDataWingetRoot -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -Path $machineWingetRoot) {
+            Remove-Item -Path $machineWingetRoot -Recurse -Force -ErrorAction SilentlyContinue
         }
 
-        $null = New-Item -Path $programDataWingetRoot -ItemType Directory -Force
+        $null = New-Item -Path $machineWingetRoot -ItemType Directory -Force
         [System.IO.Compression.ZipFile]::ExtractToDirectory($msixPath.FullName, $msixExtractPath)
-        Copy-Item -Path (Join-Path -Path $msixExtractPath -ChildPath '*') -Destination $programDataWingetRoot -Recurse -Force
-        ${logFunctionName} -Message "Bootstrapped WinGet to '$programDataWingetRoot'."
+        Copy-Item -Path (Join-Path -Path $msixExtractPath -ChildPath '*') -Destination $machineWingetRoot -Recurse -Force
+        $null = ${logFunctionName} -Message "Bootstrapped WinGet to '$machineWingetRoot'."
     }
 
     if (-not $isSystem) {
@@ -347,20 +348,20 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             return $userWingetExe
         }
 
-        if (Test-WinGetExecutable -Path $programDataWingetExe) {
-            return $programDataWingetExe
+        if (Test-WinGetExecutable -Path $machineWingetExe) {
+            return $machineWingetExe
         }
 
         throw 'winget.exe could not be located for this user context. Ensure App Installer is installed for the signed-in user or pre-bootstrap WinGet in SYSTEM context.'
     }
 
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
-    Install-WinGetSystemBootstrap
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    $null = Install-WinGetSystemBootstrap
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     throw 'winget.exe could not be located or bootstrapped successfully for this context.'
@@ -436,15 +437,15 @@ const DETECTION_WINGET_PATH_FRAGMENT = `${WINGET_LOCATOR_PREAMBLE}
             return $userWingetExe
         }
 
-        if (Test-WinGetExecutable -Path $programDataWingetExe) {
-            return $programDataWingetExe
+        if (Test-WinGetExecutable -Path $machineWingetExe) {
+            return $machineWingetExe
         }
 
         return $null
     }
 
-    if (Test-WinGetExecutable -Path $programDataWingetExe) {
-        return $programDataWingetExe
+    if (Test-WinGetExecutable -Path $machineWingetExe) {
+        return $machineWingetExe
     }
 
     return $null
@@ -485,17 +486,24 @@ const DETECTION_REGISTRY_FUNCTION_START = `function Test-InstalledApplicationReg
             $namePatterns += $DisplayName
         }
 
+        $normalizedInstalledName = $InstalledDisplayName.Trim()
+
         foreach ($namePattern in $namePatterns) {
             if ([string]::IsNullOrWhiteSpace($namePattern)) {
                 continue
             }
 
-            if ($InstalledDisplayName.Equals($namePattern, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $normalizedPattern = $namePattern.Trim()
+
+            if ($normalizedInstalledName.Equals($normalizedPattern, [System.StringComparison]::OrdinalIgnoreCase)) {
                 return $true
             }
 
-            if ($InstalledDisplayName.StartsWith($namePattern, [System.StringComparison]::OrdinalIgnoreCase)) {
-                return $true
+            if ($normalizedInstalledName.StartsWith($normalizedPattern, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $suffix = $normalizedInstalledName.Substring($normalizedPattern.Length)
+                if ($suffix -match '^(?:\\s+\\(|\\s+(?:v|ver(?:sion)?|release)?\\s*\\d|\\s+-\\s+(?:v?\\d|x64|x86|arm64|64-bit|32-bit)\\b|\\s+(?:x64|x86|arm64|64-bit|32-bit)\\s*$)') {
+                    return $true
+                }
             }
         }
 
@@ -530,13 +538,20 @@ const DETECTION_REGISTRY_FUNCTION_END = `            }
 }`;
 
 /** The detection result for an app that is not pinned to a version. */
-const DETECTION_LATEST_TAIL = `$Winget = Get-WinGetExecutablePath
-$installed = if (-not [string]::IsNullOrWhiteSpace($Winget)) {
-    & $Winget list --id "$PackageIdentifier" --exact --accept-source-agreements 2>&1
-} else {
-    @()
+const DETECTION_LATEST_TAIL = `$wingetDetected = $false
+try {
+    $Winget = Get-WinGetExecutablePath
+    if (-not [string]::IsNullOrWhiteSpace($Winget)) {
+        $installed = & $Winget list --id "$PackageIdentifier" --exact --accept-source-agreements 2>&1
+        if ($LASTEXITCODE -eq 0 -and ($installed -match "(?:^|\\s)$PackageIdentifierPattern(?:\\s|$)")) {
+            $wingetDetected = $true
+        }
+    }
+} catch {
+    Write-WinGetDetectionLog -Message "WinGet detection unavailable ($($_.Exception.Message)); falling back to uninstall registry." -Level 'WARN'
 }
-if ($installed -match $PackageIdentifierPattern) {
+
+if ($wingetDetected) {
     Write-Output "$PackageIdentifier is installed"
     exit 0
 } elseif (Test-InstalledApplicationRegistry) {
@@ -697,13 +712,19 @@ const PINNED_REGISTRY_MATCH = `                if (Test-WinGetVersionAtLeast -Ve
 const LATEST_REGISTRY_MATCH = `                Write-WinGetDetectionLog -Message "Detected '$($application.DisplayName)' from uninstall registry."
                 return $true`;
 
-const PINNED_TAIL = `$Winget = Get-WinGetExecutablePath
-$installed = if (-not [string]::IsNullOrWhiteSpace($Winget)) {
-    & $Winget list --id "$PackageIdentifier" --exact --accept-source-agreements 2>&1
-} else {
-    @()
+const PINNED_TAIL = `$listedVersion = $null
+try {
+    $Winget = Get-WinGetExecutablePath
+    if (-not [string]::IsNullOrWhiteSpace($Winget)) {
+        $installed = & $Winget list --id "$PackageIdentifier" --exact --accept-source-agreements 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $listedVersion = Get-WinGetListedVersion -Output $installed
+        }
+    }
+} catch {
+    Write-WinGetDetectionLog -Message "WinGet detection unavailable ($($_.Exception.Message)); falling back to uninstall registry." -Level 'WARN'
 }
-$listedVersion = Get-WinGetListedVersion -Output $installed
+
 if (Test-WinGetVersionAtLeast -Version $listedVersion) {
     Write-Output "$PackageIdentifier $listedVersion is installed ($MinimumVersion or newer)"
     exit 0

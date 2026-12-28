@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(__dirname, "../../..");
@@ -203,6 +204,231 @@ describe("architecture module boundaries", () => {
         violations.push(`${file} uses deprecated btoa(unescape(...)); use utf8ToBase64`);
       }
     }
+    expect(violations).toEqual([]);
+  });
+
+  it("URL-encodes every dynamic OData $filter expression across lib/", () => {
+    const violations: string[] = [];
+    const libFiles = files.filter((file) => file.startsWith("lib/") && file.endsWith(".ts"));
+
+    const unwrapExpr = (node: ts.Expression): ts.Expression => {
+      let current = node;
+      while (
+        ts.isParenthesizedExpression(current) ||
+        ts.isAsExpression(current) ||
+        ts.isTypeAssertionExpression(current) ||
+        ts.isNonNullExpression(current) ||
+        ts.isSatisfiesExpression(current)
+      ) {
+        current = current.expression;
+      }
+      return current;
+    };
+
+    const isDirectEncodeURIComponent = (node: ts.Expression): boolean => {
+      const expr = unwrapExpr(node);
+      return (
+        ts.isCallExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === "encodeURIComponent"
+      );
+    };
+
+    const bindingNamesInPattern = (binding: ts.BindingName): string[] => {
+      if (ts.isIdentifier(binding)) return [binding.text];
+      const names: string[] = [];
+      for (const el of binding.elements) {
+        if (ts.isBindingElement(el)) names.push(...bindingNamesInPattern(el.name));
+      }
+      return names;
+    };
+
+    const isEncodedConstIdentifierInScope = (name: string, fromNode: ts.Node): boolean => {
+      let current: ts.Node | undefined = fromNode.parent;
+      while (current) {
+        // Check parameters on enclosing function-likes (nearest binding wins -> shadows outer const)
+        if (ts.isFunctionLike(current)) {
+          for (const param of current.parameters) {
+            if (bindingNamesInPattern(param.name).includes(name)) return false;
+          }
+        }
+        // Check catch variable binding
+        if (ts.isCatchClause(current) && current.variableDeclaration) {
+          if (bindingNamesInPattern(current.variableDeclaration.name).includes(name)) return false;
+        }
+        // Check loop initializer bindings (for / for..of / for..in)
+        if (
+          (ts.isForOfStatement(current) || ts.isForInStatement(current) || ts.isForStatement(current)) &&
+          current.initializer &&
+          ts.isVariableDeclarationList(current.initializer)
+        ) {
+          for (const decl of current.initializer.declarations) {
+            if (bindingNamesInPattern(decl.name).includes(name)) return false;
+          }
+        }
+        // Check statements in block or source file (nearest declaration wins; must be const initialized from encodeURIComponent)
+        if (ts.isBlock(current) || ts.isSourceFile(current)) {
+          for (const stmt of current.statements) {
+            if (stmt.pos >= fromNode.pos) continue;
+            if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === name) return false;
+            if (!ts.isVariableStatement(stmt)) continue;
+            const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
+            for (const decl of stmt.declarationList.declarations) {
+              const bound = bindingNamesInPattern(decl.name);
+              if (!bound.includes(name)) continue;
+              if (
+                isConst &&
+                ts.isIdentifier(decl.name) &&
+                decl.initializer &&
+                isDirectEncodeURIComponent(decl.initializer)
+              ) {
+                return true;
+              }
+              return false;
+            }
+          }
+        }
+        current = current.parent;
+      }
+      return false;
+    };
+
+    const isSafeFilterExpr = (node: ts.Expression): boolean => {
+      const expr = unwrapExpr(node);
+      if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return true;
+      if (isDirectEncodeURIComponent(expr)) return true;
+      if (ts.isIdentifier(expr) && isEncodedConstIdentifierInScope(expr.text, expr)) return true;
+      return false;
+    };
+
+    const FILTER_START_PATTERN = /\$filter=/i;
+
+    for (const file of libFiles) {
+      const content = fileContents.get(file)!;
+      const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+
+      const visit = (node: ts.Node) => {
+        if (ts.isTemplateExpression(node)) {
+          let inFilter = FILTER_START_PATTERN.test(node.head.text);
+          if (inFilter) {
+            const afterFilter = node.head.text.slice(node.head.text.search(FILTER_START_PATTERN) + 8);
+            if (afterFilter.includes("&")) inFilter = false;
+          }
+          for (const span of node.templateSpans) {
+            if (inFilter && !isSafeFilterExpr(span.expression)) {
+              const line = sourceFile.getLineAndCharacterOfPosition(span.expression.getStart(sourceFile)).line + 1;
+              violations.push(`${file}:${line} interpolates unencoded expression into OData $filter=`);
+            }
+            const litText = span.literal.text;
+            if (FILTER_START_PATTERN.test(litText)) {
+              const afterFilter = litText.slice(litText.search(FILTER_START_PATTERN) + 8);
+              inFilter = !afterFilter.includes("&");
+            } else if (inFilter && litText.includes("&")) {
+              inFilter = false;
+            }
+          }
+        } else if (
+          ts.isBinaryExpression(node) &&
+          node.operatorToken.kind === ts.SyntaxKind.PlusToken
+        ) {
+          const leftText = node.left.getText(sourceFile);
+          if (FILTER_START_PATTERN.test(leftText)) {
+            const afterFilter = leftText.slice(leftText.search(FILTER_START_PATTERN) + 8);
+            if (!afterFilter.includes("&") && !isSafeFilterExpr(node.right)) {
+              const line = sourceFile.getLineAndCharacterOfPosition(node.right.getStart(sourceFile)).line + 1;
+              violations.push(`${file}:${line} concatenates unencoded expression into OData $filter=`);
+            }
+          }
+        }
+
+        ts.forEachChild(node, visit);
+      };
+
+      visit(sourceFile);
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids swallowing Graph read errors inside lib/graph/ lookup helpers", () => {
+    const violations: string[] = [];
+    const graphFiles = files.filter((file) => file.startsWith("lib/graph/") && file.endsWith(".ts"));
+    const LOOKUP_NAME_PATTERN = /^(?:find|get|list|fetch|read|check)|Exists$/;
+    // Explicitly documented non-lookup helpers whose catch clauses intentionally do not end with throw
+    const ALLOWLISTED_SWALLOW_FUNCTIONS = new Set([
+      "lib/graph/client.ts:getHeaders",
+      "lib/graph/prerequisites.ts:checkPermissions",
+      "lib/graph/groups.ts:getProvisioningClientServicePrincipalId",
+    ]);
+
+    const getEnclosingFunctionName = (fn: ts.FunctionLikeDeclaration): string | null => {
+      if (fn.name && ts.isIdentifier(fn.name)) return fn.name.text;
+      if (ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name)) return fn.parent.name.text;
+      if (ts.isPropertyAssignment(fn.parent) && (ts.isIdentifier(fn.parent.name) || ts.isStringLiteral(fn.parent.name))) {
+        return fn.parent.name.text;
+      }
+      return null;
+    };
+
+    const statementEndsWithThrow = (stmt: ts.Statement): boolean => {
+      if (ts.isThrowStatement(stmt)) return true;
+      if (ts.isBlock(stmt)) return blockEndsWithThrow(stmt);
+      if (ts.isIfStatement(stmt) && stmt.elseStatement) {
+        return statementEndsWithThrow(stmt.thenStatement) && statementEndsWithThrow(stmt.elseStatement);
+      }
+      return false;
+    };
+
+    const blockEndsWithThrow = (block: ts.Block): boolean => {
+      if (block.statements.length === 0) return false;
+      return statementEndsWithThrow(block.statements[block.statements.length - 1]);
+    };
+
+    for (const file of graphFiles) {
+      const content = fileContents.get(file)!;
+      const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
+
+      const visit = (node: ts.Node) => {
+        if (
+          ts.isFunctionDeclaration(node) ||
+          ts.isArrowFunction(node) ||
+          ts.isFunctionExpression(node) ||
+          ts.isMethodDeclaration(node)
+        ) {
+          const fnName = getEnclosingFunctionName(node);
+          if (fnName && LOOKUP_NAME_PATTERN.test(fnName) && !ALLOWLISTED_SWALLOW_FUNCTIONS.has(`${file}:${fnName}`) && node.body) {
+            const inspectLookupBody = (inner: ts.Node) => {
+              if (ts.isCatchClause(inner) && !blockEndsWithThrow(inner.block)) {
+                const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
+                violations.push(`${file}:${line} (${fnName}) catch block does not end with throw`);
+              }
+              if (
+                ts.isCallExpression(inner) &&
+                ts.isPropertyAccessExpression(inner.expression) &&
+                inner.expression.name.text === "catch" &&
+                inner.arguments.length > 0 &&
+                !inner.expression.expression.getText(sourceFile).endsWith(".json()")
+              ) {
+                const handler = inner.arguments[0];
+                if (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) {
+                  const rethrows = ts.isBlock(handler.body) && blockEndsWithThrow(handler.body);
+                  if (!rethrows) {
+                    const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
+                    violations.push(`${file}:${line} (${fnName}) .catch() handler does not end with throw`);
+                  }
+                }
+              }
+              ts.forEachChild(inner, inspectLookupBody);
+            };
+            inspectLookupBody(node.body);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+
+      visit(sourceFile);
+    }
+
     expect(violations).toEqual([]);
   });
 });

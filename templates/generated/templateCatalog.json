@@ -135,7 +135,7 @@
     "Notifications/First-Warning.json"
   ],
   "cisBaseline": {
-    "totalFiles": 728,
+    "totalFiles": 724,
     "categories": [
       {
         "id": "cis-android",
@@ -171,7 +171,7 @@
         "id": "cis-endpoint-security",
         "name": "Microsoft Endpoint Security",
         "description": "Endpoint Security antivirus and firewall policies",
-        "count": 60
+        "count": 59
       },
       {
         "id": "cis-visual-studio",
@@ -183,7 +183,7 @@
         "id": "cis-windows-11",
         "name": "Windows 11 Benchmarks",
         "description": "Windows 11 BitLocker, Edge, and M365 Apps settings",
-        "count": 58
+        "count": 55
       },
       {
         "id": "cis-cloud-pc",

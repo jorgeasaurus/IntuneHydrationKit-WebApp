@@ -6,7 +6,6 @@
 
 import { GraphClient } from "./client";
 import { HYDRATION_MARKER, IMPORT_PREFIX, hasHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
-import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
 
 const AUTOPILOT_PATH = "/deviceManagement/windowsAutopilotDeploymentProfiles";
 const ESP_PATH = "/deviceManagement/deviceEnrollmentConfigurations";
@@ -256,18 +255,11 @@ async function findDevicePreparationPolicyByName(
   client: GraphClient,
   name: string
 ): Promise<DevicePreparationPolicySummary | null> {
-  try {
-    const policies = await client.getCollection<DevicePreparationPolicySummary>(
-      `${CONFIG_POLICIES_PATH}?$select=id,name,description`
-    );
-    return policies.find((policy) => isRunVisibleName(policy.name) && isEnrollmentName(policy.name, name)) || null;
-  } catch (error) {
-    if (isRunCancelledError(error) || isAuthSessionError(error)) {
-      throw error;
-    }
-    console.error(`[DevicePreparation] Error checking if policy exists: ${name}`, error);
-    return null;
-  }
+  // Let read errors propagate so callers do not create a duplicate when the tenant cannot be read.
+  const policies = await client.getCollection<DevicePreparationPolicySummary>(
+    `${CONFIG_POLICIES_PATH}?$select=id,name,description`
+  );
+  return policies.find((policy) => isRunVisibleName(policy.name) && isEnrollmentName(policy.name, name)) || null;
 }
 
 /**

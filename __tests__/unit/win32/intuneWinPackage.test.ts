@@ -93,6 +93,7 @@ describe("readIntuneWinPackage", () => {
     expect(detectionScript).toContain("Test-InstalledApplicationRegistry");
     expect(detectionScript).not.toContain("Install-WinGetSystemBootstrap");
     expect(detectionScript).not.toContain("Invoke-WebRequest");
-    expect(detectionScript).toContain("$installed = if (-not [string]::IsNullOrWhiteSpace($Winget))");
+    expect(detectionScript).toContain("$wingetDetected = $false");
+    expect(detectionScript).toContain("if ($LASTEXITCODE -eq 0 -and ($installed -match \"(?:^|\\s)$PackageIdentifierPattern(?:\\s|$)\"))");
   });
 });
