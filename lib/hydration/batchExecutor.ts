@@ -16,14 +16,13 @@ import {
   getRetryAfterFromBatchResponse,
 } from "@/lib/graph/batch";
 import type { ApiVersion } from "@/lib/graph/batch";
-import { FoundObject, OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED, addErrorNote, getCreateName } from "@/lib/graph/client";
+import { FoundObject, canResendCreateIfAbsent, decideUnknownCreate } from "@/lib/graph/client";
 import {
   MAX_RETRIES,
   getErrorRetryAfterMs,
   getRetryDelayMs,
   isOutcomeUnknownError,
   isRunCancelledError,
-  isVerifiedAbsentRetryableError,
 } from "@/lib/utils/retry";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { HydrationTask, BatchProgress } from "@/types/hydration";
@@ -868,7 +867,7 @@ async function executeBatchGroup(
             context,
             version,
             results,
-            false
+            MAX_RETRIES // No resend: the whole batch request failed.
           );
           if (outcome.status === "cancelled") {
             markPreparedTasksCancelled(remainingTasks, results, context);
@@ -977,7 +976,7 @@ async function executeBatchGroup(
       const deferred503s: UnknownCreateOutcome[] = [];
       const terminalUnknowns: UnknownCreateOutcome[] = [];
       for (const entry of unknownOutcomes) {
-        if (retryCount < MAX_RETRIES && isVerifiedAbsentRetryableError(entry.error)) {
+        if (canResendCreateIfAbsent(entry.error, entry.item.request.body, retryCount)) {
           deferred503s.push(entry);
         } else {
           terminalUnknowns.push(entry);
@@ -990,7 +989,7 @@ async function executeBatchGroup(
           context,
           version,
           results,
-          false
+          retryCount
         );
         if (outcome.status === "cancelled") {
           markPreparedTasksCancelled(
@@ -1005,7 +1004,8 @@ async function executeBatchGroup(
       }
 
       if (pendingRetry.length > 0 || deferred503s.length > 0) {
-        const delay = getRetryDelayMs(retryCount, retryAfterMs);
+        const retriesUsed = retryCount;
+        const delay = getRetryDelayMs(retriesUsed, retryAfterMs);
         retryCount++;
         const waitingCount = pendingRetry.length + deferred503s.length;
         console.log(`[BatchExecutor] ${waitingCount} responses need retry or verification (attempt ${retryCount}/${MAX_RETRIES}), waiting ${delay}ms`);
@@ -1035,7 +1035,7 @@ async function executeBatchGroup(
             context,
             version,
             results,
-            true
+            retriesUsed
           );
           if (outcome.status === "cancelled") {
             markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
@@ -1137,17 +1137,16 @@ interface UnknownCreateOutcome {
 /**
  * Find out which creates with an unknown outcome made an object. The tenant collection
  * of each endpoint is read once, and objects are matched by the name in the request body.
- * A found object is a success with its ID. When a 503 create is confirmed absent in the
- * tenant and retries remain (`canResend`), it is returned in `resend` for another attempt.
- * Every other create that is not found, cannot be verified, or has exhausted retries
- * fails with an "Outcome unknown" message.
+ * decideUnknownCreate then gives the result: a found object is a success with its ID, a create
+ * that can be sent again is returned in `resend`, and every other create fails with an
+ * "Outcome unknown" message. `retriesUsed` is the number of resends before these errors.
  */
 async function resolveUnknownCreateOutcomes(
   entries: UnknownCreateOutcome[],
   context: ExecutionContext,
   version: ApiVersion,
   results: ExecutionResult[],
-  canResend: boolean
+  retriesUsed: number
 ): Promise<{ status: "completed" | "cancelled"; resend: PreparedBatchTask[] }> {
   const byEndpoint = new Map<string, UnknownCreateOutcome[]>();
   for (const entry of entries) {
@@ -1177,8 +1176,14 @@ async function resolveUnknownCreateOutcomes(
     }
 
     group.forEach(({ item, error }, entryIndex) => {
-      const object = found?.[entryIndex];
-      if (object) {
+      const decision = decideUnknownCreate({
+        error,
+        body: item.request.body,
+        retriesUsed,
+        tenant: found ? { read: true, found: found[entryIndex] } : { read: false },
+      });
+      if (decision.action === "recovered") {
+        const { object } = decision;
         console.log(`[BatchExecutor] "${item.task.itemName}" was created despite the error (ID: ${object.id})`);
         item.task.status = "success";
         item.task.endTime = new Date();
@@ -1188,14 +1193,12 @@ async function resolveUnknownCreateOutcomes(
         updateCacheAfterCreate(item, { id: item.request.id, status: 201, body: object }, context);
         return;
       }
-      const verifiable = getCreateName(item.request.body) !== undefined;
-      if (found && verifiable && canResend && isVerifiedAbsentRetryableError(error)) {
+      if (decision.action === "resend") {
         console.log(`[BatchExecutor] "${item.task.itemName}" got 503 and was not found in the tenant -- queued for retry`);
         resend.push(item);
         return;
       }
-      const note = found && verifiable ? OUTCOME_UNKNOWN_NOT_FOUND : OUTCOME_UNKNOWN_UNVERIFIED;
-      failPreparedTask(item, addErrorNote(error, note).message, results, context, getGraphErrorInfo(error));
+      failPreparedTask(item, decision.error.message, results, context, getGraphErrorInfo(error));
     });
   }
   return { status: "completed", resend };

@@ -299,6 +299,82 @@ describe("batch create resilience", () => {
       expect(batch.mock.calls[1][0]).toEqual([expect.objectContaining({ id: "req-0" })]);
     });
 
+    it("waits for a sibling 429 Retry-After, verifies, checks for pause, and then resends both items", async () => {
+      const events: string[] = [];
+      let batchCalls = 0;
+      const batch = vi.fn().mockImplementation(async () => {
+        batchCalls++;
+        events.push(`batch:${batchCalls}`);
+        if (batchCalls === 1) {
+          return {
+            responses: [
+              { id: "req-0", status: 429, headers: { "Retry-After": "12" }, body: { error: { message: "Throttled" } } },
+              { id: "req-1", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+            ],
+          };
+        }
+        return { responses: [created("0", GROUP_NAMES[0]), created("1", GROUP_NAMES[1])] };
+      });
+      const findCreatedObjects = vi.fn().mockImplementation(async () => {
+        events.push("verify");
+        return [undefined];
+      });
+      mockSleepWithExecutionControl.mockImplementation(async (ms: number) => {
+        events.push(`sleep:${ms}`);
+        return "completed";
+      });
+      mockWaitWhilePaused.mockImplementation(async () => {
+        events.push("checkpoint");
+        return "resumed";
+      });
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0), task(1)], context);
+
+      expect(results.map((r) => r.success)).toEqual([true, true]);
+      const afterFirstBatch = events.slice(events.indexOf("batch:1"));
+      expect(afterFirstBatch.slice(0, 4)).toEqual(["batch:1", "sleep:12000", "verify", "checkpoint"]);
+      expect(afterFirstBatch.at(-1)).toBe("batch:2");
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1);
+      expect(batch.mock.calls[1][0].map(({ id }: { id: string }) => id).sort()).toEqual(["req-0", "req-1"]);
+    });
+
+    it("fails a 503 item without a name to verify and does not resend it", async () => {
+      const batch = vi.fn().mockImplementation(async (requests: Array<{ body: Record<string, unknown> }>) => {
+        delete requests[0].body.displayName;
+        return {
+          responses: [
+            { id: "req-0", status: 503, headers: {}, body: { error: { code: "UnknownError", message: "UnknownError" } } },
+          ],
+        };
+      });
+      const findCreatedObjects = vi.fn().mockResolvedValue([undefined]);
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_UNVERIFIED) }),
+      ]);
+    });
+
+    it.each([500, 502])("never resends a %i item even when confirmed absent", async (status) => {
+      const batch = vi.fn().mockResolvedValue({
+        responses: [{ id: "req-0", status, headers: {}, body: { error: { message: "Server error" } } }],
+      });
+      const findCreatedObjects = vi.fn().mockResolvedValue([undefined]);
+      const context = createContext({ batch, findCreatedObjects });
+
+      const results = await executeTasksInBatches([task(0)], context);
+
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(findCreatedObjects).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_NOT_FOUND) }),
+      ]);
+    });
+
     it("cancels pending 429 and verified-absent 503 retries when cancelled during post-backoff verification", async () => {
       let cancelled = false;
       const batch = vi.fn().mockResolvedValue({
