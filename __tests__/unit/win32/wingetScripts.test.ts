@@ -165,6 +165,15 @@ describe("WinGet wrapper scripts for a pinned version", () => {
     }
   });
 
+  it("downloads without a progress bar, which slows Windows PowerShell 5.1", () => {
+    for (const script of [latest.install, latest.uninstall]) {
+      const start = script.indexOf("function Invoke-WinGetBootstrapDownload {");
+      const body = script.slice(start, script.indexOf("Invoke-WebRequest @downloadParams", start));
+      expect(start).toBeGreaterThan(-1);
+      expect(body).toContain("$ProgressPreference = 'SilentlyContinue'");
+    }
+  });
+
   it("silences log calls inside Install-WinGetSystemBootstrap and guards winget list with try/catch and exit code", () => {
     for (const wrapper of [latest.install, latest.uninstall]) {
       const start = wrapper.indexOf("function Install-WinGetSystemBootstrap {");
