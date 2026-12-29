@@ -144,6 +144,7 @@ describe("WinGet wrapper scripts for a pinned version", () => {
     for (const script of [latest.install, latest.uninstall]) {
       const steps = [
         "$lockStream = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')",
+        "Protect-WinGetBootstrapLock -Path $lockPath",
         "if (Test-WinGetExecutable -Path $machineWingetExe) {",
         "-OutFile $vcRedistPath",
         "Assert-MicrosoftSignature -Path $vcRedistPath",
