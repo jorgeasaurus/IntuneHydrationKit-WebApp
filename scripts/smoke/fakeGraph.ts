@@ -139,6 +139,13 @@ export interface FakeGraphTenant {
   exportState(): FakeTenantState;
 }
 
+/** The 200 answer of Intune for the device group of a device preparation policy, also when it rejects the group. */
+function targetResult(targetId: unknown, targetValidationErrorCode: string, validationSucceeded: boolean): FakeResponse {
+  const status = { targetId, targetValidationErrorCode, validationSucceeded };
+  return { status: 200, body: { validationSucceeded, enrollmentTimeDeviceMembershipTargetValidationStatuses: [status] } };
+}
+const rejectedTarget = (targetId: unknown) => targetResult(targetId, "securityGroupNotFound", false);
+
 /** The Intune 400 that refuses a second content version of an app without a committed version. */
 const CONTENT_NOT_COMMITTED_MESSAGE = "The mobile app content cannot be updated before the first content version is committed.";
 /** The Intune 400 that refuses a renewUpload after a failed renewal. */
@@ -204,6 +211,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
   const stagedBlocks = new Map<string, Uint8Array>();
   const contentVersionsByApp = new Map<string, number>();
   const uploadsByAppName = new Map<string, number>();
+  const targetAttemptsByGroup = new Map<string, number>();
   let nextSeed = state?.nextSeed ?? 1;
   let nextNew = state?.nextNew ?? 1;
 
@@ -215,7 +223,10 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
     );
   }
 
-  /** The device group of a device preparation policy. Like Graph, the read is a GET and the write is a POST. */
+  /**
+   * The device group of a device preparation policy. As in a live tenant, Intune does not find a group that
+   * the run created until the third request. Like Graph, the read is a GET and the write is a POST.
+   */
   function handleDevicePreparationTarget(method: string, [, policyId, action]: string[], body: unknown): FakeResponse {
     if (method !== (action === "set" ? "POST" : "GET")) {
       return { status: 400, body: { error: { code: "BadRequest", message: "No method match route template" } } };
@@ -226,19 +237,16 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
       const { enrollmentTimeDeviceMembershipTargets: targets } = body as {
         enrollmentTimeDeviceMembershipTargets: Array<{ targetId: string }>;
       };
-      policy.deviceGroupId = targets[0].targetId;
+      const { targetId } = targets[0];
+      const attempts = (targetAttemptsByGroup.get(targetId) ?? 0) + 1;
+      targetAttemptsByGroup.set(targetId, attempts);
+      if (!seeded.has(targetId) && attempts < 3) return rejectedTarget(targetId);
+      policy.deviceGroupId = targetId;
     }
     const targetId = policy.deviceGroupId;
     if (!targetId) return { status: 200, body: { validationSucceeded: true, enrollmentTimeDeviceMembershipTargetValidationStatuses: [] } };
-    const validationSucceeded = objects["/groups"].some((group) => group.id === targetId);
-    const targetValidationErrorCode = validationSucceeded ? "unknown" : "securityGroupNotFound";
-    return {
-      status: 200,
-      body: {
-        validationSucceeded,
-        enrollmentTimeDeviceMembershipTargetValidationStatuses: [{ targetId, targetValidationErrorCode, validationSucceeded }],
-      },
-    };
+    if (!objects["/groups"].some((group) => group.id === targetId)) return rejectedTarget(targetId);
+    return targetResult(targetId, "unknown", true);
   }
 
   /** contentVersions, files, a file read and commit, on an app that exists. */

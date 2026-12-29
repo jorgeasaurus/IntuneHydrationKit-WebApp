@@ -25,7 +25,7 @@ import { getCachedTemplates } from "@/lib/templates/loader";
 import { hasHydrationMarker, isRunVisibleName } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { getGraphErrorInfo } from "../graphError";
-import { hasODataUnsafeChars } from "../utils";
+import { emitStatus, hasODataUnsafeChars } from "../utils";
 
 function findEnrollmentTemplate(itemName: string): EnrollmentProfile | undefined {
   const cached = getCachedTemplates("enrollment");
@@ -86,7 +86,9 @@ async function linkDevicePreparationGroup(
   try {
     const group = await findDevicePreparationGroup(context.client, groupName, context.cachedIntuneGroups);
     if (!group?.id) return fail(`device preparation group "${groupName}" was not found for assignment`);
-    await setDevicePreparationTarget(context.client, policyId, group.id);
+    await setDevicePreparationTarget(context.client, policyId, group.id, (delayMs) =>
+      emitStatus(context, `Intune does not know the new group "${groupName}" yet. Trying again in ${delayMs / 1000} seconds...`, "progress", "execute")
+    );
   } catch (error) {
     // Also for a cancelled run: a cancelled task would hide that the policy exists.
     return fail(`failed to assign group "${groupName}": ${getMessage(error)}`, error);

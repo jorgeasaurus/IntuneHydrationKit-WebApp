@@ -5,7 +5,7 @@
 
 import type { DeviceGroup } from "@/types/graph";
 import { addImportPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
-import { isRetryableError } from "@/lib/utils/retry";
+import { RunCancelledError, isRetryableError } from "@/lib/utils/retry";
 import { isNotFoundError, type GraphClient } from "./client";
 
 const USER_DRIVEN_POLICY_NAME = "Windows Autopilot device preparation - User Driven";
@@ -73,8 +73,17 @@ export async function hasValidDevicePreparationTarget(client: GraphClient, polic
   return results.some((result) => result.enrollmentTimeDeviceMembershipTargets?.some((target) => Boolean(target.targetId)));
 }
 
-/** Set the group of the policy. Throws when Graph refuses the request or Intune does not accept the group. */
-export async function setDevicePreparationTarget(client: GraphClient, policyId: string, groupId: string): Promise<void> {
+/**
+ * Validation errors that a new group gives until it, and its owner, have replicated to Intune.
+ * Graph sends them in a 200 response, so the retry rule of the client does not see them.
+ */
+const REPLICATION_ERROR_CODES = new Set(["securityGroupNotFound", "firstPartyAppNotAnOwner"]);
+
+/** Waits before each retry of a group that Intune does not know yet: 2 minutes in total. */
+const REPLICATION_DELAYS_MS = [5_000, 10_000, 15_000, 30_000, 30_000, 30_000];
+
+/** Send the group one time. Returns the validation error codes, or undefined when Intune accepted the group. */
+async function trySetTarget(client: GraphClient, policyId: string, groupId: string): Promise<string[] | undefined> {
   // Setting the same group again has the same result. Graph can answer 404 for a new policy or group for some seconds.
   const response = await client.postAction<unknown>(
     targetPath(policyId, "set"),
@@ -84,7 +93,26 @@ export async function setDevicePreparationTarget(client: GraphClient, policyId: 
   );
   const results = getTargetResults(response);
   const failed = results.flatMap(getStatuses).filter((status) => status.validationSucceeded === false);
-  if (failed.length === 0 && !results.some((result) => result.validationSucceeded === false)) return;
-  const codes = failed.map((status) => status.targetValidationErrorCode).filter(Boolean).join(", ");
-  throw new Error(`Intune did not accept the group: ${codes || "target validation failed"}`);
+  if (failed.length === 0 && !results.some((result) => result.validationSucceeded === false)) return undefined;
+  return failed.flatMap((status) => status.targetValidationErrorCode || []);
+}
+
+/**
+ * Set the group of the policy. A group that Intune does not know yet is sent again after a wait.
+ * Throws when Graph refuses the request, Intune does not accept the group, or the run is cancelled.
+ */
+export async function setDevicePreparationTarget(
+  client: GraphClient,
+  policyId: string,
+  groupId: string,
+  onWait?: (delayMs: number) => void
+): Promise<void> {
+  let codes = await trySetTarget(client, policyId, groupId);
+  for (const delayMs of REPLICATION_DELAYS_MS) {
+    if (!codes?.length || !codes.every((code) => REPLICATION_ERROR_CODES.has(code))) break;
+    onWait?.(delayMs);
+    if ((await client.wait(delayMs)) === "cancelled") throw new RunCancelledError();
+    codes = await trySetTarget(client, policyId, groupId);
+  }
+  if (codes) throw new Error(`Intune did not accept the group: ${codes.join(", ") || "target validation failed"}`);
 }

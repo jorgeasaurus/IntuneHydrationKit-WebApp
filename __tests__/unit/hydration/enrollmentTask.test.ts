@@ -139,6 +139,7 @@ describe("executeEnrollmentTask", () => {
         getCollection: vi.fn().mockResolvedValue([]),
         post: vi.fn().mockResolvedValue({ id: "policy-1" }),
         postAction: vi.fn().mockResolvedValue({ validationSucceeded: true }),
+        wait: vi.fn().mockResolvedValue("completed"),
       };
       const context = {
         client: client as unknown as ExecutionContext["client"],
@@ -212,11 +213,11 @@ describe("executeEnrollmentTask", () => {
           value: {
             validationSucceeded: false,
             enrollmentTimeDeviceMembershipTargetValidationStatuses: [
-              { targetId: "group-1", targetValidationErrorCode: "securityGroupNotOwnedByServicePrincipal", validationSucceeded: false },
+              { targetId: "group-1", targetValidationErrorCode: "notStaticSecurityGroup", validationSucceeded: false },
             ],
           },
         },
-        "securityGroupNotOwnedByServicePrincipal",
+        "notStaticSecurityGroup",
       ],
     ])("fails when Intune does not accept the group (%#)", async (response, reason) => {
       const { client, context } = setup({ cachedIntuneGroups: [cachedGroup] });
@@ -226,6 +227,51 @@ describe("executeEnrollmentTask", () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain(reason);
+      expect(client.postAction).toHaveBeenCalledOnce();
+      expect(client.wait).not.toHaveBeenCalled();
+    });
+
+    const rejected = (code: string) => ({
+      validationSucceeded: false,
+      enrollmentTimeDeviceMembershipTargetValidationStatuses: [{ targetId: "group-1", targetValidationErrorCode: code, validationSucceeded: false }],
+    });
+
+    it("sends the group again until Intune knows the new group and its owner", async () => {
+      const onStatusUpdate = vi.fn();
+      const { client, context } = setup({ cachedIntuneGroups: [cachedGroup], onStatusUpdate });
+      client.postAction
+        .mockResolvedValueOnce(rejected("securityGroupNotFound"))
+        .mockResolvedValueOnce(rejected("firstPartyAppNotAnOwner"));
+
+      expect(await executeEnrollmentTask(task(), context)).toMatchObject({ success: true, createdId: "policy-1" });
+      expect(client.postAction).toHaveBeenCalledTimes(3);
+      expect(client.wait.mock.calls).toEqual([[5_000], [10_000]]);
+      expect(onStatusUpdate).toHaveBeenCalledTimes(2);
+      expect(client.post).toHaveBeenCalledOnce();
+    });
+
+    it("stops after two minutes when Intune never finds the group", async () => {
+      const { client, context } = setup({ cachedIntuneGroups: [cachedGroup] });
+      client.postAction.mockResolvedValue(rejected("securityGroupNotFound"));
+
+      expect(await executeEnrollmentTask(task(), context)).toMatchObject({
+        success: false,
+        createdId: "policy-1",
+        error: `Policy created, but failed to assign group "${GROUP}": Intune did not accept the group: securityGroupNotFound`,
+      });
+      expect(client.wait.mock.calls.reduce((total, [delay]) => total + (delay as number), 0)).toBe(120_000);
+    });
+
+    it("stops the wait when the run is cancelled, and still says that the policy exists", async () => {
+      const { client, context } = setup({ cachedIntuneGroups: [cachedGroup] });
+      client.postAction.mockResolvedValue(rejected("securityGroupNotFound"));
+      client.wait.mockResolvedValue("cancelled");
+
+      const result = await executeEnrollmentTask(task(), context);
+
+      expect(result).toMatchObject({ success: false, skipped: false });
+      expect(result.error).toMatch(/^Policy created, but failed to assign group/);
+      expect(client.postAction).toHaveBeenCalledOnce();
     });
 
     it("fails when Graph returns no policy ID", async () => {
