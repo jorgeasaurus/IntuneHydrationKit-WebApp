@@ -80,6 +80,8 @@ export const OUTCOME_UNKNOWN_NOT_FOUND =
   "Outcome unknown. The object was not found in the tenant after the error, so the request was not sent again. Run the hydration again to create it.";
 export const OUTCOME_UNKNOWN_UNVERIFIED =
   "Outcome unknown. The tenant could not be read to verify the result, so the request was not sent again. Run the hydration again to verify.";
+export const OUTCOME_UNKNOWN_NO_NAME =
+  "Outcome unknown. The object has no name to look for in the tenant, so the request was not sent again. Check the tenant before you run the hydration again.";
 
 /**
  * Name property and value of the object that a create body describes.
@@ -138,7 +140,8 @@ export function decideUnknownCreate(create: {
 }): UnknownCreateDecision {
   const { error, body, retriesUsed, tenant } = create;
   if (tenant.read && tenant.found) return { action: "recovered", object: tenant.found };
-  if (!tenant.read || !getCreateName(body)) {
+  if (!getCreateName(body)) return { action: "fail", error: addErrorNote(error, OUTCOME_UNKNOWN_NO_NAME) };
+  if (!tenant.read) {
     return { action: "fail", error: addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED) };
   }
   if (canResendCreateIfAbsent(error, body, retriesUsed)) return { action: "resend" };
@@ -407,7 +410,7 @@ export class GraphClient {
         }
 
         if (!isOutcomeUnknownError(error)) throw error;
-        if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_UNVERIFIED);
+        if (!getCreateName(data)) throw addErrorNote(error, OUTCOME_UNKNOWN_NO_NAME);
 
         if (canResendCreateIfAbsent(error, data, retryCount)) {
           const delay = getRetryDelayMs(retryCount);
