@@ -90,7 +90,7 @@ describe("strict prefix: name lookups after a create", () => {
   it("does not take the ID of a driver update profile without the run prefix", async () => {
     const client = {
       post: vi.fn().mockResolvedValue({}),
-      get: vi.fn().mockResolvedValue({ value: [{ id: "pre-existing", displayName: "[SMOKEWEB] Windows Drivers" }] }),
+      getCollection: vi.fn().mockResolvedValue([{ id: "pre-existing", displayName: "[SMOKEWEB] Windows Drivers" }]),
     } as unknown as GraphClient;
 
     await expect(

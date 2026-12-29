@@ -159,7 +159,7 @@ describe("strict prefix: only an exact name is the run's own", () => {
     it("does not give its ID to a driver update profile created without an ID", async () => {
       const client = {
         post: vi.fn().mockResolvedValue({}),
-        get: vi.fn().mockResolvedValue({ value: [{ id: "look-alike", displayName: lookAlike }] }),
+        getCollection: vi.fn().mockResolvedValue([{ id: "look-alike", displayName: lookAlike }]),
       } as unknown as GraphClient;
 
       await expect(createDriverUpdateProfile(client, { displayName: NAME, description: "" })).resolves.toEqual({ id: "" });
