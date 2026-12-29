@@ -233,6 +233,10 @@ describe("createWin32AppFromPackage", () => {
     renewal?: string[] | "refused" | Error;
     /** A read in azureStorageUriRenewalSuccess gives the rejected URI again. */
     keepUri?: boolean;
+    /** State that the file ends in after the commit. The default is commitFileSuccess. */
+    commitState?: string;
+    /** The commit request fails with this error, although Intune took the commit. */
+    commitError?: Error;
     /** POST contentVersions answers the 400 that says that the first content version is not committed. */
     contentNotCommitted?: boolean;
     /** A read of the app by ID fails with this error before the app is deleted. */
@@ -324,7 +328,8 @@ describe("createWin32AppFromPackage", () => {
           if (renewal instanceof Error) throw renewal;
           file.reads = [...renewal];
         } else if (endpoint === `${fileEndpoint(app)}/commit`) {
-          file.reads = ["commitFileSuccess"];
+          file.reads = [script(app).commitState ?? "commitFileSuccess"];
+          if (script(app).commitError) throw script(app).commitError;
         }
         return {};
       }),
@@ -406,7 +411,6 @@ describe("createWin32AppFromPackage", () => {
     "azureStorageUriRequestTimedOut",
     "azureStorageUriRenewalFailed",
     "azureStorageUriRenewalTimedOut",
-    "commitFileTimedOut",
   ])("fails at once with the typed upload state error on %s", async (state) => {
     const fake = fakeTenant({ initialState: state });
 
@@ -452,6 +456,12 @@ describe("createWin32AppFromPackage", () => {
     ["unchangedUri", { relay: ["authFailed"], renewal: [RENEWAL_SUCCESS], keepUri: true }],
     ["renewedUrlRejected", { relay: ["authFailed", "authFailed"], renewal: [RENEWAL_SUCCESS] }],
     ["contentNotCommitted", { contentNotCommitted: true }],
+    ["commitFileFailed", { commitState: "commitFileFailed" }],
+    ["commitFileTimedOut", { commitState: "commitFileTimedOut" }],
+    [
+      "commitFileFailed",
+      { commitState: "commitFileFailed", commitError: Object.assign(new Error("[503] Service unavailable"), { status: 503 }) },
+    ],
   ] as Array<[string, AppScript]>)("creates a new app after the first app fails with %s", async (reason, firstApp) => {
     const fake = fakeTenant({ apps: [firstApp, {}] });
 
@@ -468,7 +478,26 @@ describe("createWin32AppFromPackage", () => {
     }
     expect(fake.deletes()).toEqual([`DELETE ${appEndpoint(1)}`]);
     expectPublishedApp(fake, 2);
-    expect(fake.warnings()).toEqual([appAttemptLine(1, reason)]);
+    const commitLine = `[Win32] Commit request failed, but the file upload state is ${reason} - treating the commit as accepted`;
+    expect(fake.warnings()).toEqual([...(firstApp.commitError ? [commitLine] : []), appAttemptLine(1, reason)]);
+  });
+
+  it("fails with the attempt list and no HTTP status after 3 rejected commits", async () => {
+    const rejected: AppScript = { commitState: "commitFileFailed" };
+    const fake = fakeTenant({ apps: [rejected, rejected, rejected] });
+
+    const { error } = await createOnFakeTimers(fake.client);
+
+    expect(error).toMatchObject({
+      name: "Win32AppAttemptsExhaustedError",
+      attempts: ["commitFileFailed", "commitFileFailed", "commitFileFailed"],
+    });
+    expect((error as Error).message).toContain(
+      "3 of 3 app attempts. Attempts: 1=commitFileFailed, 2=commitFileFailed, 3=commitFileFailed"
+    );
+    expect((error as { status?: unknown }).status).toBeUndefined();
+    expect(fake.client.patch).not.toHaveBeenCalled();
+    expect(fake.deletes()).toEqual([1, 2, 3].map((app) => `DELETE ${appEndpoint(app)}`));
   });
 
   /** Three apps whose uploads all fail. */

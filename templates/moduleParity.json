@@ -74,9 +74,9 @@
         "reason": "The web app deduplicates queued CIS batch policies with normalizeName (collapsing extra whitespace to match its existence matcher), whereas the PowerShell module keys on Trim() plus case-insensitive comparison."
       },
       {
-        "name": "Create (POST) resend after HTTP 503",
-        "path": "lib/graph/client.ts",
-        "reason": "The web app sends a create again after a 503 with Retry-After, or after a 503 without it once a tenant read that follows the retry backoff shows that the object is absent (decideUnknownCreate). The PowerShell module never retries a POST after a 5xx response, because the outcome is unknown and it does not read the tenant to check (Invoke-HydrationGraphRequest, Test-HydrationBatchStatusRetryable)."
+        "name": "Create (POST) resend after HTTP 503 without a tenant read",
+        "path": "lib/utils/retry.ts",
+        "reason": "Both tools wait, read the tenant, and send a create again after a 503 only when the object is absent (decideUnknownCreate, Resolve-HydrationUnknownCreate). The web app skips the read in two cases that it takes as proof that Graph did not process the request: a 503 with Retry-After (isNotProcessedError) and a 503 for the whole $batch request. The PowerShell module reads the tenant in these cases too, and uses Retry-After only as the wait."
       }
     ]
   }

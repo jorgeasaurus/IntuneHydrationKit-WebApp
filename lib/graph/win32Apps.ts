@@ -80,8 +80,9 @@ export class Win32UploadStateError extends Error {
 
 /**
  * One app cannot get its content: Azure rejected the upload URL and Intune did not give a URL that Azure accepts,
- * or Intune refused the content version. `reason` is the upload state after renewUpload, `renewalRefused`,
- * `unchangedUri`, `renewedUrlRejected`, or `contentNotCommitted`. A new app can still get its content.
+ * Intune refused the content version, or Intune rejected the complete upload. `reason` is the upload state after
+ * renewUpload or the commit (for example `commitFileFailed`), `renewalRefused`, `unchangedUri`,
+ * `renewedUrlRejected`, or `contentNotCommitted`. A new app can still get its content.
  */
 class Win32ContentAttemptError extends Error {
   override readonly name = "Win32ContentAttemptError";
@@ -351,15 +352,12 @@ async function uploadContentFile(
   return contentFileEndpoint;
 }
 
-/** Upload states that show that Intune accepted a commit request for the file. */
-const COMMIT_ACCEPTED_STATES = new Set(["commitFilePending", "commitFileSuccess"]);
-
 /**
  * Commit the uploaded content file. The commit is retried with the normal retry policy.
  * When the commit still fails, for example because a retry arrived after Intune accepted
- * an earlier attempt whose response was lost, the file is read again. When its upload
- * state shows an accepted commit, the commit is treated as done. Otherwise the error
- * of the commit is thrown.
+ * an earlier attempt whose response was lost, the file is read again. Any commit state
+ * shows that Intune took the commit, and the wait for `commitFileSuccess` then handles the
+ * outcome, a rejection included. Otherwise the error of the commit is thrown.
  */
 async function commitContentFile(
   client: GraphClient,
@@ -377,13 +375,23 @@ async function commitContentFile(
         if (isRunCancelledError(readError)) throw readError;
         return undefined;
       });
-    if (uploadState && COMMIT_ACCEPTED_STATES.has(uploadState)) {
+    if (uploadState?.startsWith("commitFile")) {
       console.warn(
         `[Win32] Commit request failed, but the file upload state is ${uploadState} - treating the commit as accepted`
       );
       return;
     }
     throw error;
+  }
+}
+
+/** Waits until Intune accepts the committed file. A file that Intune rejects cannot leave that state, so it fails the app attempt. */
+async function waitForCommit(client: GraphClient, contentFileEndpoint: string): Promise<void> {
+  try {
+    await waitForUploadState(client, contentFileEndpoint, "commitFileSuccess");
+  } catch (error) {
+    if (!(error instanceof Win32UploadStateError)) throw error;
+    throw new Win32ContentAttemptError(error.uploadState, error.message, { cause: error });
   }
 }
 
@@ -523,7 +531,7 @@ async function createWin32AppOnce(
     });
     const contentFileEndpoint = await uploadContentFile(client, `${contentEndpoint}/${contentVersion.id}`, packageFile);
     await commitContentFile(client, contentFileEndpoint, packageFile.encryptionInfo);
-    await waitForUploadState(client, contentFileEndpoint, "commitFileSuccess");
+    await waitForCommit(client, contentFileEndpoint);
     await client.patch(
       `${APPS_ENDPOINT}/${app.id}`,
       { "@odata.type": WIN32_LOB_APP_TYPE, committedContentVersion: contentVersion.id },

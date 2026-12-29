@@ -420,18 +420,18 @@ describe("Win32 apps: strict import prefix against a hostile tenant", () => {
       expect(fake.objects[APPS]).toContainEqual(lookAlike);
     });
 
-    it("sends the cleanup DELETE of a failed upload to the app that it created", async () => {
+    it("sends the cleanup DELETE of each failed upload to an app that it created", async () => {
       // A relay that accepts the request and writes nothing: Intune then fails the commit.
       resets.push(configureWin32UploadRelay(async () => new Response(null, { status: 204 })));
 
       const [task] = await run("create", { baseNames: ["7-Zip"] });
 
       expect(task).toMatchObject({ status: "failed" });
-      const [post] = appPosts(fake);
-      const deletes = fake.requests.filter((request) => request.method === "DELETE");
-      expect(deletes.map(appIdOf)).toHaveLength(1);
-      expect(postedName(post)).toBe(`7-Zip${SUFFIX}`);
-      expect(fake.seededIds().has(appIdOf(deletes[0])!)).toBe(false);
+      // Each rejected commit fails one app attempt: the app is deleted and created again, up to 3 apps.
+      const deletedIds = fake.requests.filter((request) => request.method === "DELETE").map(appIdOf);
+      expect(appPosts(fake).map(postedName)).toEqual(Array(3).fill(`7-Zip${SUFFIX}`));
+      expect(new Set(deletedIds).size).toBe(3);
+      expect(deletedIds.filter((id) => fake.seededIds().has(id!))).toEqual([]);
       expect(requestsOnSeeds(fake)).toEqual([]);
       expect(fake.objects[APPS]).toEqual(seedSnapshot);
     });

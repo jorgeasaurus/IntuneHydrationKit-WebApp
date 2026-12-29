@@ -51,6 +51,57 @@ describe('GraphClient retry policy', () => {
       expect(posts).toBe(1)
     })
 
+    const MARKED = 'Test - Imported by Intune Hydration Kit'
+    const SENT = { '@odata.type': '#microsoft.graph.typeOne', displayName: '[IHD] Policy', description: MARKED }
+
+    it.each([
+      ['has another @odata.type', { '@odata.type': '#microsoft.graph.typeTwo' }],
+      ['has a description without the hydration marker', { description: 'Manual policy' }],
+      ['has notes without the hydration marker', { notes: 'Manual app' }],
+    ])('does not take an object with the same name that %s for the created one', async (_case, fields) => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta/deviceManagement/deviceConfigurations`, () => {
+          posts++
+          return posts === 1
+            ? HttpResponse.json({ error: { message: 'Unavailable' } }, { status: 503 })
+            : HttpResponse.json({ id: 'new' }, { status: 201 })
+        }),
+        http.get(`${GRAPH_BASE}/beta/deviceManagement/deviceConfigurations`, () =>
+          HttpResponse.json({ value: [{ id: 'look-alike', displayName: '[IHD] Policy', ...fields }] })
+        )
+      )
+      const { client } = createClient()
+
+      const created = await client.post<{ id: string }>('/deviceManagement/deviceConfigurations', SENT)
+
+      expect(created.id).toBe('new')
+      expect(posts).toBe(2)
+    })
+
+    it.each([
+      ['leaves out the type and the description', {}],
+      ['has an empty description', { description: '' }],
+      ['has the marker, and the type in another case', { '@odata.type': '#Microsoft.Graph.TypeOne', description: MARKED }],
+    ])('takes an object with the same name that %s for the created one', async (_case, fields) => {
+      let posts = 0
+      server.use(
+        http.post(`${GRAPH_BASE}/beta/deviceManagement/deviceConfigurations`, () => {
+          posts++
+          return HttpResponse.json({ error: { message: 'Unavailable' } }, { status: 503 })
+        }),
+        http.get(`${GRAPH_BASE}/beta/deviceManagement/deviceConfigurations`, () =>
+          HttpResponse.json({ value: [{ id: 'found', displayName: '[IHD] Policy', ...fields }] })
+        )
+      )
+      const { client } = createClient()
+
+      const created = await client.post<{ id: string }>('/deviceManagement/deviceConfigurations', SENT)
+
+      expect(created.id).toBe('found')
+      expect(posts).toBe(1)
+    })
+
     it('does not send a create again after a network error when the object is not found', async () => {
       let posts = 0
       let reads = 0
