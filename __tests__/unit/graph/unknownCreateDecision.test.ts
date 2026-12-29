@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  OUTCOME_UNKNOWN_NO_NAME,
   OUTCOME_UNKNOWN_NOT_FOUND,
   OUTCOME_UNKNOWN_UNVERIFIED,
   canResendCreateIfAbsent,
@@ -55,12 +56,13 @@ describe("decideUnknownCreate", () => {
   });
 
   it.each([
-    ["the tenant could not be read", BODY, { read: false } as const],
-    ["the body has no name", { description: "d" }, ABSENT],
-  ])("does not resend and says that the result is not verified when %s", (_name, body, tenant) => {
+    ["the tenant could not be read", BODY, { read: false } as const, OUTCOME_UNKNOWN_UNVERIFIED],
+    ["the body has no name", { description: "d" }, ABSENT, OUTCOME_UNKNOWN_NO_NAME],
+    ["the body has no name and the tenant could not be read", { description: "d" }, { read: false } as const, OUTCOME_UNKNOWN_NO_NAME],
+  ])("does not resend and gives the reason when %s", (_name, body, tenant, note) => {
     expect(decideUnknownCreate({ error: httpError(503), body, retriesUsed: 0, tenant })).toMatchObject({
       action: "fail",
-      error: { status: 503, message: expect.stringContaining(OUTCOME_UNKNOWN_UNVERIFIED) },
+      error: { status: 503, message: expect.stringContaining(note) },
     });
   });
 });
