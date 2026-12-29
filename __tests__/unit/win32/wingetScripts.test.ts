@@ -1,10 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createDecipheriv } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { INTUNEWIN_CONTENT_ENTRY, INTUNEWIN_DETECTION_ENTRY } from "@/lib/win32/intuneWinWriter";
+import { readStoredZipEntries } from "@/lib/win32/storedZip";
 import {
   getWinGetDetectionScript,
   getWinGetInstallCommand,
@@ -39,6 +42,31 @@ describe("WinGet wrapper scripts for the latest version", () => {
       expect(scripts.install).toBe(read("Install-WinGetPackage.ps1"));
       expect(scripts.uninstall).toBe(read("Uninstall-WinGetPackage.ps1"));
       expect(scripts.detection).toBe(read("Detect-WinGetPackage.ps1"));
+    },
+  );
+});
+
+describe("prebuilt starter packages", () => {
+  it.each(STARTER_APPS.map((template) => [template.id, template] as const))(
+    "contain the current scripts for %s",
+    async (_id, template) => {
+      const bytes = readFileSync(path.join(process.cwd(), `public${template.packageUrl}`));
+      const outer = readStoredZipEntries(new Uint8Array(bytes).buffer);
+      const xml = Buffer.from(outer.find((entry) => entry.name === INTUNEWIN_DETECTION_ENTRY)!.content).toString("utf8");
+      const encrypted = Buffer.from(outer.find((entry) => entry.name === INTUNEWIN_CONTENT_ENTRY)!.content);
+      const key = Buffer.from(/<EncryptionKey>([^<]+)</.exec(xml)![1], "base64");
+      const decipher = createDecipheriv("aes-256-cbc", key, encrypted.subarray(32, 48));
+      const content = Buffer.concat([decipher.update(encrypted.subarray(48)), decipher.final()]);
+      const files = Object.fromEntries(
+        readStoredZipEntries(new Uint8Array(content).buffer).map((entry) => [entry.name, Buffer.from(entry.content).toString("utf8")]),
+      );
+
+      const scripts = getWinGetScripts(template.winget!);
+      expect(files).toEqual({
+        "Detect-WinGetPackage.ps1": scripts.detection,
+        "Install-WinGetPackage.ps1": scripts.install,
+        "Uninstall-WinGetPackage.ps1": scripts.uninstall,
+      });
     },
   );
 });
@@ -103,6 +131,37 @@ describe("WinGet wrapper scripts for a pinned version", () => {
 
     expect(latest.install).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
     expect(latest.uninstall).toContain("$stagingRoot = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap'");
+  });
+
+  it("recognizes SYSTEM without its localized account name", () => {
+    for (const script of [latest.install, latest.uninstall, latest.detection]) {
+      expect(script).toContain("$isSystem = [System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem");
+      expect(script).not.toContain("NT AUTHORITY");
+    }
+  });
+
+  it("checks the Microsoft signature of each download before it is used, under a lock", () => {
+    for (const script of [latest.install, latest.uninstall]) {
+      const steps = [
+        "$lockStream = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')",
+        "if (Test-WinGetExecutable -Path $machineWingetExe) {",
+        "-OutFile $vcRedistPath",
+        "Assert-MicrosoftSignature -Path $vcRedistPath",
+        "Start-Process -FilePath $vcRedistPath",
+        "-OutFile $bundlePath",
+        "Assert-MicrosoftSignature -Path $bundlePath",
+        "::ExtractToDirectory($bundlePath, $bundleExtractPath)",
+        "} finally {",
+        "Remove-Item -Path $stagingRoot -Recurse -Force",
+        "$lockStream.Dispose()",
+      ];
+      let position = script.indexOf("function Install-WinGetSystemBootstrap {");
+      for (const step of steps) {
+        const next = script.indexOf(step, position);
+        expect(next, step).toBeGreaterThan(position);
+        position = next;
+      }
+    }
   });
 
   it("silences log calls inside Install-WinGetSystemBootstrap and guards winget list with try/catch and exit code", () => {
@@ -258,7 +317,7 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
       const end = script.indexOf(endMarker, start);
       const fragment = script
         .slice(start, end)
-        .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().Name -eq 'NT AUTHORITY\\SYSTEM'", "$true")
+        .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem", "$true")
         .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'");
 
       const sandbox = mkdtempSync(path.join(directory, `decoy-${label}-`));
