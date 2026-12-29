@@ -115,7 +115,8 @@ async function addOwner(client: GraphClient, groupId: string, ownerUrl: string):
  */
 async function ensureOwner(client: GraphClient, groupId: string, servicePrincipalId: string, ownerUrl: string): Promise<string | undefined> {
   try {
-    const owners = await client.getCollection<{ id?: string }>(`/groups/${groupId}/owners?$select=id`, "v1.0");
+    // Graph v1.0 does not list service principals as group owners; beta does.
+    const owners = await client.getCollection<{ id?: string }>(`/groups/${groupId}/owners?$select=id`, "beta");
     if (owners.some((owner) => owner.id === servicePrincipalId)) return undefined;
   } catch (error) {
     if (isRunCancelledError(error)) return getMessage(error);

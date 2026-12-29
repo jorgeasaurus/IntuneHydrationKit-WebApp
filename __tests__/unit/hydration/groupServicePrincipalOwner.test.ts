@@ -119,8 +119,10 @@ function serveTenant(options: {
       await record(request);
       return HttpResponse.json({ value: options.groups ?? [] });
     }),
-    http.get(`${GRAPH_BASE}/v1.0/groups/:id/owners`, async ({ request }) => {
+    http.get(`${GRAPH_BASE}/:version/groups/:id/owners`, async ({ request, params }) => {
       await record(request);
+      // Graph v1.0 does not list service principals as owners.
+      if (params.version !== "beta") return HttpResponse.json({ value: [] });
       return options.owners?.() ?? HttpResponse.json({ value: [] });
     }),
     http.post(`${GRAPH_BASE}/v1.0/groups/:id/owners/$ref`, async ({ request }) => {
@@ -518,7 +520,7 @@ describe("group that needs the Intune Provisioning Client service principal as a
       await execute(tasks, context());
 
       expect(groupCreates(sent)).toHaveLength(1);
-      expect(ownerReads(sent).map((request) => request.url)).toEqual(["/v1.0/groups/recovered-group/owners?$select=id"]);
+      expect(ownerReads(sent).map((request) => request.url)).toEqual(["/beta/groups/recovered-group/owners?$select=id"]);
       expect(ownerAdds(sent)).toEqual([
         { method: "POST", url: "/v1.0/groups/recovered-group/owners/$ref", body: { "@odata.id": OWNER_URL } },
       ]);
@@ -579,7 +581,7 @@ describe("group that needs the Intune Provisioning Client service principal as a
       await execute(tasks, context());
 
       expect(groupCreates(sent)).toHaveLength(1);
-      expect(ownerReads(sent).map((request) => request.url)).toEqual(["/v1.0/groups/recovered-group/owners?$select=id"]);
+      expect(ownerReads(sent).map((request) => request.url)).toEqual(["/beta/groups/recovered-group/owners?$select=id"]);
       expect(ownerAdds(sent)).toEqual([
         { method: "POST", url: "/v1.0/groups/recovered-group/owners/$ref", body: { "@odata.id": OWNER_URL } },
       ]);
