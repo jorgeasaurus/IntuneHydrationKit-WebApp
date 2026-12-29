@@ -38,6 +38,9 @@ describe("security headers", () => {
     expect(site.get("Content-Security-Policy")).toContain(
       "frame-src 'self' https://login.microsoftonline.com"
     );
+    expect(site.get("Content-Security-Policy")).toContain("script-src-attr 'none'");
+    expect(site.get("Content-Security-Policy")).toContain("worker-src 'self'");
+    expect(site.get("Content-Security-Policy")).toContain("manifest-src 'self'");
 
     const redirect = resolveHeaders(entries, ["/:path*", MSAL_REDIRECT_BRIDGE_PATH]);
     expect(redirect.get("X-Frame-Options")).toBe("SAMEORIGIN");

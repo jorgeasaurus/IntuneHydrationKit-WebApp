@@ -70,6 +70,43 @@ export type GraphClientOptions =
   | { tenantId: string; homeAccountId: string }
   | { getToken: () => Promise<string> };
 
+/** Per-request timeout for standard Microsoft Graph calls. */
+export const GRAPH_REQUEST_TIMEOUT_MS = 30_000;
+/** Per-request timeout for Microsoft Graph $batch calls (up to 20 sub-requests). */
+export const GRAPH_BATCH_TIMEOUT_MS = 60_000;
+/** Maximum pages followed via @odata.nextLink in a single getCollection call. */
+export const MAX_COLLECTION_PAGES = 200;
+
+/**
+ * Validates a Microsoft Graph `@odata.nextLink` URL before sending Bearer auth to it.
+ * Rejects non-HTTPS, malformed, credential-bearing, or cross-origin links.
+ */
+export function validateGraphNextLink(
+  nextLink: string,
+  baseUrl: string = getGraphEndpoint()
+): string {
+  let parsedNext: URL;
+  try {
+    parsedNext = new URL(nextLink);
+  } catch {
+    throw new Error("Invalid @odata.nextLink URL returned by Microsoft Graph.");
+  }
+
+  const expectedOrigin = new URL(baseUrl).origin;
+  if (
+    parsedNext.protocol !== "https:" ||
+    parsedNext.origin !== expectedOrigin ||
+    parsedNext.username !== "" ||
+    parsedNext.password !== ""
+  ) {
+    throw new Error(
+      `Untrusted @odata.nextLink origin "${parsedNext.origin}"; expected "${expectedOrigin}".`
+    );
+  }
+
+  return nextLink;
+}
+
 /**
  * Waits before each read that verifies a write with an unknown outcome. A new object
  * can take a few seconds to appear in its collection.
@@ -305,6 +342,7 @@ export class GraphClient {
     const headers = await this.getHeaders();
     const response = await fetch(url, {
       ...init,
+      signal: init.signal ?? AbortSignal.timeout(GRAPH_REQUEST_TIMEOUT_MS),
       headers: {
         ...headers,
         ...init.headers,
@@ -338,17 +376,26 @@ export class GraphClient {
    */
   async getCollection<T>(
     endpoint: string,
-    version: "v1.0" | "beta" = "beta"
+    version: "v1.0" | "beta" = "beta",
+    maxPages: number = MAX_COLLECTION_PAGES
   ): Promise<T[]> {
     const results: T[] = [];
     let url: string | undefined = `${this.baseUrl}/${version}${endpoint}`;
+    let pagesFetched = 0;
 
     while (url) {
+      if (pagesFetched >= maxPages) {
+        throw new Error(
+          `Microsoft Graph pagination exceeded maximum of ${maxPages} pages for ${endpoint}.`
+        );
+      }
+      pagesFetched += 1;
       const response: GraphResponse<T> = await this.fetchJson<GraphResponse<T>>(url, { method: "GET" });
       if (response.value && Array.isArray(response.value)) {
         results.push(...response.value);
       }
-      url = response["@odata.nextLink"];
+      const nextLink = response["@odata.nextLink"];
+      url = nextLink ? validateGraphNextLink(nextLink, this.baseUrl) : undefined;
     }
 
     return results;
@@ -545,6 +592,7 @@ export class GraphClient {
           const response = await fetch(url, {
             method: "DELETE",
             headers: { ...headers, Prefer: "return=minimal" },
+            signal: AbortSignal.timeout(GRAPH_REQUEST_TIMEOUT_MS),
           });
 
           // Treat 404 as success for DELETE (idempotent - resource already gone)
@@ -625,6 +673,7 @@ export class GraphClient {
       method: "POST",
       headers,
       body: JSON.stringify({ requests }),
+      signal: AbortSignal.timeout(GRAPH_BATCH_TIMEOUT_MS),
     });
     return this.handleResponse<BatchResult>(response);
   }

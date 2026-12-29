@@ -162,13 +162,51 @@ describe("msalConfig", () => {
     await Promise.all([providerCall, appCall]);
   });
 
-  it("keeps an initialization failure for every caller", async () => {
+  it("shares an in-flight initialization failure across concurrent callers", async () => {
+    let rejectInitialize: ((reason?: unknown) => void) | undefined;
+    mocks.initialize.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectInitialize = reject;
+      })
+    );
     const failure = new Error("crypto unavailable");
-    mocks.initialize.mockRejectedValueOnce(failure);
     const module = await importModule();
 
-    await expect(module.msalInstance.initialize()).rejects.toBe(failure);
-    await expect(module.initializeMsal()).rejects.toBe(failure);
+    const providerCall = module.msalInstance.initialize();
+    const appCall = module.initializeMsal();
+
     expect(mocks.initialize).toHaveBeenCalledTimes(1);
+    expect(appCall).toBe(providerCall);
+
+    rejectInitialize?.(failure);
+    await expect(providerCall).rejects.toBe(failure);
+    await expect(appCall).rejects.toBe(failure);
+  });
+
+  it("resets the cached promise on rejection so a subsequent initialization can recover", async () => {
+    const failure = new Error("transient storage error");
+    mocks.initialize.mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const onInitialized = vi.fn();
+    const unsubscribedListener = vi.fn();
+    const module = await importModule();
+
+    const unsubscribeActive = module.subscribeMsalInitialized(onInitialized);
+    const unsubscribeRemoved = module.subscribeMsalInitialized(unsubscribedListener);
+    unsubscribeRemoved();
+
+    await expect(module.msalInstance.initialize()).rejects.toBe(failure);
+    expect(onInitialized).not.toHaveBeenCalled();
+
+    await expect(module.initializeMsal()).resolves.toBeUndefined();
+    expect(mocks.initialize).toHaveBeenCalledTimes(2);
+    expect(logSpy).toHaveBeenCalledWith("[MSAL] Instance initialized successfully");
+    expect(onInitialized).toHaveBeenCalledTimes(1);
+    expect(unsubscribedListener).not.toHaveBeenCalled();
+
+    // Once recovered, subsequent calls reuse the resolved promise.
+    await module.initializeMsal();
+    expect(mocks.initialize).toHaveBeenCalledTimes(2);
+    unsubscribeActive();
   });
 });

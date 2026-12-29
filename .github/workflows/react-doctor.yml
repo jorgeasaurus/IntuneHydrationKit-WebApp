@@ -16,7 +16,7 @@ jobs:
   react-doctor:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: millionco/react-doctor@09fe1ff55f5efa4d069c3c57c9d3134c46a9cfb3
         with:
           comment: false

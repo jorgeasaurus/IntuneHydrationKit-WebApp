@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -13,17 +14,32 @@ import {
   resumeExecution,
 } from '@/lib/hydration/executionStateStore'
 
-const mocks = vi.hoisted(() => ({
-  baseMsalProvider: vi.fn(({ children }: { children: React.ReactNode; instance: unknown }) => (
-    <div data-testid="base-msal-provider">{children}</div>
-  )),
-  initializeMsal: vi.fn(),
-  getMsalConfigurationError: vi.fn<() => string | null>(() => null),
-  msalInstance: { instance: 'test-msal' },
-  accounts: [] as unknown[],
-  signOutForInactivity: vi.fn(),
-  consumeInactivitySignOutNotice: vi.fn(() => false),
-}))
+const mocks = vi.hoisted(() => {
+  const initSuccessListeners = new Set<() => void>()
+  return {
+    baseMsalProvider: vi.fn(({ children }: { children: React.ReactNode; instance: unknown }) => (
+      <div data-testid="base-msal-provider">{children}</div>
+    )),
+    initializeMsal: vi.fn(),
+    getMsalConfigurationError: vi.fn<() => string | null>(() => null),
+    subscribeMsalInitialized: vi.fn((listener: () => void) => {
+      initSuccessListeners.add(listener)
+      return () => {
+        initSuccessListeners.delete(listener)
+      }
+    }),
+    emitMsalInitialized: () => {
+      initSuccessListeners.forEach((listener) => listener())
+    },
+    clearInitSuccessListeners: () => {
+      initSuccessListeners.clear()
+    },
+    msalInstance: { instance: 'test-msal' },
+    accounts: [] as unknown[],
+    signOutForInactivity: vi.fn(),
+    consumeInactivitySignOutNotice: vi.fn(() => false),
+  }
+})
 
 vi.mock('@azure/msal-react', () => ({
   MsalProvider: mocks.baseMsalProvider,
@@ -39,6 +55,7 @@ vi.mock('@/lib/auth/msalConfig', () => ({
   msalInstance: mocks.msalInstance,
   getMsalConfigurationError: () => mocks.getMsalConfigurationError(),
   initializeMsal: (...args: unknown[]) => mocks.initializeMsal(...args),
+  subscribeMsalInitialized: (listener: () => void) => mocks.subscribeMsalInitialized(listener),
 }))
 
 const runConfiguration = {
@@ -52,6 +69,10 @@ const runConfiguration = {
 describe('MsalProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.clearInitSuccessListeners()
+    mocks.baseMsalProvider.mockImplementation(({ children }: { children: React.ReactNode }) => (
+      <div data-testid="base-msal-provider">{children}</div>
+    ))
     mocks.accounts = []
     mocks.initializeMsal.mockResolvedValue(undefined)
     mocks.signOutForInactivity.mockResolvedValue(undefined)
@@ -160,6 +181,49 @@ describe('MsalProvider', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Signed out due to inactivity')
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss sign-out notice' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('clears the init error and remounts BaseMsalProvider when initialization later recovers', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocks.initializeMsal.mockRejectedValueOnce(new Error('transient init failure'))
+
+    let providerMountCount = 0
+    mocks.baseMsalProvider.mockImplementation(function MockBaseMsalProvider({
+      children,
+    }: {
+      children: React.ReactNode
+    }) {
+      useEffect(() => {
+        providerMountCount += 1
+      }, [])
+      return <div data-testid="base-msal-provider">{children}</div>
+    })
+
+    function Consumer() {
+      return <span data-testid="auth-error">{useAuthUnavailableError() ?? 'none'}</span>
+    }
+
+    render(
+      <MsalProvider>
+        <Consumer />
+      </MsalProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-error')).toHaveTextContent('transient init failure')
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('Authentication unavailable')
+    expect(providerMountCount).toBe(1)
+
+    act(() => {
+      mocks.emitMsalInitialized()
+    })
+
+    expect(screen.getByTestId('auth-error')).toHaveTextContent('none')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(providerMountCount).toBe(2)
+
+    consoleError.mockRestore()
   })
 })
 

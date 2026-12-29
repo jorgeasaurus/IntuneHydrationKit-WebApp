@@ -32,6 +32,8 @@ const UPLOAD_FAILED_MESSAGE = "Azure Storage upload failed.";
 const AZURE_AUTHORIZATION_FAILED_MESSAGE = "Azure Storage rejected the upload signature.";
 const MAX_UPLOAD_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 5000;
+const GRAPH_AUTH_TIMEOUT_MS = 15_000;
+const AZURE_UPLOAD_TIMEOUT_MS = 30_000;
 const BLOCK_ID_INDEX_WIDTH = 8;
 const VALID_UPLOAD_STATES = new Set([
   "azureStorageUriRequestSuccess",
@@ -145,6 +147,7 @@ async function authorizeUploadTarget(
         Authorization: `Bearer ${accessToken}`,
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(GRAPH_AUTH_TIMEOUT_MS),
     }
   );
 
@@ -207,7 +210,11 @@ async function fetchWithRetry(url: string, init: RequestInit): Promise<Response>
   for (let attempt = 1; attempt <= MAX_UPLOAD_ATTEMPTS; attempt += 1) {
     let retryDelayMs = RETRY_BASE_DELAY_MS * attempt;
     try {
-      const response = await fetch(url, { ...init, redirect: "manual" });
+      const response = await fetch(url, {
+        ...init,
+        redirect: "manual",
+        signal: AbortSignal.timeout(AZURE_UPLOAD_TIMEOUT_MS),
+      });
       if (response.ok) return response;
       lastResponse = response;
       const isNonRetryableClientError =
@@ -402,8 +409,10 @@ function logUploadFailure(error: unknown): void {
     return;
   }
   const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+  const errorName =
+    error instanceof Error || error instanceof DOMException ? error.name : typeof error;
   console.error("[win32-upload] Upload relay failed", {
-    errorName: error instanceof Error ? error.name : typeof error,
+    errorName,
     causeCode: typeof cause?.code === "string" ? cause.code : undefined,
   });
 }
