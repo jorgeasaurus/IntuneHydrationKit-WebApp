@@ -13,8 +13,13 @@ const VERCEL_ANALYTICS_CONNECT_ORIGIN = "https://vitals.vercel-insights.com";
  * Content-Security-Policy for the app pages.
  *
  * Scripts keep 'unsafe-inline' because Next.js writes inline bootstrap scripts
- * into statically generated pages. A nonce policy needs middleware and makes
- * every page dynamic. 'unsafe-eval' is for the development server only.
+ * into statically generated pages (including generateStaticParams template
+ * detail pages). Migrating to per-request nonces requires dynamic middleware
+ * and reading request headers in RootLayout, which disables static generation
+ * and edge caching for every page. Inline HTML event handlers are still blocked
+ * via `script-src-attr 'none'`, and the MSAL redirect bridge uses a strict
+ * `default-src 'none'; script-src 'self'` policy. 'unsafe-eval' is for the
+ * development server only.
  */
 const SITE_POLICY_DIRECTIVES: Record<string, string[]> = {
   "default-src": ["'self'"],
@@ -24,6 +29,7 @@ const SITE_POLICY_DIRECTIVES: Record<string, string[]> = {
     ...(isDevelopment ? ["'unsafe-eval'"] : []),
     VERCEL_ANALYTICS_SCRIPT_ORIGIN,
   ],
+  "script-src-attr": ["'none'"],
   "connect-src": [
     "'self'",
     "https://graph.microsoft.com",
@@ -37,6 +43,8 @@ const SITE_POLICY_DIRECTIVES: Record<string, string[]> = {
   "style-src": ["'self'", "'unsafe-inline'"],
   "img-src": ["'self'", "data:", "https:"],
   "font-src": ["'self'", "data:"],
+  "worker-src": ["'self'"],
+  "manifest-src": ["'self'"],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],
   "form-action": ["'self'"],

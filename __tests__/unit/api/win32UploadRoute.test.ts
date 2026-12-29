@@ -69,6 +69,7 @@ describe("POST /api/win32-upload", () => {
           Authorization: "Bearer graph-access-token",
         },
         cache: "no-store",
+        signal: expect.any(AbortSignal),
       }
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -77,6 +78,7 @@ describe("POST /api/win32-upload", () => {
       expect.objectContaining({
         method: "PUT",
         redirect: "manual",
+        signal: expect.any(AbortSignal),
         headers: expect.objectContaining({ "Content-Type": "application/octet-stream" }),
       })
     );
@@ -86,6 +88,7 @@ describe("POST /api/win32-upload", () => {
       expect.objectContaining({
         method: "PUT",
         redirect: "manual",
+        signal: expect.any(AbortSignal),
         headers: expect.objectContaining({ "Content-Type": "application/xml; charset=UTF-8" }),
         body: '<?xml version="1.0" encoding="utf-8"?><BlockList><Latest>MDAwMDAwMDA=</Latest></BlockList>',
       })
@@ -671,5 +674,43 @@ describe("POST /api/win32-upload", () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({ error: "Invalid Intune upload URL." });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("retries an Azure block upload after a fetch timeout with a fresh AbortSignal", async () => {
+    vi.useFakeTimers();
+    const timeoutError = new DOMException("The operation timed out.", "TimeoutError");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(createGraphTargetResponse())
+      .mockRejectedValueOnce(timeoutError)
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const responsePromise = POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+    await vi.runAllTimersAsync();
+
+    await expect(responsePromise).resolves.toMatchObject({ status: 204 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const firstBlockSignal = fetchMock.mock.calls[1][1]?.signal;
+    const retryBlockSignal = fetchMock.mock.calls[2][1]?.signal;
+    expect(firstBlockSignal).toBeInstanceOf(AbortSignal);
+    expect(retryBlockSignal).toBeInstanceOf(AbortSignal);
+    expect(retryBlockSignal).not.toBe(firstBlockSignal);
+  });
+
+  it("returns 502 without leaking tokens when Graph target authorization times out", async () => {
+    const timeoutError = new DOMException("The operation timed out.", "TimeoutError");
+    const fetchMock = vi.fn().mockRejectedValueOnce(timeoutError);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(createUploadRequest(new Uint8Array([1, 2, 3])));
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toEqual({ error: "Azure Storage upload failed." });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain("TimeoutError");
+    expect(logged).not.toContain("graph-access-token");
+    expect(logged).not.toContain("secret-signature");
   });
 });
