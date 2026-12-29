@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../setup/msw-handlers'
-import { GraphClient, OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED } from '@/lib/graph/client'
+import { GraphClient, OUTCOME_UNKNOWN_NO_NAME, OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED } from '@/lib/graph/client'
 import { MAX_RETRIES, MAX_RETRY_AFTER_MS, RunCancelledError } from '@/lib/utils/retry'
 
 vi.mock('@/lib/auth/authUtils', () => ({
@@ -375,7 +375,7 @@ describe('GraphClient retry policy', () => {
       const { client } = createClient()
 
       await expect(client.post('/deviceManagement/intents', { description: 'No name' })).rejects.toThrow(
-        OUTCOME_UNKNOWN_UNVERIFIED
+        OUTCOME_UNKNOWN_NO_NAME
       )
       expect(posts).toBe(1)
       expect(reads).toBe(0)

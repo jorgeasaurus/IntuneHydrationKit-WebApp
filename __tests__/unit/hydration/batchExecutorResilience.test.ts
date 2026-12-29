@@ -4,7 +4,7 @@ import type { BatchConfiguration } from "@/lib/config/batchConfig";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import type { GroupTemplate } from "@/lib/templates/loader";
 import type { HydrationTask } from "@/types/hydration";
-import { OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED } from "@/lib/graph/client";
+import { OUTCOME_UNKNOWN_NO_NAME, OUTCOME_UNKNOWN_NOT_FOUND, OUTCOME_UNKNOWN_UNVERIFIED } from "@/lib/graph/client";
 import { MAX_RETRIES } from "@/lib/utils/retry";
 
 const { mockGetCachedTemplates, mockGetBatchConfig, mockSleepWithExecutionControl, mockWaitWhilePaused } =
@@ -355,7 +355,7 @@ describe("batch create resilience", () => {
 
       expect(batch).toHaveBeenCalledTimes(1);
       expect(results).toEqual([
-        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_UNVERIFIED) }),
+        expect.objectContaining({ success: false, error: expect.stringContaining(OUTCOME_UNKNOWN_NO_NAME) }),
       ]);
     });
 
