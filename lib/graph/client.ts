@@ -1,6 +1,6 @@
 import { assertActiveAccountMatches, getAccessToken as getMsalAccessToken } from "@/lib/auth/authUtils";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
-import { isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
+import { hasHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 import { GraphResponse } from "@/types/graph";
 import {
   MAX_RETRIES,
@@ -41,6 +41,22 @@ export type FoundObject = { id: string } & Record<string, unknown>;
  * The default takes a name with the run prefix (any name outside strict prefix mode).
  */
 export type IsCreatedObject = (object: FoundObject) => boolean;
+
+/**
+ * False when a tenant object with the name of a create is certainly another object: it has another
+ * `@odata.type`, or a description or notes without the hydration marker that the body has. A list can
+ * leave these fields out, so a missing field proves nothing. The same rule as the PowerShell module
+ * (Resolve-HydrationUnknownCreate).
+ */
+function canBeCreatedObject(object: FoundObject, body: unknown): boolean {
+  const sent = (body ?? {}) as Record<string, unknown>;
+  const typeOf = (record: Record<string, unknown>) => String(record["@odata.type"] ?? "").toLowerCase();
+  if (typeOf(sent) && typeOf(object) && typeOf(sent) !== typeOf(object)) return false;
+  const texts = (record: Record<string, unknown>) =>
+    [record.description, record.notes].filter((text): text is string => typeof text === "string" && text !== "");
+  const isTagged = (record: Record<string, unknown>) => texts(record).some((text) => hasHydrationMarker(text));
+  return !isTagged(sent) || isTagged(object) || texts(object).length === 0;
+}
 
 /** Called with each object that a create made and that the client found after a lost response. */
 export type OnCreateRecovered = (endpoint: string, version: "v1.0" | "beta", object: FoundObject) => void;
@@ -454,7 +470,7 @@ export class GraphClient {
 
   /**
    * Look for objects that create requests to a collection made. The objects are matched
-   * by the name (name or displayName) in each body (see namesMatch), and by
+   * by the name (name or displayName) in each body (see namesMatch), by canBeCreatedObject, and by
    * `isCreatedObject`. By default, in strict prefix mode only objects with the run prefix match.
    * Waits before each read, because a new object can take time to appear.
    * Returns one entry per body (undefined when not found), and reports each found object to
@@ -481,6 +497,7 @@ export class GraphClient {
             typeof itemName === "string" &&
             namesMatch(itemName, name.value) &&
             typeof item.id === "string" &&
+            canBeCreatedObject(item, bodies[index]) &&
             (isCreatedObject ? isCreatedObject(item) : isRunVisibleName(itemName))
           );
         });
