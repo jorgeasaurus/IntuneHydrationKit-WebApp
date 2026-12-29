@@ -117,6 +117,18 @@ export const msalInstance = new PublicClientApplication(msalConfig);
 
 let msalInitPromise: Promise<void> | null = null;
 const initializeInstance = msalInstance.initialize.bind(msalInstance);
+const msalInitSuccessListeners = new Set<() => void>();
+
+/**
+ * Subscribe to successful MSAL initialization completions so UI providers can clear
+ * a prior initialization error and remount msal-react after a transient failure recovers.
+ */
+export function subscribeMsalInitialized(listener: () => void): () => void {
+  msalInitSuccessListeners.add(listener);
+  return () => {
+    msalInitSuccessListeners.delete(listener);
+  };
+}
 
 /**
  * msal-react's MsalProvider calls `instance.initialize()` and so does initializeMsal.
@@ -128,6 +140,7 @@ msalInstance.initialize = (request) => {
   msalInitPromise ??= initializeInstance(request)
     .then(() => {
       console.log("[MSAL] Instance initialized successfully");
+      msalInitSuccessListeners.forEach((listener) => listener());
     })
     .catch((error: unknown) => {
       msalInitPromise = null;
