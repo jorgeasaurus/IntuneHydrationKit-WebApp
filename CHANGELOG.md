@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The device preparation policy gets its device group** - The app created the policy "Windows Autopilot device preparation - User Driven" but did not select its device group, so the policy did not work. It now selects the group "Windows Autopilot device preparation", as the PowerShell module does. The group is now created before the policy also in a batch run. When the group is missing or Intune does not accept it, the task fails and says that the policy was created. An existing kit policy without a valid group is not changed; the task shows a warning.
 - **The WinGet bootstrap checks Microsoft signatures** - As SYSTEM, the install and uninstall scripts download the VC++ runtime and App Installer. They now use a file only when it has a valid signature from Microsoft Corporation. The same scripts as the PowerShell module.
 - **Two WinGet scripts no longer bootstrap at the same time** - Scripts that ran together could delete each other's files. The second one now waits up to 10 minutes and uses the WinGet that the first one installed. The downloaded files are also removed at the end.
 - **WinGet scripts recognize SYSTEM on every Windows language** - The scripts compared the account name with the English `NT AUTHORITY\SYSTEM`, so they did not bootstrap WinGet on, for example, German or French Windows. They now use `IsSystem`, as the PowerShell module does. Apps that are already in Intune keep their old scripts until you delete them and create them again.

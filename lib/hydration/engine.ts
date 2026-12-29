@@ -553,6 +553,10 @@ async function runTasks(
       }
     }
 
+    // Keep the queue order, so that the device preparation group exists before the policy that needs it.
+    const queuePosition = new Map(tasks.map((task, index) => [task, index]));
+    nonBatchableTasks.sort((left, right) => queuePosition.get(left)! - queuePosition.get(right)!);
+
     await executeSequentialTasks(nonBatchableTasks, context, results);
 
     return results;
