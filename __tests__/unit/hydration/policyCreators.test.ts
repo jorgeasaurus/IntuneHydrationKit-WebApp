@@ -293,9 +293,7 @@ describe("policyCreators", () => {
   it("falls back to querying driver update profiles by name when create returns no id", async () => {
     const client = {
       post: vi.fn().mockResolvedValue({}),
-      get: vi.fn().mockResolvedValue({
-        value: [{ id: "driver-profile-id", displayName: "Windows Drivers" }],
-      }),
+      getCollection: vi.fn().mockResolvedValue([{ id: "driver-profile-id", displayName: "Windows Drivers" }]),
     } as unknown as Parameters<typeof createDriverUpdateProfile>[0];
 
     await expect(
@@ -313,7 +311,7 @@ describe("policyCreators", () => {
         description: "Imported by Intune Hydration Kit",
       })
     );
-    expect(client.get).toHaveBeenCalledWith(
+    expect(client.getCollection).toHaveBeenCalledWith(
       "/deviceManagement/windowsDriverUpdateProfiles?$select=id,displayName"
     );
   });
@@ -321,11 +319,11 @@ describe("policyCreators", () => {
   it("returns the created driver update profile id immediately or an empty id when lookup misses", async () => {
     const directClient = {
       post: vi.fn().mockResolvedValue({ id: "driver-id" }),
-      get: vi.fn(),
+      getCollection: vi.fn(),
     } as unknown as Parameters<typeof createDriverUpdateProfile>[0];
     const missingLookupClient = {
       post: vi.fn().mockResolvedValue({}),
-      get: vi.fn().mockResolvedValue({ value: [{ id: "other-id", displayName: "Other" }] }),
+      getCollection: vi.fn().mockResolvedValue([{ id: "other-id", displayName: "Other" }]),
     } as unknown as Parameters<typeof createDriverUpdateProfile>[0];
 
     await expect(
@@ -334,7 +332,7 @@ describe("policyCreators", () => {
         description: "",
       })
     ).resolves.toEqual({ id: "driver-id" });
-    expect(directClient.get).not.toHaveBeenCalled();
+    expect(directClient.getCollection).not.toHaveBeenCalled();
 
     await expect(
       createDriverUpdateProfile(missingLookupClient, {
