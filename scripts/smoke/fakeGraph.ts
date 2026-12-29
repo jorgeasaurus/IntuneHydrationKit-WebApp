@@ -21,6 +21,7 @@ const GRAPH_ORIGIN = "https://graph.microsoft.com";
 const MOBILE_APPS = "/deviceAppManagement/mobileApps";
 const CONDITIONAL_ACCESS = "/identity/conditionalAccess/policies";
 const CONTENT_PATH = /^\/deviceAppManagement\/mobileApps\/([^/]+)\/microsoft\.graph\.win32LobApp\/contentVersions(?:\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(commit|renewUpload))?)?)?)?$/;
+const DEVICE_PREPARATION_TARGET = /^\/deviceManagement\/configurationPolicies\('([^']+)'\)\/(retrieve|set)EnrollmentTimeDeviceMembershipTarget$/;
 const BLOB_HOST = "fakestorage.blob.core.windows.net";
 
 /** Child collections that a create may write under an object that the same run created. */
@@ -138,6 +139,13 @@ export interface FakeGraphTenant {
   exportState(): FakeTenantState;
 }
 
+/** The 200 answer of Intune for the device group of a device preparation policy, also when it rejects the group. */
+function targetResult(targetId: unknown, targetValidationErrorCode: string, validationSucceeded: boolean): FakeResponse {
+  const status = { targetId, targetValidationErrorCode, validationSucceeded };
+  return { status: 200, body: { validationSucceeded, enrollmentTimeDeviceMembershipTargetValidationStatuses: [status] } };
+}
+const rejectedTarget = (targetId: unknown) => targetResult(targetId, "securityGroupNotFound", false);
+
 /** The Intune 400 that refuses a second content version of an app without a committed version. */
 const CONTENT_NOT_COMMITTED_MESSAGE = "The mobile app content cannot be updated before the first content version is committed.";
 /** The Intune 400 that refuses a renewUpload after a failed renewal. */
@@ -169,6 +177,11 @@ function applyStartsWithFilter(
     const indexed = staleIsof.stale ? items.filter((item) => staleIsof.seeded.has(item.id)) : items;
     return indexed.filter((item) => item["@odata.type"] === `#microsoft.graph.${isOf[1]}`);
   }
+  const exact = /^displayName eq '(.*)'$/.exec(filter);
+  if (exact) {
+    const wanted = exact[1].replaceAll("''", "'").toLowerCase();
+    return items.filter((item) => String(item.displayName ?? "").toLowerCase() === wanted);
+  }
   const prefixes = [...filter.matchAll(/startswith\(displayName,'([^']*)'\)/g)].map((match) => match[1].toLowerCase());
   if (prefixes.length === 0) throw new Error(`fakeGraphTenant: unsupported $filter ${filter}`);
   return items.filter((item) => {
@@ -198,6 +211,7 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
   const stagedBlocks = new Map<string, Uint8Array>();
   const contentVersionsByApp = new Map<string, number>();
   const uploadsByAppName = new Map<string, number>();
+  const targetAttemptsByGroup = new Map<string, number>();
   let nextSeed = state?.nextSeed ?? 1;
   let nextNew = state?.nextNew ?? 1;
 
@@ -207,6 +221,32 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
         (policy.deviceCompliancePolicyScript as { deviceComplianceScriptId?: string } | undefined)
           ?.deviceComplianceScriptId === scriptId
     );
+  }
+
+  /**
+   * The device group of a device preparation policy. As in a live tenant, Intune does not find a group that
+   * the run created until the third request. Like Graph, the read is a GET and the write is a POST.
+   */
+  function handleDevicePreparationTarget(method: string, [, policyId, action]: string[], body: unknown): FakeResponse {
+    if (method !== (action === "set" ? "POST" : "GET")) {
+      return { status: 400, body: { error: { code: "BadRequest", message: "No method match route template" } } };
+    }
+    const policy = objects["/deviceManagement/configurationPolicies"].find((candidate) => candidate.id === policyId);
+    if (!policy) return notFound();
+    if (action === "set") {
+      const { enrollmentTimeDeviceMembershipTargets: targets } = body as {
+        enrollmentTimeDeviceMembershipTargets: Array<{ targetId: string }>;
+      };
+      const { targetId } = targets[0];
+      const attempts = (targetAttemptsByGroup.get(targetId) ?? 0) + 1;
+      targetAttemptsByGroup.set(targetId, attempts);
+      if (!seeded.has(targetId) && attempts < 3) return rejectedTarget(targetId);
+      policy.deviceGroupId = targetId;
+    }
+    const targetId = policy.deviceGroupId;
+    if (!targetId) return { status: 200, body: { validationSucceeded: true, enrollmentTimeDeviceMembershipTargetValidationStatuses: [] } };
+    if (!objects["/groups"].some((group) => group.id === targetId)) return rejectedTarget(targetId);
+    return targetResult(targetId, "unknown", true);
   }
 
   /** contentVersions, files, a file read and commit, on an app that exists. */
@@ -296,6 +336,8 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
 
     const content = CONTENT_PATH.exec(path);
     if (content) return handleContent(method, content, body);
+    const target = DEVICE_PREPARATION_TARGET.exec(path);
+    if (target) return handleDevicePreparationTarget(method, target, body);
 
     const collection = GRAPH_COLLECTIONS.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
     if (!collection) throw new Error(`no collection for ${path}`);

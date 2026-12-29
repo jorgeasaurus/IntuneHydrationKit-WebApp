@@ -111,7 +111,7 @@ export interface DevicePreparationProfile {
  */
 export type EnrollmentProfile = AutopilotDeploymentProfile | EnrollmentStatusPageConfiguration | DevicePreparationProfile;
 
-interface DevicePreparationPolicySummary {
+export interface DevicePreparationPolicySummary {
   id: string;
   name: string;
   description?: string;
@@ -251,7 +251,7 @@ async function createDevicePreparationProfile(
   return client.post<DevicePreparationProfile>(CONFIG_POLICIES_PATH, payload);
 }
 
-async function findDevicePreparationPolicyByName(
+export async function findDevicePreparationPolicyByName(
   client: GraphClient,
   name: string
 ): Promise<DevicePreparationPolicySummary | null> {

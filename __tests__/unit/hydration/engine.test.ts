@@ -299,6 +299,8 @@ describe("executeTasks", () => {
     expect(mockExecuteEnrollmentTask).toHaveBeenCalledWith(enrollmentTask, context);
     expect(mockExecuteGroupTask).toHaveBeenCalledWith(batchFallbackTask, context);
     expect(mockSleepWithExecutionControl).toHaveBeenCalledTimes(1);
+    // The queue order: the group exists before the enrollment policy that needs it.
+    expect(mockExecuteGroupTask.mock.invocationCallOrder[0]).toBeLessThan(mockExecuteEnrollmentTask.mock.invocationCallOrder[0]);
     expect(statusUpdates.map(({ message }) => message)).toEqual(
       expect.arrayContaining([
         "Checking tenant for existing resources (6 items selected)...",
