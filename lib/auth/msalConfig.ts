@@ -48,6 +48,13 @@ export const MSAL_REDIRECT_BRIDGE_PATH = "/auth/redirect";
  */
 export const redirectBridgeUri = new URL(MSAL_REDIRECT_BRIDGE_PATH, appOrigin).href;
 
+/**
+ * How long MSAL waits for the user in a popup. The MSAL default of 60 seconds fails a sign-in
+ * with MFA or a consent page. MSAL cannot see that the user closed the popup, so a closed
+ * popup also counts as open until this time.
+ */
+const POPUP_TIMEOUT_MS = 5 * 60_000;
+
 export const msalConfig: Configuration = {
   auth: {
     clientId: process.env.NEXT_PUBLIC_MSAL_CLIENT_ID || "",
@@ -62,6 +69,7 @@ export const msalConfig: Configuration = {
     cacheLocation: "sessionStorage", // Use sessionStorage instead of localStorage for security
   },
   system: {
+    popupBridgeTimeout: POPUP_TIMEOUT_MS,
     loggerOptions: {
       loggerCallback: (level, message, containsPii) => {
         // msal-browser v5 tries sessionStorage when the instance is created during server

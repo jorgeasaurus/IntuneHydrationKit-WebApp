@@ -243,6 +243,26 @@ describe("authUtils", () => {
     vi.unstubAllGlobals();
   });
 
+  it("clears session data after a minute when the sign-out popup never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.msalInstance.getAllAccounts.mockReturnValue([account]);
+      mocks.msalInstance.logoutPopup.mockReturnValue(new Promise(() => {}));
+      window.sessionStorage.setItem(EXECUTION_RECORD_STORAGE_KEY, "{}");
+
+      const signedOut = signOut();
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(mocks.notifySignOut).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      await signedOut;
+      expect(window.sessionStorage.getItem(EXECUTION_RECORD_STORAGE_KEY)).toBeNull();
+      expect(mocks.notifySignOut).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe("signOutForInactivity", () => {
     const replace = vi.fn();
     const originalLocation = window.location;

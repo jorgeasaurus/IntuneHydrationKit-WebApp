@@ -72,6 +72,12 @@ describe("msalConfig", () => {
     );
   });
 
+  it("gives the user 5 minutes in the sign-in popup, for MFA and consent", async () => {
+    const module = await importModule();
+
+    expect(module.msalConfig.system?.popupBridgeTimeout).toBe(300_000);
+  });
+
   it("sends every flow to the redirect bridge page on the initiating browser origin", async () => {
     vi.stubEnv(
       "NEXT_PUBLIC_MSAL_REDIRECT_URI",
