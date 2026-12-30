@@ -120,7 +120,7 @@ export async function signIn(): Promise<AccountInfo> {
   const response = await msalInstance.loginPopup({
     ...loginRequest,
     authority,
-    // MSAL detects a closed popup only after its 60-second bridge timeout. Without this,
+    // MSAL detects a closed popup only after its popup timeout (msalConfig). Without this,
     // a new click in that time fails with interaction_in_progress.
     overrideInteractionInProgress: true,
   });
@@ -162,18 +162,30 @@ function clearSessionData(): void {
   notifySignOut();
 }
 
+/** Longest wait for the sign-out popup before the app clears its own session data. */
+const SIGN_OUT_POPUP_WAIT_MS = 60_000;
+
 /**
- * Sign out the user
+ * Sign out the user. MSAL clears its tokens before it opens the popup. The popup only ends the
+ * Microsoft session, and MSAL cannot see that the user closed it. So stop waiting after a
+ * minute, and do not keep the tenant data of the app until the longer popup timeout.
  */
 export async function signOut(): Promise<void> {
   const account = getActiveAccount();
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (account) {
-      await msalInstance.logoutPopup({
-        account,
-      });
+      await Promise.race([
+        msalInstance.logoutPopup({
+          account,
+        }),
+        new Promise<void>((resolve) => {
+          waitTimer = setTimeout(resolve, SIGN_OUT_POPUP_WAIT_MS);
+        }),
+      ]);
     }
   } finally {
+    clearTimeout(waitTimer);
     clearSessionData();
   }
 }
