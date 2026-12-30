@@ -270,9 +270,81 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.36.4",
+          "version": "3.36.17",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-28",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/5c09263f429eb7cf507fe340eafd085d06af34b3/win32/arm64/system-setup/CursorSetup-arm64-3.36.17.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/5c09263f429eb7cf507fe340eafd085d06af34b3/win32/arm64/user-setup/CursorUserSetup-arm64-3.36.17.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/5c09263f429eb7cf507fe340eafd085d06af34b3/win32/x64/system-setup/CursorSetup-x64-3.36.17.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/5c09263f429eb7cf507fe340eafd085d06af34b3/win32/x64/user-setup/CursorUserSetup-x64-3.36.17.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.36.16",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-12-28",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/8e1f540a5e4b70ab51906d5d002d36fe642e5d47/win32/arm64/system-setup/CursorSetup-arm64-3.36.16.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/8e1f540a5e4b70ab51906d5d002d36fe642e5d47/win32/arm64/user-setup/CursorUserSetup-arm64-3.36.16.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/8e1f540a5e4b70ab51906d5d002d36fe642e5d47/win32/x64/system-setup/CursorSetup-x64-3.36.16.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/8e1f540a5e4b70ab51906d5d002d36fe642e5d47/win32/x64/user-setup/CursorUserSetup-x64-3.36.16.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.36.4",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-23",
           "installers": [
             {
@@ -374,78 +446,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://downloads.cursor.com/production/5f33098fd15d430a926ed47b4670d4ee2d1ee805/win32/x64/user-setup/CursorUserSetup-x64-3.35.11.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.35.4",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-16",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/arm64/system-setup/CursorSetup-arm64-3.35.4.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.4.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/x64/system-setup/CursorSetup-x64-3.35.4.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/212f328bc5d0111a7380463c78912885b648b440/win32/x64/user-setup/CursorUserSetup-x64-3.35.4.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.35.3",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-15",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/arm64/system-setup/CursorSetup-arm64-3.35.3.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.3.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/x64/system-setup/CursorSetup-x64-3.35.3.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/a89e62f98472d4db3947d2db9fc07c5273e206e1/win32/x64/user-setup/CursorUserSetup-x64-3.35.3.exe"
             }
           ]
         }

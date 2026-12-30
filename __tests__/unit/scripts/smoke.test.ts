@@ -190,7 +190,7 @@ describe("smoke runner", () => {
     const { seed, phases, states } = run;
     const seeded = new Set(seed.seededIds);
     const allRequests = Object.values(phases).flatMap((phase) => phase.requests);
-    expect(writes(allRequests).filter((request) => request.path.split("/").some((segment) => seeded.has(segment)))).toEqual([]);
+    expect(writes(allRequests).filter((request) => request.path.split(/[/()']+/).some((segment) => seeded.has(segment)))).toEqual([]);
     expect(writes(phases["delete-plan"].requests)).toEqual([]);
     expect(states.delete.objects).toEqual(seed.objects);
     expect(Object.values(states.delete.objects).flat().filter((object) => isSmokeNamed(objectName(object)))).toEqual([]);
@@ -723,7 +723,7 @@ describe("smoke runner", () => {
       expect(created.results.items).toEqual([expect.objectContaining({ rawName: name, outcome: "created" })]);
       expect(deleted.results.items).toEqual([expect.objectContaining({ rawName: name, outcome: "deleted" })]);
       const seeded = new Set(seed.seededIds);
-      expect(writes([...created.requests, ...deleted.requests]).filter((request) => request.path.split("/").some((segment) => seeded.has(segment)))).toEqual([]);
+      expect(writes([...created.requests, ...deleted.requests]).filter((request) => request.path.split(/[/()']+/).some((segment) => seeded.has(segment)))).toEqual([]);
       expect((await readFakeTenantState(statePath))!.objects).toEqual(seed.objects);
     });
   });

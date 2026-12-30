@@ -37,7 +37,7 @@ const CATEGORIES: TaskCategory[] = [
 
 /** Unprefixed names of the selected templates, per category. */
 const NAMES = {
-  groups: ["Intune - Windows Devices", "Intune - Assignment Ring Pilot Users"],
+  groups: ["Intune - Windows Devices", "Intune - Assignment Ring Pilot Users", "Windows Autopilot device preparation"],
   filters: ["Windows - Dell Devices"],
   compliance: ["Windows Custom Compliance", "Windows Compliance Policy", "Linux Compliance"],
   appProtection: ["iOS App Protection", "Android App Protection Policy"],
@@ -227,7 +227,7 @@ const isCollectionPath = (request: RecordedRequest) => Object.values(PATHS).incl
 const writes = (fake: FakeGraphTenant) => fake.requests.filter((request) => request.method !== "GET");
 const createRequests = (fake: FakeGraphTenant) =>
   fake.requests.filter((request) => request.method === "POST" && isCollectionPath(request));
-const pathIds = (request: RecordedRequest) => request.path.split("/");
+const pathIds = (request: RecordedRequest) => request.path.split(/[/()']+/);
 
 /** Requests whose path names a pre-existing object (a read by id, assignments, a write). */
 function requestsOnSeeds(fake: FakeGraphTenant, requests = fake.requests): RecordedRequest[] {
@@ -282,6 +282,11 @@ describe("strict import prefix against a hostile tenant", () => {
         expect(task, task.itemName).toMatchObject({ status: "skipped", skipKind: "noOp" });
       }
       expect(createRequests(fake)).toEqual([]);
+      // An existing kit policy without a device group gets a warning, and the run does not write to it.
+      expect(writes(fake)).toEqual([]);
+      expect(tasks.filter((task) => task.warning).map((task) => task.itemName)).toEqual([
+        `${IMPORT_PREFIX}Windows Autopilot device preparation - User Driven`,
+      ]);
     });
 
     it("deletes pre-existing kit objects in every category", async () => {
@@ -342,6 +347,12 @@ describe("strict import prefix against a hostile tenant", () => {
       for (const [path, objects] of Object.entries(seed)) {
         expect(fake.objects[path].slice(0, objects.length), path).toEqual(objects);
       }
+
+      // The policy is linked to the group of this run, not to a group with a similar name.
+      const group = fake.objects[PATHS.groups].find((object) => object.displayName === `${SMOKE}Windows Autopilot device preparation`);
+      const policy = fake.objects[PATHS.settingsCatalog].find((object) => object.name === `${SMOKE}Windows Autopilot device preparation - User Driven`);
+      expect(group?.id).toMatch(/^new-/);
+      expect(policy?.deviceGroupId).toBe(group?.id);
 
       // The compliance script is new, prefixed and marked; the policy uses it, not a bare script.
       const scriptCreate = creates.find((request) => request.path === PATHS.scripts);

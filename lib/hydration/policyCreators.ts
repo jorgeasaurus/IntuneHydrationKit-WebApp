@@ -148,11 +148,11 @@ export async function createDriverUpdateProfile(
   }
 
   console.log(`[PolicyCreators] Driver Update Profile created but no ID returned, querying by name: "${displayName}"`);
-  const response = await client.get<{ value: Array<{ id: string; displayName: string }> }>(
+  const profiles = await client.getCollection<{ id: string; displayName: string }>(
     `/deviceManagement/windowsDriverUpdateProfiles?$select=id,displayName`
   );
 
-  const createdProfile = response.value?.find(
+  const createdProfile = profiles.find(
     (p) => isRunVisibleName(p.displayName) && namesMatch(p.displayName, displayName)
   );
 

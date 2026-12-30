@@ -5,6 +5,7 @@ import {
   getMsalConfigurationError,
   initializeMsal,
   msalInstance,
+  subscribeMsalInitialized,
 } from "@/lib/auth/msalConfig";
 import { consumeInactivitySignOutNotice, signOutForInactivity } from "@/lib/auth/authUtils";
 import { AuthUnavailableContext } from "@/components/auth/AuthAvailability";
@@ -126,12 +127,16 @@ function AuthUnavailableNotice({ message }: { message: string }) {
  * Children render on the server and before MSAL initialization completes. msal-react reports
  * `inProgress: startup` until initialization ends, and auth-dependent UI (for example
  * ProtectedRoute) waits for that. msal-react stays in `startup` if initialization fails, so the
- * failure reason is shared through AuthUnavailableContext. signIn waits for initialization
- * before it opens a popup.
+ * failure reason is shared through AuthUnavailableContext. When a later initializeMsal() call
+ * recovers, the error is cleared and BaseMsalProvider remounts so msal-react observes the
+ * resolved initialization promise. signIn waits for initialization before it opens a popup.
  */
 export function MsalProvider({ children }: MsalProviderProps) {
   const configurationError = getMsalConfigurationError();
-  const [initError, setInitError] = useState<string | null>(null);
+  const [initState, setInitState] = useState<{ error: string | null; recoveryKey: number }>({
+    error: null,
+    recoveryKey: 0,
+  });
 
   useEffect(() => {
     if (configurationError) {
@@ -139,16 +144,31 @@ export function MsalProvider({ children }: MsalProviderProps) {
       return;
     }
 
-    initializeMsal().catch((error) => {
-      console.error("[MSAL] Failed to initialize:", error);
-      setInitError(error instanceof Error ? error.message : String(error));
+    let active = true;
+    const unsubscribe = subscribeMsalInitialized(() => {
+      if (!active) return;
+      setInitState((prev) =>
+        prev.error === null ? prev : { error: null, recoveryKey: prev.recoveryKey + 1 }
+      );
     });
+
+    initializeMsal().catch((error) => {
+      if (!active) return;
+      console.error("[MSAL] Failed to initialize:", error);
+      const message = error instanceof Error ? error.message : String(error);
+      setInitState((prev) => ({ error: message, recoveryKey: prev.recoveryKey }));
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [configurationError]);
 
-  const authError = configurationError ?? initError;
+  const authError = configurationError ?? initState.error;
 
   return (
-    <BaseMsalProvider instance={msalInstance}>
+    <BaseMsalProvider key={initState.recoveryKey} instance={msalInstance}>
       <AuthUnavailableContext.Provider value={authError}>
         <SessionTimeoutHandler />
         <InactivitySignOutNotice />

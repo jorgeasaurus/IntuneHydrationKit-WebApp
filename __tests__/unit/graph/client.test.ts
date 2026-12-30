@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../setup/msw-handlers'
-import { GraphClient, createGraphClient } from '@/lib/graph/client'
+import {
+  GRAPH_BATCH_TIMEOUT_MS,
+  GRAPH_REQUEST_TIMEOUT_MS,
+  GraphClient,
+  MAX_COLLECTION_PAGES,
+  createGraphClient,
+  validateGraphNextLink,
+} from '@/lib/graph/client'
 
 // Mock the auth module
 vi.mock('@/lib/auth/authUtils', () => ({
@@ -430,6 +437,149 @@ describe('GraphClient', () => {
 
       expect(result.success).toBe(true)
       expect(callCount).toBe(2)
+    })
+  })
+
+  describe('getCollection pagination safety', () => {
+    it.each([
+      ['off-origin host', 'https://evil.example/beta/groups?$skiptoken=2'],
+      ['http scheme downgrade', 'http://graph.microsoft.com/beta/groups?$skiptoken=2'],
+      ['prefix-spoofed host', 'https://graph.microsoft.com.evil.example/beta/groups?$skiptoken=2'],
+      ['embedded credentials', 'https://user:pass@graph.microsoft.com/beta/groups?$skiptoken=2'],
+      ['malformed URL', 'not-a-valid-url'],
+    ])('rejects %s in @odata.nextLink without following it', async (_label, badNextLink) => {
+      let requestCount = 0
+      const evilRequests: string[] = []
+
+      server.use(
+        http.get(`${GRAPH_BASE}/beta/groups`, () => {
+          requestCount++
+          return HttpResponse.json({
+            value: [{ id: '1' }],
+            '@odata.nextLink': badNextLink,
+          })
+        }),
+        http.get('https://evil.example/*', ({ request }) => {
+          evilRequests.push(request.url)
+          return HttpResponse.json({ value: [] })
+        })
+      )
+
+      const client = new GraphClient()
+      await expect(client.getCollection('/groups')).rejects.toThrow(/@odata\.nextLink/)
+      expect(requestCount).toBe(1)
+      expect(evilRequests).toHaveLength(0)
+    })
+
+    it('accepts a valid Graph @odata.nextLink preserving query parameters', () => {
+      const next = `${GRAPH_BASE}/beta/groups?$skiptoken=abc%2B123&%24top=100`
+      expect(validateGraphNextLink(next)).toBe(next)
+      expect(MAX_COLLECTION_PAGES).toBeGreaterThanOrEqual(100)
+    })
+
+    it('allows pagination up to maxPages when the final page has no @odata.nextLink', async () => {
+      let page = 0
+      server.use(
+        http.get(`${GRAPH_BASE}/beta/groups`, () => {
+          page++
+          return HttpResponse.json({
+            value: [{ id: String(page) }],
+            ...(page < 2 ? { '@odata.nextLink': `${GRAPH_BASE}/beta/groups?$skiptoken=p${page + 1}` } : {}),
+          })
+        })
+      )
+
+      const client = new GraphClient()
+      const results = await client.getCollection<{ id: string }>('/groups', 'beta', 2)
+
+      expect(page).toBe(2)
+      expect(results.map(r => r.id)).toEqual(['1', '2'])
+    })
+
+    it('throws when @odata.nextLink exceeds maxPages without fetching an extra page', async () => {
+      let page = 0
+      server.use(
+        http.get(`${GRAPH_BASE}/beta/groups`, () => {
+          page++
+          return HttpResponse.json({
+            value: [{ id: String(page) }],
+            '@odata.nextLink': `${GRAPH_BASE}/beta/groups?$skiptoken=p${page + 1}`,
+          })
+        })
+      )
+
+      const client = new GraphClient()
+      await expect(client.getCollection('/groups', 'beta', 3)).rejects.toThrow(
+        /exceeded maximum of 3 pages/
+      )
+      expect(page).toBe(3)
+    })
+  })
+
+  describe('request timeouts', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('attaches AbortSignal.timeout to GET, DELETE, and $batch requests', async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, 'timeout')
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json({ ok: true }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(Response.json({ responses: [] }))
+
+      const client = new GraphClient()
+      await client.get('/organization')
+      await client.delete('/groups/123')
+      await client.batch([{ id: '1', method: 'GET', url: '/organization' }])
+
+      expect(timeoutSpy).toHaveBeenNthCalledWith(1, GRAPH_REQUEST_TIMEOUT_MS)
+      expect(timeoutSpy).toHaveBeenNthCalledWith(2, GRAPH_REQUEST_TIMEOUT_MS)
+      expect(timeoutSpy).toHaveBeenNthCalledWith(3, GRAPH_BATCH_TIMEOUT_MS)
+
+      for (const call of fetchSpy.mock.calls) {
+        expect(call[1]?.signal).toBeInstanceOf(AbortSignal)
+      }
+    })
+
+    it('retries a GET request after a TimeoutError and recovers on the next attempt', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const timeoutError = new DOMException('The operation timed out.', 'TimeoutError')
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockRejectedValueOnce(timeoutError)
+        .mockResolvedValueOnce(Response.json({ recovered: true }))
+
+      const client = new GraphClient()
+      client.setExecutionControls({ wait: vi.fn(async () => 'completed' as const) })
+
+      await expect(client.get<{ recovered: boolean }>('/organization')).resolves.toEqual({
+        recovered: true,
+      })
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      expect(fetchSpy.mock.calls[0][1]?.signal).not.toBe(fetchSpy.mock.calls[1][1]?.signal)
+    })
+
+    it('treats a TimeoutError on POST create as outcome-unknown and verifies tenant state', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const timeoutError = new DOMException('The operation timed out.', 'TimeoutError')
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockRejectedValueOnce(timeoutError)
+        .mockResolvedValueOnce(
+          Response.json({ value: [{ id: 'g-timeout-1', displayName: '[IHD] Group Timeout' }] })
+        )
+
+      const client = new GraphClient()
+      client.setExecutionControls({ wait: vi.fn(async () => 'completed' as const) })
+
+      const created = await client.post<{ id: string }>(
+        '/groups',
+        { displayName: '[IHD] Group Timeout' },
+        'v1.0'
+      )
+
+      expect(created.id).toBe('g-timeout-1')
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
     })
   })
 

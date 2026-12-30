@@ -117,16 +117,35 @@ export const msalInstance = new PublicClientApplication(msalConfig);
 
 let msalInitPromise: Promise<void> | null = null;
 const initializeInstance = msalInstance.initialize.bind(msalInstance);
+const msalInitSuccessListeners = new Set<() => void>();
+
+/**
+ * Subscribe to successful MSAL initialization completions so UI providers can clear
+ * a prior initialization error and remount msal-react after a transient failure recovers.
+ */
+export function subscribeMsalInitialized(listener: () => void): () => void {
+  msalInitSuccessListeners.add(listener);
+  return () => {
+    msalInitSuccessListeners.delete(listener);
+  };
+}
 
 /**
  * msal-react's MsalProvider calls `instance.initialize()` and so does initializeMsal.
  * MSAL marks the instance initialized only when initialization ends, so two concurrent calls
- * both run it (msal-browser v5 then warns about a second instance). All callers share one run.
+ * both run it (msal-browser v5 then warns about a second instance). All callers share one run,
+ * and a rejected attempt clears the cached promise so a subsequent call can retry.
  */
 msalInstance.initialize = (request) => {
-  msalInitPromise ??= initializeInstance(request).then(() => {
-    console.log("[MSAL] Instance initialized successfully");
-  });
+  msalInitPromise ??= initializeInstance(request)
+    .then(() => {
+      console.log("[MSAL] Instance initialized successfully");
+      msalInitSuccessListeners.forEach((listener) => listener());
+    })
+    .catch((error: unknown) => {
+      msalInitPromise = null;
+      throw error;
+    });
   return msalInitPromise;
 };
 
