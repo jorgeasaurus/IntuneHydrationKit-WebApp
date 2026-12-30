@@ -40,7 +40,7 @@ describe('ProtectedRoute', () => {
     expect(SIGN_IN_REQUIRED_PATH).toBe('/?signin=required')
   })
 
-  it.each(['startup', 'login', 'logout'])('waits without redirecting while MSAL is in %s', (status) => {
+  it.each(['startup', 'handleRedirect'])('waits without redirecting while MSAL is in %s', (status) => {
     isAuthenticated.mockReturnValue(false)
     inProgress.mockReturnValue(status)
 
@@ -52,6 +52,53 @@ describe('ProtectedRoute', () => {
 
     expect(screen.queryByText('Secret content')).not.toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  // MSAL reports a window that the user closed as open for minutes.
+  it.each(['acquireToken', 'logout'])(
+    'redirects at once while an earlier Microsoft window counts as open (%s)',
+    async (status) => {
+      isAuthenticated.mockReturnValue(false)
+      inProgress.mockReturnValue(status)
+
+      render(
+        <ProtectedRoute>
+          <span>Secret content</span>
+        </ProtectedRoute>
+      )
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(SIGN_IN_REQUIRED_PATH))
+    }
+  )
+
+  it('shows a message during sign-out, then goes home without the sign-in hint', async () => {
+    const page = (
+      <ProtectedRoute>
+        <span>Secret content</span>
+      </ProtectedRoute>
+    )
+    isAuthenticated.mockReturnValue(true)
+    const { rerender } = render(page)
+
+    isAuthenticated.mockReturnValue(false)
+    inProgress.mockReturnValue('logout')
+    rerender(
+      <ProtectedRoute>
+        <span>Secret content</span>
+      </ProtectedRoute>
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Signing out…')
+    expect(screen.queryByText('Secret content')).not.toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+
+    inProgress.mockReturnValue('none')
+    rerender(
+      <ProtectedRoute>
+        <span>Secret content</span>
+      </ProtectedRoute>
+    )
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'))
+    expect(replace).not.toHaveBeenCalledWith(SIGN_IN_REQUIRED_PATH)
   })
 
   it('renders children for authenticated users', () => {

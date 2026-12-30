@@ -4,7 +4,7 @@ import { InteractionStatus } from "@azure/msal-browser";
 import { useIsAuthenticated, useMsal } from "@azure/msal-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuthUnavailableError } from "@/components/auth/AuthAvailability";
 import { Button } from "@/components/ui/button";
 
@@ -30,10 +30,24 @@ function AuthUnavailablePage({ message }: { message: string }) {
   );
 }
 
+/** Full-page message while the Microsoft sign-out window is open. */
+function SigningOutPage() {
+  return (
+    <main className="flex min-h-[60vh] items-center justify-center px-4">
+      <p role="status" className="text-muted-foreground">
+        Signing out…
+      </p>
+    </main>
+  );
+}
+
 /**
  * Protected route wrapper.
  * Renders nothing until MSAL startup completes, so the server HTML and the first client render
- * agree. After startup, a signed-out user goes to the home page with a sign-in hint.
+ * agree. After startup, a signed-out user goes to the home page with a sign-in hint. A user who
+ * signs out on this page sees a message until the sign-out ends, and then the home page without
+ * the hint. A sign-in or sign-out window from an earlier page does not hold up the redirect:
+ * MSAL cannot see that the user closed it, and reports it as open for minutes.
  * If MSAL is not configured or failed to initialize, startup never completes, so the route
  * shows the error instead of waiting.
  */
@@ -41,20 +55,30 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const isAuthenticated = useIsAuthenticated();
   const { inProgress } = useMsal();
   const authError = useAuthUnavailableError();
-  // Wait while MSAL starts up or while an interaction (sign-in, sign-out) runs.
-  const shouldRedirect = !authError && !isAuthenticated && inProgress === InteractionStatus.None;
+  const [wasAuthenticated, setWasAuthenticated] = useState(false);
+  if (isAuthenticated && !wasAuthenticated) setWasAuthenticated(true);
+
+  const isStarting =
+    inProgress === InteractionStatus.Startup || inProgress === InteractionStatus.HandleRedirect;
+  const isSigningOut =
+    !isAuthenticated && wasAuthenticated && inProgress === InteractionStatus.Logout;
+  const shouldRedirect = !authError && !isAuthenticated && !isStarting && !isSigningOut;
   const router = useRouter();
 
   useEffect(() => {
     if (shouldRedirect) {
       // oxlint-disable-next-line react-doctor/nextjs-no-client-side-redirect -- MSAL authentication state is client-only
-      router.replace(SIGN_IN_REQUIRED_PATH);
+      router.replace(wasAuthenticated ? "/" : SIGN_IN_REQUIRED_PATH);
     }
-  }, [shouldRedirect, router]);
+  }, [shouldRedirect, wasAuthenticated, router]);
 
   // Cached accounts can make isAuthenticated true, but without MSAL no token request can succeed.
   if (authError) {
     return <AuthUnavailablePage message={authError} />;
+  }
+
+  if (isSigningOut) {
+    return <SigningOutPage />;
   }
 
   if (!isAuthenticated) {
