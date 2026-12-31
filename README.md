@@ -335,7 +335,7 @@ commercial use require a separately purchased written license.
 ## Related projects
 
 - [IntuneHydrationKit PowerShell Module](https://github.com/jorgeasaurus/IntuneHydrationKit)
-- [OpenIntuneBaseline](https://github.com/jorgeasaurus/OpenIntuneBaseline) - Based on [OpenIntuneBaseline](https://github.com/SkipToTheEndpoint/OpenIntuneBaseline) by SkipToTheEndpoint, licensed under GNU GPL v3. The bundled iOS/iPadOS v1.0 beta templates are pinned to upstream commit `1cca2509f5d50ae9fcaa651c0aaf27dd82b827cb` on `ios-v1.0-beta`; the upstream license and attribution are kept in the PowerShell module at `Templates/OpenIntuneBaseline/IOS/LICENSE.txt` and `Templates/OpenIntuneBaseline/IOS/PolicyManifest.json`.
+- [OpenIntuneBaseline](https://github.com/jorgeasaurus/OpenIntuneBaseline) - Based on [OpenIntuneBaseline](https://github.com/SkipToTheEndpoint/OpenIntuneBaseline) by SkipToTheEndpoint, licensed under GNU GPL v3. The bundled iOS/iPadOS v1.0 beta templates are pinned to upstream commit `1cca2509f5d50ae9fcaa651c0aaf27dd82b827cb` on `ios-v1.0-beta`; the upstream license and attribution are kept in the PowerShell module at `Templates/OpenIntuneBaseline/IOS/LICENSE.txt` and `Templates/OpenIntuneBaseline/IOS/PolicyManifest.json`. The bundled macOS v2.0 beta templates (16 Settings Catalog and 3 compliance policies) are pinned to upstream commit `2825a66e6936db8689596bd90596654d381ebe8c` on `macos-v2.0-beta`. Their Settings Catalog names changed from v1.0, so a run does not find or delete the v1.0 macOS policies; see the CHANGELOG for the name map. The v2.0 update policy sets the same DDM setting as the macOS Apple Software Updates policies, so assign only one of them to a device.
 
 ## Support
 

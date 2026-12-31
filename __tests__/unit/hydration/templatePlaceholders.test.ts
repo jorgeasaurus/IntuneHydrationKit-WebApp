@@ -12,7 +12,7 @@ import manifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json"
 
 const OIB_ROOT = path.join(process.cwd(), "public/IntuneTemplates/OpenIntuneBaseline");
 const EXPECTED_ORGANIZATION_ID_TEMPLATES = [
-  "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft OneDrive - U - Known Folder Move - v1.0.json",
+  "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft OneDrive - U - Known Folder Move - v2.0.json",
   "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Microsoft OneDrive - D - Configuration - v3.2.json",
   "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Microsoft OneDrive - U - Configuration - v3.8.json",
 ];

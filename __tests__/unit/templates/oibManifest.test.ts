@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 describe("OpenIntuneBaseline manifest parity", () => {
   it("matches the expected PowerShell inventory and BYOD metadata", () => {
-    expect(manifest.totalFiles).toBe(111);
+    expect(manifest.totalFiles).toBe(110);
     expect(manifest.windowsVersion).toMatch(/^\d+\.\d+(\.\d+)?$/);
     expect(manifest.sourceSha).toBe(readFileSync("public/IntuneTemplates/.module-ref", "utf8").trim());
 
@@ -16,7 +16,7 @@ describe("OpenIntuneBaseline manifest parity", () => {
     ).toEqual({
       BYOD: 2,
       IOS: 9,
-      MACOS: 20,
+      MACOS: 19,
       WINDOWS: 77,
       WINDOWS365: 3,
     });
