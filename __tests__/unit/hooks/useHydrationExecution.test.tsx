@@ -79,6 +79,7 @@ function createPrerequisiteResult(): PrerequisiteCheckResult {
       hasWindowsRemediationLicense: true,
       hasWindowsAutopatchLicense: true,
       hasCloudPkiLicense: true,
+      hasEndpointPrivilegeManagementLicense: true,
       intuneServicePlans: [],
       conditionalAccessServicePlans: [],
       premiumP2ServicePlans: [],
@@ -86,6 +87,7 @@ function createPrerequisiteResult(): PrerequisiteCheckResult {
       windowsRemediationServicePlans: [],
       windowsAutopatchServicePlans: [],
       cloudPkiServicePlans: ['CLOUD_PKI'],
+      endpointPrivilegeManagementServicePlans: [],
       allSkus: []
     },
     permissions: null,
@@ -317,6 +319,7 @@ describe('useHydrationExecution', () => {
         hasWindowsRemediationLicense: true,
         hasWindowsAutopatchLicense: true,
         hasCloudPkiLicense: true,
+        hasEndpointPrivilegeManagementLicense: true,
         shouldCancel: expect.any(Function),
         shouldPause: expect.any(Function),
         onPauseWait: expect.any(Function)

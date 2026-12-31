@@ -10,11 +10,11 @@ import type { SubscribedSku } from "@/types/prerequisites";
 
 function makeSku(
   servicePlanNames: string[],
-  options?: { capabilityStatus?: string; provisioningStatus?: string }
+  options?: { capabilityStatus?: string; provisioningStatus?: string; skuPartNumber?: string }
 ): SubscribedSku {
   return {
-    skuId: `sku-${servicePlanNames.join("-") || "empty"}`,
-    skuPartNumber: "TEST_SKU",
+    skuId: `sku-${options?.skuPartNumber ?? "test"}-${servicePlanNames.join("-") || "empty"}`,
+    skuPartNumber: options?.skuPartNumber ?? "TEST_SKU",
     capabilityStatus: options?.capabilityStatus ?? "Enabled",
     servicePlans: servicePlanNames.map((servicePlanName, index) => ({
       servicePlanId: `plan-${index}-${servicePlanName}`,
@@ -141,6 +141,77 @@ describe("graph/prerequisites", () => {
     } as unknown as GraphClient);
     expect(intunePlan1.hasWindowsAutopatchLicense).toBe(false);
     expect(intunePlan1.windowsAutopatchServicePlans).toEqual([]);
+    expect(intunePlan1.hasEndpointPrivilegeManagementLicense).toBe(false);
+    expect(intunePlan1.endpointPrivilegeManagementServicePlans).toEqual([]);
+  });
+
+  it("detects Endpoint Privilege Management licenses matching Test-EndpointPrivilegeManagementLicense.ps1", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+    // Intune-EPM service plan in Intune Suite or standalone add-on
+    for (const skuPartNumber of ["Microsoft_Intune_Suite", "Microsoft_Intune_EPM_Standalone"]) {
+      const result = await checkLicenses({
+        getCollection: vi.fn().mockResolvedValue([makeSku(["Intune-EPM"], { skuPartNumber })]),
+      } as unknown as GraphClient);
+      expect(result.hasEndpointPrivilegeManagementLicense).toBe(true);
+      expect(result.endpointPrivilegeManagementServicePlans).toContain("Intune-EPM");
+    }
+
+    // Microsoft 365 E5 SKUs without an explicit Intune-EPM plan
+    for (const skuPartNumber of ["SPE_E5", "SPE_E5_NOPSTNCONF", "Microsoft_365_E5_(no_Teams)"]) {
+      const result = await checkLicenses({
+        getCollection: vi.fn().mockResolvedValue([makeSku(["INTUNE_A"], { skuPartNumber })]),
+      } as unknown as GraphClient);
+      expect(result.hasEndpointPrivilegeManagementLicense).toBe(true);
+      expect(result.endpointPrivilegeManagementServicePlans).toContain(skuPartNumber);
+    }
+
+    // Unprovisioned Intune-EPM on an E5 or Suite SKU with other provisioned plans must NOT qualify
+    for (const [skuPartNumber, provisioningStatus] of [
+      ["Microsoft_Intune_Suite", "Disabled"],
+      ["Microsoft_Intune_Suite", "PendingActivation"],
+      ["SPE_E5", "Disabled"],
+    ] as const) {
+      const result = await checkLicenses({
+        getCollection: vi.fn().mockResolvedValue([
+          {
+            skuId: `sku-${skuPartNumber}`,
+            skuPartNumber,
+            capabilityStatus: "Enabled",
+            servicePlans: [
+              { servicePlanId: "p1", servicePlanName: "Intune-EPM", appliesTo: "User", provisioningStatus },
+              { servicePlanId: "p2", servicePlanName: "INTUNE_A", appliesTo: "User", provisioningStatus: "Success" },
+            ],
+          },
+        ]),
+      } as unknown as GraphClient);
+      expect(result.hasEndpointPrivilegeManagementLicense).toBe(false);
+    }
+
+    // Disabled Intune-EPM on SPE_E5 covered by an active standalone EPM add-on
+    const coveredByAddon = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([
+        {
+          skuId: "sku-e5",
+          skuPartNumber: "SPE_E5",
+          capabilityStatus: "Enabled",
+          servicePlans: [
+            { servicePlanId: "p1", servicePlanName: "Intune-EPM", appliesTo: "User", provisioningStatus: "Disabled" },
+            { servicePlanId: "p2", servicePlanName: "INTUNE_A", appliesTo: "User", provisioningStatus: "Success" },
+          ],
+        },
+        makeSku(["Intune-EPM"], { skuPartNumber: "Microsoft_Intune_EPM_Standalone" }),
+      ]),
+    } as unknown as GraphClient);
+    expect(coveredByAddon.hasEndpointPrivilegeManagementLicense).toBe(true);
+
+    // Suspended E5 SKU does not qualify
+    const suspended = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([
+        makeSku(["INTUNE_A"], { skuPartNumber: "SPE_E5", capabilityStatus: "Suspended" }),
+      ]),
+    } as unknown as GraphClient);
+    expect(suspended.hasEndpointPrivilegeManagementLicense).toBe(false);
   });
 
   it("ignores suspended or unprovisioned SKUs while allowing Warning grace-period SKUs", async () => {
@@ -230,6 +301,7 @@ describe("graph/prerequisites", () => {
       "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
       "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation.",
       "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation.",
+      "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation.",
     ]);
   });
 
@@ -252,6 +324,7 @@ describe("graph/prerequisites", () => {
       "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
       "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation.",
       "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation.",
+      "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation.",
     ]);
   });
 

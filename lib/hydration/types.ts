@@ -102,6 +102,7 @@ export interface ExecutionContext {
   hasCloudPkiLicense?: boolean;
   /** Reason the Cloud PKI license check could not read tenant service plans (fail closed). */
   cloudPkiLicenseError?: string;
+  hasEndpointPrivilegeManagementLicense?: boolean;
 }
 
 /**

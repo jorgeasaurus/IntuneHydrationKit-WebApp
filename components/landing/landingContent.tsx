@@ -74,6 +74,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   cisBaseline: 724,
   appleUpdates: 4,
   remediations: 2,
+  endpointPrivilegeManagement: 2,
   maintenanceWindows: 2,
   windowsUpdates: 4,
   cloudPki: 14,
@@ -182,6 +183,7 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       counts.appProtection +
       counts.notification +
       counts.appleUpdates +
+      counts.endpointPrivilegeManagement +
       counts.maintenanceWindows +
       counts.windowsUpdates +
       counts.cloudPki,
@@ -192,6 +194,7 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       { value: counts.appProtection, label: "App Protection" },
       { value: counts.notification, label: "Compliance notifications" },
       { value: counts.appleUpdates, label: "Apple software updates" },
+      { value: counts.endpointPrivilegeManagement, label: "Endpoint Privilege Management" },
       { value: counts.maintenanceWindows, label: "Windows maintenance windows" },
       { value: counts.windowsUpdates, label: "Windows feature and quality updates" },
       { value: counts.cloudPki, label: "Cloud PKI CAs and SCEP profiles" },

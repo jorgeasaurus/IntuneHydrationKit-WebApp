@@ -72,6 +72,7 @@ function buildCategorySelections({
       case "notification":
       case "appleUpdates":
       case "remediations":
+      case "endpointPrivilegeManagement":
       case "maintenanceWindows":
       case "windowsUpdates":
       case "cloudPki":

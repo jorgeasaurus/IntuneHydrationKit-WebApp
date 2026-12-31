@@ -55,6 +55,7 @@ import { executeBaselineTask } from "./taskExecutors/baselineTask";
 import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
 import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
 import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
+import { executeEndpointPrivilegeManagementTask } from "./taskExecutors/endpointPrivilegeManagementTask";
 import { executeMaintenanceWindowTask } from "./taskExecutors/maintenanceWindowTask";
 import {
   WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT,
@@ -104,7 +105,13 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   },
   {
     key: "cachedSettingsCatalogPolicies",
-    categories: ["baseline", "cisBaseline", "appleUpdates", "maintenanceWindows"],
+    categories: [
+      "baseline",
+      "cisBaseline",
+      "appleUpdates",
+      "endpointPrivilegeManagement",
+      "maintenanceWindows",
+    ],
     load: (client) => client.getCollection("/deviceManagement/configurationPolicies?$select=id,name,description"),
   },
   {
@@ -360,6 +367,9 @@ async function executeTask(
         break;
       case "remediations":
         result = await executeRemediationTask(task, context);
+        break;
+      case "endpointPrivilegeManagement":
+        result = await executeEndpointPrivilegeManagementTask(task, context);
         break;
       case "maintenanceWindows":
         result = await executeMaintenanceWindowTask(task, context);

@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, Windows feature and quality updates, and Cloud PKI CAs and SCEP certificate profiles | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, Windows feature and quality updates, and Cloud PKI CAs and SCEP certificate profiles | Security baselines, Conditional Access, Endpoint Privilege Management, app protection, mobile apps, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -62,6 +62,15 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 #### Custom compliance policies
 
 The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.
+
+#### Endpoint Privilege Management
+
+The Endpoint Privilege Management category has 2 unassigned Windows Settings Catalog policies (`beta/deviceManagement/configurationPolicies`; see [Endpoint Privilege Management overview](https://learn.microsoft.com/en-us/mem/intune/protect/epm-overview)):
+
+- `[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations` (template `e7dcaba4-959b-46ed-88f0-16ba39b14fd8_1`) - Turns on EPM, denies elevation requests that match no rule so no binary is elevated by default, and sends elevation data for reporting.
+- `[IHD] Win - EPM - Elevation Rules - User Confirmed Elevation` (template `cff02aad-51b1-498d-83ad-81161a393f56_1`) - One user-confirmed elevation rule requiring a business justification and Windows authentication, with child processes requiring their own rule. Keeps `REPLACE_FILE_NAME` and `REPLACE_FILE_SHA256_HASH` placeholders so it is skipped as requiring customization until filled in.
+
+Endpoint Privilege Management requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5. When the pre-flight check finds none of these licenses, create runs skip EPM templates with a clear reason and send nothing. Delete mode is not license-gated, so existing kit EPM policies can still be removed.
 
 #### Windows update maintenance windows
 

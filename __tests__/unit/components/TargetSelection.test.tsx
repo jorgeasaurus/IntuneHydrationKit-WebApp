@@ -29,6 +29,7 @@ const fetchNotificationTemplatesMock = vi.fn()
 const fetchCISBaselineManifestMock = vi.fn()
 const fetchAppleUpdatePoliciesMock = vi.fn()
 const fetchRemediationTemplatesMock = vi.fn()
+const fetchEndpointPrivilegeManagementPoliciesMock = vi.fn()
 const fetchMaintenanceWindowPoliciesMock = vi.fn()
 const fetchWindowsUpdatePoliciesMock = vi.fn()
 const fetchCloudPkiTemplatesMock = vi.fn()
@@ -54,6 +55,7 @@ vi.mock('@/lib/templates/loader', async () => {
     fetchCISBaselineManifest: (...args: unknown[]) => fetchCISBaselineManifestMock(...args),
     fetchAppleUpdatePolicies: (...args: unknown[]) => fetchAppleUpdatePoliciesMock(...args),
     fetchRemediationTemplates: (...args: unknown[]) => fetchRemediationTemplatesMock(...args),
+    fetchEndpointPrivilegeManagementPolicies: (...args: unknown[]) => fetchEndpointPrivilegeManagementPoliciesMock(...args),
     fetchMaintenanceWindowPolicies: (...args: unknown[]) => fetchMaintenanceWindowPoliciesMock(...args),
     fetchWindowsUpdatePolicies: (...args: unknown[]) => fetchWindowsUpdatePoliciesMock(...args),
     fetchCloudPkiTemplates: (...args: unknown[]) => fetchCloudPkiTemplatesMock(...args),
@@ -252,6 +254,17 @@ describe('TargetSelection', () => {
         _remediationFilePath: 'Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json',
       },
     ])
+    fetchEndpointPrivilegeManagementPoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}Win - EPM - Elevation Settings - Deny Unmanaged Elevations`,
+        displayName: `${IMPORT_PREFIX}Win - EPM - Elevation Settings - Deny Unmanaged Elevations`,
+        description: 'Endpoint Privilege Management elevation settings',
+        platforms: 'windows10',
+        settings: [],
+        _endpointPrivilegeManagementFilePath:
+          'EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json',
+      },
+    ])
     fetchMaintenanceWindowPoliciesMock.mockResolvedValue([
       {
         name: `${IMPORT_PREFIX}Win - Maintenance Window - Weekly Sunday Overnight`,
@@ -354,6 +367,7 @@ describe('TargetSelection', () => {
       expect(fetchEnrollmentProfilesMock).toHaveBeenCalled()
       expect(fetchOIBManifestMock).toHaveBeenCalled()
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
+      expect(fetchEndpointPrivilegeManagementPoliciesMock).toHaveBeenCalled()
       expect(fetchMaintenanceWindowPoliciesMock).toHaveBeenCalled()
     })
 
@@ -365,12 +379,13 @@ describe('TargetSelection', () => {
     expect(screen.getByLabelText('Win32 Apps')).toBeChecked()
     expect(screen.getByLabelText('CIS Intune Baselines')).toBeChecked()
     expect(screen.getByLabelText('Windows Remediations')).toBeChecked()
+    expect(screen.getByLabelText('Endpoint Privilege Management')).toBeChecked()
     expect(screen.getByLabelText('Windows Maintenance Windows')).toBeChecked()
     expect(screen.getByLabelText('Windows Updates')).toBeChecked()
     expect(screen.getByLabelText('Cloud PKI Certificates')).toBeChecked()
     expect(screen.getByLabelText('App Protection')).not.toBeChecked()
 
-    expect(await screen.findByText('Total: 11 categories (15 items)')).toBeInTheDocument()
+    expect(await screen.findByText('Total: 12 categories (16 items)')).toBeInTheDocument()
 
     await user.click(within(getCategoryRegion('Select OpenIntuneBaseline Policies')).getByText('Windows'))
     expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
@@ -582,13 +597,13 @@ describe('TargetSelection', () => {
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
     })
 
-    expect(screen.getByText('Total: 15 categories (25 items)')).toBeInTheDocument()
+    expect(screen.getByText('Total: 16 categories (26 items)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review Selection' })).toBeEnabled()
 
     await user.click(screen.getByRole('button', { name: 'Deselect All' }))
 
     await waitFor(() => {
-      expect(screen.queryByText('Total: 15 categories (25 items)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Total: 16 categories (26 items)')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Review Selection' })).toBeDisabled()
     })
   })

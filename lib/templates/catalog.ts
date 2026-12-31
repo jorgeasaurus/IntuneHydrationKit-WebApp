@@ -9,6 +9,7 @@ import {
   fetchConditionalAccessPolicies,
   fetchDynamicGroups,
   fetchEnrollmentProfiles,
+  fetchEndpointPrivilegeManagementPolicies,
   fetchFilters,
   fetchMaintenanceWindowPolicies,
   fetchNotificationTemplates,
@@ -142,6 +143,13 @@ const CATEGORY_METADATA: Record<
     description:
       "Detection and remediation script packages (device health scripts) for Windows, created unassigned. " +
       "Requires Windows Enterprise E3/E5, Education A3/A5, or VDA licensing.",
+  },
+  endpointPrivilegeManagement: {
+    label: "Endpoint Privilege Management",
+    description:
+      "Windows Endpoint Privilege Management (EPM) elevation settings (deny unmanaged elevations by default) and a user-confirmed elevation rule template. " +
+      "The elevation rule template keeps REPLACE_FILE_NAME and REPLACE_FILE_SHA256_HASH placeholders and is skipped until customized. " +
+      "Requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5.",
   },
   maintenanceWindows: {
     label: "Windows Maintenance Windows",
@@ -378,6 +386,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     cisManifest,
     appleUpdatePolicies,
     remediationTemplates,
+    endpointPrivilegeManagementPolicies,
     maintenanceWindowPolicies,
     windowsUpdatePolicies,
     cloudPkiTemplates,
@@ -394,6 +403,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchCISBaselineManifest(),
     fetchAppleUpdatePolicies(),
     fetchRemediationTemplates(),
+    fetchEndpointPrivilegeManagementPolicies(),
     fetchMaintenanceWindowPolicies(),
     fetchWindowsUpdatePolicies(),
     fetchCloudPkiTemplates(),
@@ -615,6 +625,22 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: inlinePayloadSource(template),
   }));
 
+  const endpointPrivilegeManagementItems: TemplateDocumentationItemDraft[] =
+    endpointPrivilegeManagementPolicies.map((policy) => ({
+      id: createItemId("endpointPrivilegeManagement", policy._endpointPrivilegeManagementFilePath),
+      category: "endpointPrivilegeManagement",
+      categoryLabel: CATEGORY_METADATA.endpointPrivilegeManagement.label,
+      displayName: policy.name,
+      description: normalizeDescription(
+        policy.description,
+        "Windows Endpoint Privilege Management policy imported by Intune Hydration Kit."
+      ),
+      platform: "Windows",
+      itemType: "Settings Catalog",
+      sourcePath: policy._endpointPrivilegeManagementFilePath,
+      payloadSource: inlinePayloadSource(policy),
+    }));
+
   const maintenanceWindowItems: TemplateDocumentationItemDraft[] = maintenanceWindowPolicies.map((policy) => ({
     id: createItemId("maintenanceWindows", policy._maintenanceWindowFilePath),
     category: "maintenanceWindows",
@@ -675,6 +701,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...cisItems,
     ...appleUpdateItems,
     ...remediationItems,
+    ...endpointPrivilegeManagementItems,
     ...maintenanceWindowItems,
     ...windowsUpdateItems,
     ...cloudPkiItems,

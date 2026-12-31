@@ -28,6 +28,7 @@ export const MODULE_FILES: Record<string, string> = {
   "Compliance/Windows.json": '{"@odata.type":"#microsoft.graph.windows10CompliancePolicy","displayName":"Windows"}',
   "ConditionalAccess/Block legacy authentication.json": '{"displayName":"Block legacy authentication"}',
   "DynamicGroups/OS-Groups.json": '{"groups":[{"displayName":"A","description":"a"},{"displayName":"B","description":"b"}]}',
+  "EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings.json": '{"name":"Win - EPM - Elevation Settings","platforms":"windows10","settings":[]}',
   "Enrollment/Windows-ESP-Profile.json": '{"displayName":"ESP"}',
   "Filters/Android-Filters.json": '{"filters":[{"displayName":"F","description":"f","platform":"android","rule":"r"}]}',
   "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window.json": '{"name":"Win - Maintenance Window","platforms":"windows10","settings":[]}',

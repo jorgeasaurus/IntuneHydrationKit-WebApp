@@ -39,6 +39,7 @@ describe("resolveDeleteTarget", () => {
     ["cisBaseline", "cachedGroupPolicyConfigurations", "displayName", "/deviceManagement/groupPolicyConfigurations/obj-id", "beta", "assignments"],
     ["cisBaseline", "cachedSecurityIntents", "displayName", "/deviceManagement/intents/obj-id", "beta", "assignments"],
     ["remediations", "cachedDeviceHealthScripts", "displayName", "/deviceManagement/deviceHealthScripts/obj-id", "beta", "assignments"],
+    ["endpointPrivilegeManagement", "cachedSettingsCatalogPolicies", "name", "/deviceManagement/configurationPolicies/obj-id", "beta", "assignments"],
     ["maintenanceWindows", "cachedSettingsCatalogPolicies", "name", "/deviceManagement/configurationPolicies/obj-id", "beta", "assignments"],
     ["windowsUpdates", "cachedFeatureUpdateProfiles", "displayName", "/deviceManagement/windowsFeatureUpdateProfiles/obj-id", "beta", "assignments"],
     ["windowsUpdates", "cachedQualityUpdatePolicies", "displayName", "/deviceManagement/windowsQualityUpdatePolicies/obj-id", "beta", "assignments"],

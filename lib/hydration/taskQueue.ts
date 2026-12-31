@@ -26,6 +26,7 @@ import {
   fetchCISBaselinePoliciesByCategories,
   fetchAppleUpdatePolicies,
   fetchRemediationTemplates,
+  fetchEndpointPrivilegeManagementPolicies,
   fetchMaintenanceWindowPolicies,
   fetchWindowsUpdatePolicies,
   fetchCloudPkiTemplates,
@@ -175,6 +176,8 @@ function getTemplateSource(
       return { cacheKey: category, load: asItems(fetchAppleUpdatePolicies) };
     case "remediations":
       return { cacheKey: category, load: asItems(fetchRemediationTemplates) };
+    case "endpointPrivilegeManagement":
+      return { cacheKey: category, load: asItems(fetchEndpointPrivilegeManagementPolicies) };
     case "maintenanceWindows":
       return { cacheKey: category, load: asItems(fetchMaintenanceWindowPolicies) };
     case "windowsUpdates":

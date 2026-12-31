@@ -516,6 +516,41 @@ export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Pro
   }, { report });
 }
 
+export interface EndpointPrivilegeManagementTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  _endpointPrivilegeManagementFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Windows Endpoint Privilege Management (EPM) policies from local templates.
+ * They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchEndpointPrivilegeManagementPolicies(
+  report?: TemplateLoadReport
+): Promise<EndpointPrivilegeManagementTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.endpointPrivilegeManagement, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _endpointPrivilegeManagementFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
 export interface MaintenanceWindowTemplate {
   "@odata.type"?: string;
   name: string;

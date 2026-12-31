@@ -92,6 +92,7 @@ export const DRIFT_SCAN_CATEGORIES: TaskCategory[] = [
   "appProtection",
   "baseline",
   "appleUpdates",
+  "endpointPrivilegeManagement",
   "maintenanceWindows",
 ];
 

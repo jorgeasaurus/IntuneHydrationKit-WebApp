@@ -53,6 +53,7 @@ const IGNORED_HIGHLIGHT_KEYS = new Set<string>([
   "_cisCategory",
   "_cisSubcategory",
   "_cisFilePath",
+  "_endpointPrivilegeManagementFilePath",
   "_maintenanceWindowFilePath",
   "_windowsUpdateFilePath",
   "_cloudPkiFilePath",
