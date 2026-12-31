@@ -48,6 +48,17 @@ The web app gives administrators a guided browser interface for the workflow in 
 | --- | --- | --- |
 | Entra groups and device filters | Compliance policies, enrollment profiles, and notifications | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
+#### Attaching compliance notification templates
+
+The app imports three compliance notification message templates (`[IHD] First Alert`, `[IHD] Second Alert`, and `[IHD] Final Alert`). It does not attach them to compliance policies, so you can review the message text and grace periods before users get email. The compliance policy templates do not change.
+
+To attach them to the scheduled actions of a compliance policy in the Microsoft Intune admin center (see [Actions for noncompliance](https://learn.microsoft.com/en-us/intune/intune-service/protect/actions-for-noncompliance)):
+
+1. Review and customize the message text under **Devices > Compliance > Notifications**.
+2. Open **Devices > Compliance**, select a compliance policy, and go to **Properties > Actions for noncompliance > Edit**.
+3. Keep **Mark device noncompliant** (for example, `0` days). Add a **Send email to end user** action for each stage and select `[IHD] First Alert`, `[IHD] Second Alert`, or `[IHD] Final Alert` with a **Schedule (days after noncompliance)**. For example, use `0` or `1` day for First Alert, `3` days for Second Alert, and `5` or `7` days for Final Alert, before a block or retire action.
+4. Optionally add **Additional recipients**, then select **Review + save**.
+
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 
 ## Built with
