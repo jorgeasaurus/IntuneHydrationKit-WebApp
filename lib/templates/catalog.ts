@@ -10,6 +10,7 @@ import {
   fetchDynamicGroups,
   fetchEnrollmentProfiles,
   fetchEndpointPrivilegeManagementPolicies,
+  fetchSecurityBaselinePolicies,
   fetchFilters,
   fetchMaintenanceWindowPolicies,
   fetchNotificationTemplates,
@@ -143,6 +144,13 @@ const CATEGORY_METADATA: Record<
     description:
       "Detection and remediation script packages (device health scripts) for Windows, created unassigned. " +
       "Requires Windows Enterprise E3/E5, Education A3/A5, or VDA licensing.",
+  },
+  securityBaselines: {
+    label: "Microsoft Security Baselines",
+    description:
+      "Unassigned Microsoft security baselines for Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) " +
+      "with the Microsoft default values, linked to their baseline templates. " +
+      "The Defender for Endpoint baseline requires Defender for Endpoint Plan 1 or Plan 2 or Defender for Business and is skipped without it.",
   },
   endpointPrivilegeManagement: {
     label: "Endpoint Privilege Management",
@@ -386,6 +394,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     cisManifest,
     appleUpdatePolicies,
     remediationTemplates,
+    securityBaselinePolicies,
     endpointPrivilegeManagementPolicies,
     maintenanceWindowPolicies,
     windowsUpdatePolicies,
@@ -403,6 +412,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchCISBaselineManifest(),
     fetchAppleUpdatePolicies(),
     fetchRemediationTemplates(),
+    fetchSecurityBaselinePolicies(),
     fetchEndpointPrivilegeManagementPolicies(),
     fetchMaintenanceWindowPolicies(),
     fetchWindowsUpdatePolicies(),
@@ -625,6 +635,21 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: inlinePayloadSource(template),
   }));
 
+  const securityBaselineItems: TemplateDocumentationItemDraft[] = securityBaselinePolicies.map((policy) => ({
+    id: createItemId("securityBaselines", policy._securityBaselineFilePath),
+    category: "securityBaselines",
+    categoryLabel: CATEGORY_METADATA.securityBaselines.label,
+    displayName: policy.name,
+    description: normalizeDescription(
+      policy.description,
+      "Microsoft security baseline imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: "Settings Catalog",
+    sourcePath: policy._securityBaselineFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
   const endpointPrivilegeManagementItems: TemplateDocumentationItemDraft[] =
     endpointPrivilegeManagementPolicies.map((policy) => ({
       id: createItemId("endpointPrivilegeManagement", policy._endpointPrivilegeManagementFilePath),
@@ -701,6 +726,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...cisItems,
     ...appleUpdateItems,
     ...remediationItems,
+    ...securityBaselineItems,
     ...endpointPrivilegeManagementItems,
     ...maintenanceWindowItems,
     ...windowsUpdateItems,

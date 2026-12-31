@@ -83,6 +83,7 @@ export const TASK_CATEGORIES = [
   "cisBaseline",
   "appleUpdates",
   "remediations",
+  "securityBaselines",
   "endpointPrivilegeManagement",
   "maintenanceWindows",
   "windowsUpdates",
@@ -325,6 +326,7 @@ export interface CategorySelections {
   cisBaseline?: CategorySelection;
   appleUpdates?: CategorySelection;
   remediations?: CategorySelection;
+  securityBaselines?: CategorySelection;
   endpointPrivilegeManagement?: CategorySelection;
   maintenanceWindows?: CategorySelection;
   windowsUpdates?: CategorySelection;

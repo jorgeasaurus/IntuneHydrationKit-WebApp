@@ -20,6 +20,7 @@ import {
   CLOUD_PKI_SERVICE_PLANS,
   ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS,
   ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS,
+  DEFENDER_FOR_ENDPOINT_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
@@ -193,6 +194,13 @@ export async function checkLicenses(
   ];
   const hasEndpointPrivilegeManagementLicense = endpointPrivilegeManagementServicePlans.length > 0;
 
+  // Check for Microsoft Defender for Endpoint licenses (Plan 1, Plan 2, or Defender for Business).
+  // Matches PowerShell module Test-DefenderForEndpointLicense.ps1.
+  const defenderForEndpointServicePlans = [...allServicePlanNames].filter((name) =>
+    DEFENDER_FOR_ENDPOINT_SERVICE_PLANS.includes(name as never)
+  );
+  const hasDefenderForEndpointLicense = defenderForEndpointServicePlans.length > 0;
+
   console.log(
     `[Prerequisites] Intune license: ${hasIntuneLicense ? "✓" : "✗"} (${intuneServicePlans.length} plans)`
   );
@@ -217,6 +225,9 @@ export async function checkLicenses(
   console.log(
     `[Prerequisites] Endpoint Privilege Management license: ${hasEndpointPrivilegeManagementLicense ? "found" : "not found"} (${endpointPrivilegeManagementServicePlans.length} matches)`
   );
+  console.log(
+    `[Prerequisites] Microsoft Defender for Endpoint license: ${hasDefenderForEndpointLicense ? "found" : "not found"} (${defenderForEndpointServicePlans.length} plans)`
+  );
 
   return {
     hasIntuneLicense,
@@ -227,6 +238,7 @@ export async function checkLicenses(
     hasWindowsAutopatchLicense,
     hasCloudPkiLicense,
     hasEndpointPrivilegeManagementLicense,
+    hasDefenderForEndpointLicense,
     intuneServicePlans,
     conditionalAccessServicePlans,
     premiumP2ServicePlans,
@@ -235,6 +247,7 @@ export async function checkLicenses(
     windowsAutopatchServicePlans,
     cloudPkiServicePlans,
     endpointPrivilegeManagementServicePlans,
+    defenderForEndpointServicePlans,
     allSkus: skus,
   };
 }
@@ -410,6 +423,12 @@ export async function validatePrerequisites(
       if (!result.licenses.hasEndpointPrivilegeManagementLicense) {
         result.warnings.push(
           "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasDefenderForEndpointLicense) {
+        result.warnings.push(
+          "No Microsoft Defender for Endpoint license found (Defender for Endpoint Plan 1 or Plan 2, or Defender for Business). The Microsoft Defender for Endpoint security baseline will be skipped during creation."
         );
       }
     } catch (error) {

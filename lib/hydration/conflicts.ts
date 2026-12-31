@@ -17,6 +17,7 @@ import type {
   BaselinePolicy,
   ComplianceTemplate,
   EndpointPrivilegeManagementTemplate,
+  SecurityBaselineTemplate,
   MaintenanceWindowTemplate,
 } from "@/lib/templates/loader";
 import { hasConditionalAccessHydrationMarker, hasHydrationMarker } from "@/lib/utils/hydrationMarker";
@@ -81,6 +82,7 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
     "cachedAppProtectionPolicies",
   ],
   appleUpdates: ["cachedSettingsCatalogPolicies"],
+  securityBaselines: ["cachedSettingsCatalogPolicies"],
   endpointPrivilegeManagement: ["cachedSettingsCatalogPolicies"],
   maintenanceWindows: ["cachedSettingsCatalogPolicies"],
 };
@@ -313,6 +315,29 @@ function resolveAppleUpdate(task: HydrationTask, context: ExecutionContext): Exi
   };
 }
 
+/** Microsoft security baselines are Settings Catalog policies, matched by name as the create path does. */
+function resolveSecurityBaseline(task: HydrationTask, context: ExecutionContext): ExistingResolution {
+  const templates = getCachedTemplates("securityBaselines") as SecurityBaselineTemplate[] | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
 /** Windows Endpoint Privilege Management policies are Settings Catalog policies, matched by name as the create path does. */
 function resolveEndpointPrivilegeManagement(
   task: HydrationTask,
@@ -386,6 +411,8 @@ export function resolveExistingForCreate(task: HydrationTask, context: Execution
       return resolveBaseline(task, context);
     case "appleUpdates":
       return resolveAppleUpdate(task, context);
+    case "securityBaselines":
+      return resolveSecurityBaseline(task, context);
     case "endpointPrivilegeManagement":
       return resolveEndpointPrivilegeManagement(task, context);
     case "maintenanceWindows":

@@ -247,6 +247,78 @@ describe("detectConflicts", () => {
     }
   });
 
+  it("reports an existing Microsoft security baseline and compares its settings, using GET requests only", async () => {
+    const name = "[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512";
+    const settings = [
+      {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+        settingInstance: {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          settingDefinitionId: "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettings_l_blockmacroexecutionfrominternet",
+          choiceSettingValue: {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            value: "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettings_l_blockmacroexecutionfrominternet_1",
+            children: [],
+          },
+        },
+      },
+    ];
+    cacheTemplates("securityBaselines", [
+      {
+        name,
+        displayName: name,
+        description: MARKER,
+        platforms: "windows10",
+        technologies: "mdm",
+        templateReference: { templateId: "90316f12-246d-44c6-a767-f87692e86083_3" },
+        settings,
+      },
+    ]);
+    const client = createClient(async (endpoint) => {
+      if (endpoint === "/deviceManagement/configurationPolicies/sb-1") {
+        return {
+          id: "sb-1",
+          name,
+          description: MARKER,
+          platforms: "windows10",
+          technologies: "mdm",
+          templateReference: { templateId: "90316f12-246d-44c6-a767-f87692e86083_3" },
+        };
+      }
+      throw new Error(`Unexpected GET ${endpoint}`);
+    });
+    client.getCollection.mockResolvedValue(settings);
+
+    try {
+      const report = await detectConflicts(
+        [
+          task("securityBaselines", name),
+          task("securityBaselines", "[IHD] Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1"),
+        ],
+        context(client, { cachedSettingsCatalogPolicies: [{ id: "sb-1", name, description: MARKER }] })
+      );
+
+      expect(report.conflicts).toHaveLength(1);
+      expect(report.conflicts[0]).toMatchObject({
+        category: "securityBaselines",
+        existingId: "sb-1",
+        marker: "present",
+        comparison: { status: "matches" },
+      });
+      expect(report.unchecked).toEqual([
+        {
+          category: "securityBaselines",
+          itemName: "[IHD] Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1",
+          reason: "Template not found.",
+        },
+      ]);
+      expect(client.getCollection).toHaveBeenCalledWith("/deviceManagement/configurationPolicies/sb-1/settings");
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("securityBaselines");
+    }
+  });
+
   it("reports an existing Endpoint Privilege Management policy and compares its settings, using GET requests only", async () => {
     const name = "[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations";
     const settings = [

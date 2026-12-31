@@ -16,6 +16,7 @@ import {
   CLOUD_PKI_GRAPH_SCOPES,
   CLOUD_PKI_SERVICE_PLANS,
   CONDITIONAL_ACCESS_SERVICE_PLANS,
+  DEFENDER_FOR_ENDPOINT_SERVICE_PLANS,
   ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS,
   ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS,
   INTUNE_SERVICE_PLANS,
@@ -278,6 +279,13 @@ describe("license service plan parity with the PowerShell module", () => {
     expect(ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
     expect(ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS).not.toContain("INTUNE_A");
     expect(ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS).not.toContain("AAD_PREMIUM");
+  });
+
+  it("matches Test-DefenderForEndpointLicense.ps1 Defender for Endpoint service plans", () => {
+    expect(sorted(DEFENDER_FOR_ENDPOINT_SERVICE_PLANS)).toEqual(sorted(["WINDEFATP", "MDE_LITE", "MDE_SMB"]));
+    // Standalone Entra ID P1 and Intune Plan 1 do not include Defender for Endpoint.
+    expect(DEFENDER_FOR_ENDPOINT_SERVICE_PLANS).not.toContain("INTUNE_A");
+    expect(DEFENDER_FOR_ENDPOINT_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
   });
 
   it("keeps Entra ID P1 and P2 in Conditional Access service plans", () => {

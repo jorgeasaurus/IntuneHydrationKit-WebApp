@@ -234,6 +234,7 @@ export function useHydrationExecution() {
         hasCloudPkiLicense: configuration.licenses?.hasCloudPkiLicense,
         hasEndpointPrivilegeManagementLicense:
           configuration.licenses?.hasEndpointPrivilegeManagementLicense ?? true,
+        hasDefenderForEndpointLicense: configuration.licenses?.hasDefenderForEndpointLicense ?? true,
         onSequentialTask: telemetry.onSequentialTask,
         onTaskStart: updateTask,
         onTaskComplete: updateTask,

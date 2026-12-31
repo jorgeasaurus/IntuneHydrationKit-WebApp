@@ -321,6 +321,7 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   notification: [SOURCES.notificationTemplate],
   appleUpdates: [SOURCES.settingsCatalog],
   remediations: [SOURCES.deviceHealthScript],
+  securityBaselines: [SOURCES.settingsCatalog],
   endpointPrivilegeManagement: [SOURCES.settingsCatalog],
   maintenanceWindows: [SOURCES.settingsCatalog],
   windowsUpdates: [SOURCES.featureUpdateProfile, SOURCES.qualityUpdatePolicy],

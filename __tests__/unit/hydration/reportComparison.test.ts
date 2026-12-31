@@ -139,6 +139,8 @@ describe("local report comparison", () => {
       ["AppleUpdatesPolicy", "appleUpdates"], ["AppleUpdates/MACOS/IntuneManagement", "appleUpdates"],
       ["AppleUpdates/IOS/IntuneManagement", "appleUpdates"],
       ["Remediation", "remediations"],
+      ["SecurityBaselinesPolicy", "securityBaselines"],
+      ["SecurityBaselines/WINDOWS/IntuneManagement", "securityBaselines"],
       ["EndpointPrivilegeManagementPolicy", "endpointPrivilegeManagement"],
       ["EndpointPrivilegeManagement/WINDOWS/IntuneManagement", "endpointPrivilegeManagement"],
       ["MaintenanceWindowsPolicy", "maintenanceWindows"],

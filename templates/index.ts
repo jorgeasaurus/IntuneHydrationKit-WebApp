@@ -95,6 +95,13 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.remediations.length,
     icon: "Wrench",
   },
+  securityBaselines: {
+    displayName: "Microsoft Security Baselines",
+    description:
+      "Unassigned Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) security baselines with Microsoft default values (Defender for Endpoint baseline requires a Defender for Endpoint license)",
+    count: templateCatalog.securityBaselines.length,
+    icon: "ShieldCheck",
+  },
   endpointPrivilegeManagement: {
     displayName: "Endpoint Privilege Management",
     description:

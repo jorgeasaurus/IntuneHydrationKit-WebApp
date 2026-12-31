@@ -31,6 +31,7 @@ export const MODULE_FILES: Record<string, string> = {
   "EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings.json": '{"name":"Win - EPM - Elevation Settings","platforms":"windows10","settings":[]}',
   "Enrollment/Windows-ESP-Profile.json": '{"displayName":"ESP"}',
   "Filters/Android-Filters.json": '{"filters":[{"displayName":"F","description":"f","platform":"android","rule":"r"}]}',
+  "SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline.json": '{"name":"Win - Security Baseline","platforms":"windows10","settings":[]}',
   "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window.json": '{"name":"Win - Maintenance Window","platforms":"windows10","settings":[]}',
   "Notifications/First-Warning.json": '{"displayName":"First Warning"}',
   "Remediations/Windows-Time-Sync/Windows-Time-Sync.json": '{"displayName":"Time Sync","detectionScriptFile":"detect.ps1","remediationScriptFile":"remediate.ps1"}',

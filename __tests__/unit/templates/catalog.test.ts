@@ -181,6 +181,18 @@ vi.mock('@/lib/templates/loader', () => ({
         'EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json',
     },
   ]),
+  fetchSecurityBaselinePolicies: vi.fn().mockResolvedValue([
+    {
+      name: '[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512',
+      displayName: '[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512',
+      description: 'Microsoft 365 Apps for Enterprise Security Baseline. Imported by Intune Hydration Kit',
+      platforms: 'windows10',
+      settings: [],
+      templateReference: { templateId: '90316f12-246d-44c6-a767-f87692e86083_3', templateFamily: 'baseline' },
+      _securityBaselineFilePath:
+        'SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512.json',
+    },
+  ]),
   fetchMaintenanceWindowPolicies: vi.fn().mockResolvedValue([
     {
       name: '[IHD] Win - Maintenance Window - Weekly Sunday Overnight',
@@ -232,8 +244,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 19 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(39)
+    // 20 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(40)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -289,6 +301,17 @@ describe('template catalog', () => {
         'EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json',
     })
     expect(catalog.categories.find((category) => category.id === 'endpointPrivilegeManagement')?.count).toBe(1)
+
+    const securityBaselineItem = catalog.items.find((item) => item.category === 'securityBaselines')
+    expect(securityBaselineItem).toMatchObject({
+      displayName: '[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512',
+      categoryLabel: 'Microsoft Security Baselines',
+      platform: 'Windows',
+      itemType: 'Settings Catalog',
+      sourcePath:
+        'SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'securityBaselines')?.count).toBe(1)
 
     const maintenanceWindowItem = catalog.items.find((item) => item.category === 'maintenanceWindows')
     expect(maintenanceWindowItem).toMatchObject({

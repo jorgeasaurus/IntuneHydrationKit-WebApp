@@ -16,6 +16,7 @@
     "notificationTemplates",
     "openIntuneBaseline",
     "remediations",
+    "securityBaselines",
     "staticGroups",
     "windowsUpdates"
   ],

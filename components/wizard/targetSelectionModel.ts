@@ -116,6 +116,7 @@ export const PLATFORM_CATEGORIES: Record<OSPlatformFilterId, TaskCategory[]> = {
     "conditionalAccess",
     "cisBaseline",
     "remediations",
+    "securityBaselines",
     "endpointPrivilegeManagement",
     "maintenanceWindows",
     "windowsUpdates",

@@ -214,6 +214,35 @@ describe("graph/prerequisites", () => {
     expect(suspended.hasEndpointPrivilegeManagementLicense).toBe(false);
   });
 
+  it("detects Microsoft Defender for Endpoint licenses matching Test-DefenderForEndpointLicense.ps1", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+    for (const plan of ["WINDEFATP", "MDE_LITE", "MDE_SMB"]) {
+      const result = await checkLicenses({
+        getCollection: vi.fn().mockResolvedValue([makeSku(["INTUNE_A", plan])]),
+      } as unknown as GraphClient);
+      expect(result.hasDefenderForEndpointLicense).toBe(true);
+      expect(result.defenderForEndpointServicePlans).toEqual([plan]);
+    }
+
+    // Entra ID P1 and Intune Plan 1 alone do not include Defender for Endpoint.
+    const intunePlan1 = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["INTUNE_A", "AAD_PREMIUM"])]),
+    } as unknown as GraphClient);
+    expect(intunePlan1.hasDefenderForEndpointLicense).toBe(false);
+    expect(intunePlan1.defenderForEndpointServicePlans).toEqual([]);
+
+    // A suspended SKU or an unprovisioned plan does not qualify.
+    const suspended = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["WINDEFATP"], { capabilityStatus: "Suspended" })]),
+    } as unknown as GraphClient);
+    expect(suspended.hasDefenderForEndpointLicense).toBe(false);
+    const unprovisioned = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["MDE_LITE"], { provisioningStatus: "Disabled" })]),
+    } as unknown as GraphClient);
+    expect(unprovisioned.hasDefenderForEndpointLicense).toBe(false);
+  });
+
   it("ignores suspended or unprovisioned SKUs while allowing Warning grace-period SKUs", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const client = {
@@ -302,6 +331,7 @@ describe("graph/prerequisites", () => {
       "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation.",
       "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation.",
       "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation.",
+      "No Microsoft Defender for Endpoint license found (Defender for Endpoint Plan 1 or Plan 2, or Defender for Business). The Microsoft Defender for Endpoint security baseline will be skipped during creation.",
     ]);
   });
 
@@ -325,6 +355,7 @@ describe("graph/prerequisites", () => {
       "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation.",
       "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation.",
       "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation.",
+      "No Microsoft Defender for Endpoint license found (Defender for Endpoint Plan 1 or Plan 2, or Defender for Business). The Microsoft Defender for Endpoint security baseline will be skipped during creation.",
     ]);
   });
 

@@ -211,6 +211,7 @@ function buildTemplateCatalog(publicDir, cisManifest) {
     notification: listCategoryPaths(publicDir, "IntuneTemplates/Notifications"),
     appleUpdates: listCategoryPaths(publicDir, "IntuneTemplates/AppleUpdates"),
     remediations: listCategoryPaths(publicDir, "IntuneTemplates/Remediations"),
+    securityBaselines: listCategoryPaths(publicDir, "IntuneTemplates/SecurityBaselines"),
     endpointPrivilegeManagement: listCategoryPaths(publicDir, "IntuneTemplates/EndpointPrivilegeManagement"),
     maintenanceWindows: listCategoryPaths(publicDir, "IntuneTemplates/MaintenanceWindows"),
     windowsUpdates: listCategoryPaths(publicDir, "IntuneTemplates/WindowsUpdates"),
