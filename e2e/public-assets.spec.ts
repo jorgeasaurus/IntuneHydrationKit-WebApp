@@ -119,7 +119,7 @@ test.describe("Template files", () => {
       const resp = await page.request.get(`/IntuneTemplates/WindowsUpdates/Windows-Feature-Update-${version}.json`);
       expect(resp.ok()).toBe(true);
       const data = await resp.json();
-      expect(data).toHaveProperty("@odata.type", "#microsoft.graph.windowsFeatureUpdateProfile");
+      expect(data).toHaveProperty(["@odata.type"], "#microsoft.graph.windowsFeatureUpdateProfile");
       expect(data).toHaveProperty("featureUpdateVersion", `Windows 11, version ${version}`);
     }
   });
