@@ -60,6 +60,17 @@ describe("template catalog platforms", () => {
     expect(cloudPcItems.every((item) => item.subcategory === "Windows 365 Cloud PC")).toBe(true);
   });
 
+  it("maps the OIB IOS folder to iOS/iPadOS", async () => {
+    const catalog = await loadTemplateDocumentationCatalog();
+    const iosItems = catalog.items.filter(
+      (item) => item.category === "baseline" && item.sourcePath?.startsWith("IOS/")
+    );
+
+    expect(iosItems).toHaveLength(9);
+    expect(iosItems.every((item) => item.platform === "iOS/iPadOS")).toBe(true);
+    expect(iosItems.every((item) => item.subcategory === "iOS/iPadOS")).toBe(true);
+  });
+
   it("maps Graph device filter platforms to canonical labels", async () => {
     const catalog = await loadTemplateDocumentationCatalog();
     const filterPlatforms = new Set(

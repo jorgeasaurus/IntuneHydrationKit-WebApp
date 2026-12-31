@@ -271,7 +271,7 @@ export type CISCategoryId =
 /**
  * OpenIntuneBaseline platform IDs
  */
-export type OIBPlatformId = "WINDOWS" | "MACOS" | "BYOD" | "WINDOWS365";
+export type OIBPlatformId = "WINDOWS" | "MACOS" | "IOS" | "BYOD" | "WINDOWS365";
 
 /**
  * Selected baseline policies - can select by platform or individual policies

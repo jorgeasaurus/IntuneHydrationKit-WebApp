@@ -120,7 +120,7 @@ const CATEGORY_METADATA: Record<
   },
   baseline: {
     label: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`,
+    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies.`,
   },
   cisBaseline: {
     label: "CIS Baselines",
@@ -165,6 +165,7 @@ const FILTER_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
 const OIB_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
   WINDOWS: "Windows",
   MACOS: "macOS",
+  IOS: "iOS/iPadOS",
   WINDOWS365: "Windows",
 };
 

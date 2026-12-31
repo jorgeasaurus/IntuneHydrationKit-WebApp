@@ -58,7 +58,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
 };
 
 function canonicalCategory(value: string): string {
-  if (/^(BYOD\/AppProtection|(?:WINDOWS|MACOS|WINDOWS365)\/IntuneManagement)$/i.test(value)) {
+  if (/^(BYOD\/AppProtection|(?:WINDOWS|MACOS|IOS|WINDOWS365)\/IntuneManagement)$/i.test(value)) {
     return TASK_CATEGORY_LABELS.baseline;
   }
   if (/^CISBaseline\/.+/i.test(value)) return TASK_CATEGORY_LABELS.cisBaseline;
