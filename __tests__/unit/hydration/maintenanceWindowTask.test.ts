@@ -25,6 +25,47 @@ const ENDPOINT = "/deviceManagement/configurationPolicies";
 const TEMPLATE_ID = "376dba80-ed56-46a7-9975-a655e95ff24c_1";
 const TEMPLATES_DIR = path.join(process.cwd(), "public/IntuneTemplates");
 
+const WORKLOAD_TYPE_ID = "device_vendor_msft_maintenancewindows_workloadtype";
+const ENABLE_ID = "device_vendor_msft_maintenancewindows_enablemaintenancewindows";
+
+type SettingInstance = {
+  settingDefinitionId: string;
+  settingInstanceTemplateReference?: { settingInstanceTemplateId?: string } | null;
+  choiceSettingValue?: { settingValueTemplateReference?: { settingValueTemplateId?: string } | null };
+  choiceSettingCollectionValue?: Array<{
+    settingValueTemplateReference?: { settingValueTemplateId?: string } | null;
+  }>;
+};
+
+function findRootSetting(settings: unknown, definitionId: string): SettingInstance {
+  const instances = (settings as Array<{ settingInstance: SettingInstance }>).map((setting) => setting.settingInstance);
+  const instance = instances.find((item) => item.settingDefinitionId === definitionId);
+  if (!instance) throw new Error(`No root setting ${definitionId}`);
+  return instance;
+}
+
+/**
+ * Graph rejects a policy created from the maintenance windows template unless its
+ * root settings carry the template's setting instance and value template references.
+ */
+function expectTemplateReferences(settings: unknown) {
+  const workloadType = findRootSetting(settings, WORKLOAD_TYPE_ID);
+  expect(workloadType.settingInstanceTemplateReference?.settingInstanceTemplateId).toBe(
+    "a582b4f4-3a25-474b-8425-4de7a0b4363d"
+  );
+  expect(workloadType.choiceSettingCollectionValue?.[0]?.settingValueTemplateReference?.settingValueTemplateId).toBe(
+    "66ab3b65-4c46-4380-aa60-b05250a86b4d"
+  );
+
+  const enable = findRootSetting(settings, ENABLE_ID);
+  expect(enable.settingInstanceTemplateReference?.settingInstanceTemplateId).toBe(
+    "1604f223-5f9b-47f0-9906-4c624c2f3d06"
+  );
+  expect(enable.choiceSettingValue?.settingValueTemplateReference?.settingValueTemplateId).toBe(
+    "32a09fc8-4de9-481b-b2f6-8ea8f8a1462f"
+  );
+}
+
 function readShippedTemplate(relativePath: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path.join(TEMPLATES_DIR, relativePath), "utf8"));
 }
@@ -126,6 +167,21 @@ describe("shipped Windows maintenance window templates", () => {
       expect((template.settings as unknown[]).length).toBe(2);
     }
   );
+
+  it.each(templateCatalog.maintenanceWindows)(
+    "%s carries the setting template references on its root settings",
+    (file) => {
+      expectTemplateReferences(readShippedTemplate(file).settings);
+    }
+  );
+
+  it("rejects root settings with null template references", () => {
+    const settings = [
+      { settingInstance: { settingDefinitionId: WORKLOAD_TYPE_ID, settingInstanceTemplateReference: null } },
+      { settingInstance: { settingDefinitionId: ENABLE_ID, settingInstanceTemplateReference: null } },
+    ];
+    expect(() => expectTemplateReferences(settings)).toThrow();
+  });
 });
 
 describe("executeMaintenanceWindowTask (create)", () => {
@@ -160,6 +216,22 @@ describe("executeMaintenanceWindowTask (create)", () => {
     expect(body.settings).toEqual(shippedSettings.map(({ id: _id, ...setting }) => setting));
     expect(context.cachedSettingsCatalogPolicies).toEqual([{ id: "new-id", name: template.name, description: "" }]);
   });
+
+  it.each(["Weekly", "Monthly"] as const)(
+    "sends the setting template references in the %s create body",
+    async (kind) => {
+      const templates = await loadTemplates();
+      const client = createClient();
+
+      const result = await executeMaintenanceWindowTask(createTask(findLoaded(templates, kind)), createContext(client));
+
+      expect(result.success).toBe(true);
+      expect(client.post).toHaveBeenCalledTimes(1);
+      const [endpoint, body] = client.post.mock.calls[0];
+      expect(endpoint).toBe(ENDPOINT);
+      expectTemplateReferences(body.settings);
+    }
+  );
 
   it("writes nothing in preview mode, including full queue execution", async () => {
     serveShippedTemplates();
