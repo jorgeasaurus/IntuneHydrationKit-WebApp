@@ -146,9 +146,7 @@ describe("WinGet wrapper scripts for a pinned version", () => {
         "$lockStream = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')",
         "Protect-WinGetBootstrapLock -Path $lockPath",
         "if (Test-WinGetExecutable -Path $machineWingetExe) {",
-        "-OutFile $vcRedistPath",
-        "Assert-MicrosoftSignature -Path $vcRedistPath",
-        "Start-Process -FilePath $vcRedistPath",
+        "$null = Install-VCRedist -Architecture $bootstrapArchitecture",
         "-OutFile $bundlePath",
         "Assert-MicrosoftSignature -Path $bundlePath",
         "::ExtractToDirectory($bundlePath, $bundleExtractPath)",
@@ -158,6 +156,17 @@ describe("WinGet wrapper scripts for a pinned version", () => {
       ];
       let position = script.indexOf("function Install-WinGetSystemBootstrap {");
       for (const step of steps) {
+        const next = script.indexOf(step, position);
+        expect(next, step).toBeGreaterThan(position);
+        position = next;
+      }
+
+      position = script.indexOf("function Install-VCRedist {");
+      for (const step of [
+        "-OutFile $vcRedistPath",
+        "Assert-MicrosoftSignature -Path $vcRedistPath",
+        "Start-Process -FilePath $vcRedistPath",
+      ]) {
         const next = script.indexOf(step, position);
         expect(next, step).toBeGreaterThan(position);
         position = next;
@@ -412,6 +421,86 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
     ].join("\n");
 
     expect(runPowerShell(body)).toEqual(cases.map(([, expected]) => expected));
+  });
+
+  it("bootstraps the arm64 VC++ runtime and App Installer on ARM64, keeps x64 elsewhere, and adds the x64 runtime on fallback", () => {
+    const script = getWinGetScripts(NOTEPAD).install;
+    const slice = (from: string, to: string) => {
+      const begin = script.indexOf(from);
+      const finish = script.indexOf(to, begin + from.length);
+      expect(begin).toBeGreaterThan(-1);
+      expect(finish).toBeGreaterThan(begin);
+      return script.slice(begin, finish);
+    };
+    const picker = slice("function Get-AppInstallerMsixPath {", "function Invoke-WinGetBootstrapDownload {");
+    const installer = slice("function Install-VCRedist {", "function Protect-WinGetBootstrapLock {");
+    const architecture = slice("$osArchitecture = ", "\n\n");
+    const vcCall = "$null = Install-VCRedist -Architecture $bootstrapArchitecture";
+    const selection = slice("$msixPath = Get-AppInstallerMsixPath -Path $bundleExtractPath", "\n\n");
+    const logFunction = /\$null = (\S+) -Message "VC\+\+ bootstrap exited/.exec(installer)?.[1];
+    expect(script).toContain(vcCall);
+    expect(selection).toContain("$null = Install-VCRedist -Architecture 'x64'");
+    expect(logFunction).toBeTruthy();
+
+    const bundle = mkdtempSync(path.join(directory, "bundle-"));
+    const onlyGeneric = mkdtempSync(path.join(directory, "bundle-x86-"));
+    const noArm64 = mkdtempSync(path.join(directory, "bundle-no-arm64-"));
+    for (const [folder, names] of [
+      [bundle, ["AppInstaller_arm64.msix", "AppInstaller_x64.msix", "AppInstaller_x86.msix"]],
+      [onlyGeneric, ["AppInstaller_x86.msix"]],
+      [noArm64, ["AppInstaller_x64.msix", "AppInstaller_x86.msix"]],
+    ] as const) {
+      for (const name of names) writeFileSync(path.join(folder, name), "stub");
+    }
+
+    // [PROCESSOR_ARCHITECTURE, PROCESSOR_ARCHITEW6432, bundle folder, expected runtimes, expected package]
+    const cases: Array<[string, string, string, string[], string]> = [
+      ["ARM64", "", bundle, ["arm64"], "AppInstaller_arm64.msix"],
+      ["x86", "ARM64", bundle, ["arm64"], "AppInstaller_arm64.msix"],
+      ["AMD64", "", bundle, ["x64"], "AppInstaller_x64.msix"],
+      ["x86", "AMD64", bundle, ["x64"], "AppInstaller_x64.msix"],
+      ["", "", bundle, ["x64"], "AppInstaller_x64.msix"],
+      ["ARM64", "", noArm64, ["arm64", "x64"], "AppInstaller_x64.msix"],
+      ["ARM64", "", onlyGeneric, ["arm64", "x64"], "AppInstaller_x86.msix"],
+      ["AMD64", "", onlyGeneric, ["x64"], "AppInstaller_x86.msix"],
+    ];
+    const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+    const body = [
+      picker,
+      installer,
+      "function Invoke-WinGetBootstrapDownload { param($Uri, $OutFile) $script:events.Add(\"download $Uri\") }",
+      "function Assert-MicrosoftSignature { param($Path) $script:events.Add(\"verify $(Split-Path -Path $Path -Leaf)\") }",
+      "function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:events.Add(\"run $(Split-Path -Path $FilePath -Leaf)\"); [pscustomobject]@{ ExitCode = 0 } }",
+      `function ${logFunction} { param($Message, $Level) }`,
+      `$stagingRoot = ${quote(directory)}`,
+      "$results = @(",
+      ...cases.map(([processor, wow, folder]) =>
+        [
+          "  & {",
+          "    $script:events = [System.Collections.Generic.List[string]]::new()",
+          `    $env:PROCESSOR_ARCHITECTURE = ${quote(processor)}`,
+          `    $env:PROCESSOR_ARCHITEW6432 = ${quote(wow)}`,
+          `    $bundleExtractPath = ${quote(folder)}`,
+          `    ${architecture.replace(/\n/g, "\n    ")}`,
+          `    ${vcCall}`,
+          `    ${selection.replace(/\n/g, "\n    ")}`,
+          '    "$($msixPath.Name)|$($script:events -join \',\')"',
+          "  }",
+        ].join("\n"),
+      ),
+      ")",
+      "ConvertTo-Json -InputObject $results -Compress",
+    ].join("\n");
+
+    const expected = (archs: string[]) =>
+      archs
+        .flatMap((arch) => [
+          `download https://aka.ms/vs/17/release/vc_redist.${arch}.exe`,
+          `verify vc_redist.${arch}.exe`,
+          `run vc_redist.${arch}.exe`,
+        ])
+        .join(",");
+    expect(runPowerShell(body)).toEqual(cases.map(([, , , archs, msix]) => `${msix}|${expected(archs)}`));
   });
 },
 );
