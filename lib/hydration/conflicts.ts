@@ -57,6 +57,7 @@ export const UNCHECKED_CATEGORY_REASONS: Partial<Record<TaskCategory, string>> =
   win32Apps: "Win32 apps are looked up during the run, so they are not checked here.",
   cisBaseline: "CIS Baseline policies are not checked here.",
   notification: "Notification templates are not checked here.",
+  appleUpdates: "Apple software update policies are not checked here.",
 };
 
 /** Caches that the conflict check reads for each category (the same caches the run prefetches). */

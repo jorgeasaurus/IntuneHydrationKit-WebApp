@@ -10,6 +10,7 @@ import {
   fetchAppProtectionPolicies,
   fetchEnrollmentProfiles,
   fetchNotificationTemplates,
+  fetchAppleUpdatePolicies,
   fetchCISBaselineManifest,
   type OIBManifest,
   type CISBaselineManifest,
@@ -74,6 +75,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: t.displayName,
         description: t.localizedMessages?.map((message) => message.subject).join(", "),
         subtype: "Compliance notification",
+      }));
+    }
+    case "appleUpdates": {
+      const policies = await fetchAppleUpdatePolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: p.platforms === "iOS" ? "iOS/iPadOS" : p.platforms,
       }));
     }
     case "win32Apps":

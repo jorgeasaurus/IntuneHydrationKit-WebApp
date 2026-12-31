@@ -102,6 +102,8 @@ const CATEGORY_ROUTES: Partial<Record<TaskCategory, Route>> = {
   },
   // The task does not record whether the policy is a v1 or a Settings Catalog compliance policy.
   compliance: COMPLIANCE_LIST,
+  // The Apple software update templates are Settings Catalog policies.
+  appleUpdates: CONFIGURATION_LIST,
 };
 
 /**

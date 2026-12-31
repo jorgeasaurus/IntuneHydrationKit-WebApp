@@ -1,5 +1,6 @@
 import oibManifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
 import {
+  fetchAppleUpdatePolicies,
   fetchAppProtectionPolicies,
   fetchBaselinePolicyByManifestFile,
   fetchCISBaselineManifest,
@@ -125,6 +126,12 @@ const CATEGORY_METADATA: Record<
     label: "CIS Baselines",
     description: "CIS benchmark payloads indexed from the local CIS manifest.",
   },
+  appleUpdates: {
+    label: "Apple Software Updates",
+    description:
+      "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS. " +
+      "Targeted version templates need a target OS version and deadline before import.",
+  },
 };
 
 /**
@@ -159,6 +166,12 @@ const OIB_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
   WINDOWS: "Windows",
   MACOS: "macOS",
   WINDOWS365: "Windows",
+};
+
+/** Settings Catalog `platforms` values of the Apple software update templates. */
+const APPLE_UPDATE_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
+  macOS: "macOS",
+  iOS: "iOS/iPadOS",
 };
 
 function inlinePayloadSource(payload: unknown): InlinePayloadSource {
@@ -316,6 +329,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     notificationTemplates,
     oibManifest,
     cisManifest,
+    appleUpdatePolicies,
   ] = await Promise.all([
     fetchDynamicGroups(),
     fetchStaticGroups(),
@@ -327,6 +341,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchNotificationTemplates(),
     fetchOIBManifest(),
     fetchCISBaselineManifest(),
+    fetchAppleUpdatePolicies(),
   ]);
 
   const oibSourceLabels: Record<string, string> = Object.fromEntries(
@@ -515,6 +530,21 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: cisPayloadSource(file),
   }));
 
+  const appleUpdateItems: TemplateDocumentationItemDraft[] = appleUpdatePolicies.map((policy) => ({
+    id: createItemId("appleUpdates", policy._appleUpdateFilePath),
+    category: "appleUpdates",
+    categoryLabel: CATEGORY_METADATA.appleUpdates.label,
+    displayName: policy.name,
+    description: normalizeDescription(
+      policy.description,
+      "Apple software update policy imported by Intune Hydration Kit."
+    ),
+    platform: APPLE_UPDATE_PLATFORM_LABELS[policy.platforms] ?? pickPlatform(policy.name),
+    itemType: "Settings Catalog",
+    sourcePath: policy._appleUpdateFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
   const items = assignTemplateSlugs(sortItems([
     ...groupItems,
     ...filterItems,
@@ -526,6 +556,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...notificationItems,
     ...baselineItems,
     ...cisItems,
+    ...appleUpdateItems,
   ]));
 
   const categories = TEMPLATE_DOCUMENTATION_CATEGORY_ORDER.map((category) =>

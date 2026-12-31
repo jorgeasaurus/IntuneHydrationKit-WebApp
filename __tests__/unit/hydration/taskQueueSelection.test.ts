@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * that survives between runs is visible.
  */
 
-const { mockFetchBaselinePolicies, mockFetchCISBaselinePolicies, mockFetchFilters } = vi.hoisted(() => ({
+const { mockFetchAppleUpdatePolicies, mockFetchBaselinePolicies, mockFetchCISBaselinePolicies, mockFetchFilters } = vi.hoisted(() => ({
+  mockFetchAppleUpdatePolicies: vi.fn(),
   mockFetchBaselinePolicies: vi.fn(),
   mockFetchCISBaselinePolicies: vi.fn(),
   mockFetchFilters: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/lib/templates/loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/templates/loader")>();
   return {
     ...actual,
+    fetchAppleUpdatePolicies: mockFetchAppleUpdatePolicies,
     fetchBaselinePolicies: mockFetchBaselinePolicies,
     fetchCISBaselinePolicies: mockFetchCISBaselinePolicies,
     fetchFilters: mockFetchFilters,
@@ -46,12 +48,29 @@ function baselineSelection(paths: string[]) {
 describe("taskQueue selection handling across runs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    for (const key of ["baseline", "cisBaseline", "filters"]) {
+    for (const key of ["appleUpdates", "baseline", "cisBaseline", "filters"]) {
       clearCategoryCache(key);
     }
     mockFetchBaselinePolicies.mockResolvedValue(BASELINE_POLICIES.map((policy) => ({ ...policy })));
     mockFetchCISBaselinePolicies.mockResolvedValue(CIS_POLICIES.map((policy) => ({ ...policy })));
     mockFetchFilters.mockResolvedValue([{ displayName: "Filter A" }, { displayName: "Filter B" }]);
+    mockFetchAppleUpdatePolicies.mockResolvedValue(
+      ["macOS - Software Update - DDM Enforce Latest Version", "iOS - Software Update - DDM Enforce Latest Version"].map((name) => ({
+        name: `[IHD] ${name}`,
+        displayName: `[IHD] ${name}`,
+      })),
+    );
+  });
+
+  it("queues the selected Apple software update policies by name", async () => {
+    const tasks = await buildTaskQueueAsync(["appleUpdates"], "create", {
+      categorySelections: { appleUpdates: { selectedItems: ["[IHD] iOS - Software Update - DDM Enforce Latest Version"] } },
+    });
+
+    expect(tasks.map((task) => [task.category, task.itemName])).toEqual([
+      ["appleUpdates", "[IHD] iOS - Software Update - DDM Enforce Latest Version"],
+    ]);
+    expect(await buildTaskQueueAsync(["appleUpdates"], "create")).toHaveLength(2);
   });
 
   it.each(["create", "delete"] as const)(

@@ -471,6 +471,39 @@ function transformOIBPolicy(
   };
 }
 
+export interface AppleUpdateTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  _appleUpdateFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Apple declarative device management (DDM) software update policies from local
+ * templates. They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Promise<AppleUpdateTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.appleUpdates, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _appleUpdateFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
 /**
  * Fetch the OpenIntuneBaseline manifest
  */

@@ -115,6 +115,16 @@ vi.mock('@/lib/templates/loader', () => ({
       },
     ],
   }),
+  fetchAppleUpdatePolicies: vi.fn().mockResolvedValue([
+    {
+      name: '[IHD] iOS - Software Update - DDM Enforce Latest Version',
+      displayName: '[IHD] iOS - Software Update - DDM Enforce Latest Version',
+      description: 'iOS update enforcement. Imported by Intune Hydration Kit',
+      platforms: 'iOS',
+      settings: [],
+      _appleUpdateFilePath: 'AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json',
+    },
+  ]),
   fetchBaselinePolicyByManifestFile: vi.fn().mockResolvedValue({
     displayName: '[IHD] Baseline - Windows Hardening',
   }),
@@ -156,8 +166,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 11 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(31)
+    // 12 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(32)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -185,6 +195,15 @@ describe('template catalog', () => {
     const cisItem = catalog.items.find((item) => item.category === 'cisBaseline')
     expect(cisItem?.subcategory).toBe('Windows 11 - Intune Benchmarks')
     expect(cisItem?.description).toBe('Windows 11 benchmark templates')
+
+    const appleUpdateItem = catalog.items.find((item) => item.category === 'appleUpdates')
+    expect(appleUpdateItem).toMatchObject({
+      displayName: '[IHD] iOS - Software Update - DDM Enforce Latest Version',
+      platform: 'iOS/iPadOS',
+      itemType: 'Settings Catalog',
+      sourcePath: 'AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'appleUpdates')?.count).toBe(1)
 
     const allWin32Items = catalog.items.filter((item) => item.category === 'win32Apps')
     const catalogApps = allWin32Items.filter((item) => item.subcategory === 'WinGet catalog app')

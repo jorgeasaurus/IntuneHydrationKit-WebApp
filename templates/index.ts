@@ -83,6 +83,12 @@ export const TEMPLATE_METADATA = {
     icon: "ShieldAlert",
     hasSubcategories: true,
   },
+  appleUpdates: {
+    displayName: "Apple Software Updates",
+    description: "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS",
+    count: templateCatalog.appleUpdates.length,
+    icon: "RefreshCw",
+  },
 } as const;
 
 interface CISCategoryMetadata {
