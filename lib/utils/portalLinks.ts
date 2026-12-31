@@ -71,6 +71,13 @@ const COMPLIANCE_LIST: ListRoute = {
   listName: "Compliance policies",
 };
 
+const REMEDIATIONS_LIST: ListRoute = {
+  target: "list",
+  portal: "intune",
+  path: "/#view/Microsoft_Intune_Enrollment/UXAnalyticsMenu/~/proactiveRemediations",
+  listName: "Remediations",
+};
+
 const CONFIGURATION_LIST: ListRoute = {
   target: "list",
   portal: "intune",
@@ -104,6 +111,7 @@ const CATEGORY_ROUTES: Partial<Record<TaskCategory, Route>> = {
   compliance: COMPLIANCE_LIST,
   // The Apple software update templates are Settings Catalog policies.
   appleUpdates: CONFIGURATION_LIST,
+  remediations: REMEDIATIONS_LIST,
 };
 
 /**

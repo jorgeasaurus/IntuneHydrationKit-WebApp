@@ -20,6 +20,8 @@ export const LICENSE_SKIP_REASONS = {
   conditionalAccess: "No Entra ID Premium (P1) license",
   premiumP2: "Requires Premium P2 license",
   driverUpdate: "No Windows Driver Update license (Windows E3/E5, Microsoft 365 E3/E5, etc.)",
+  // The skip reason of Import-IntuneRemediation in the PowerShell module.
+  remediation: "Missing Windows Remediations license (requires Windows Enterprise E3/E5, Education A3/A5, or VDA)",
 } as const;
 
 /**
@@ -58,6 +60,10 @@ export function getLicenseSkipReason(task: HydrationTask, context: ExecutionCont
 
   if (context.hasWindowsDriverUpdateLicense === false && isDriverUpdateTask(task, context)) {
     return LICENSE_SKIP_REASONS.driverUpdate;
+  }
+
+  if (task.category === "remediations" && context.hasWindowsRemediationLicense === false) {
+    return LICENSE_SKIP_REASONS.remediation;
   }
   return undefined;
 }
@@ -135,6 +141,7 @@ export const TENANT_CACHE_LABELS: Record<TenantCacheKey, string> = {
   cachedDriverUpdateProfiles: "Driver Update profiles",
   cachedGroupPolicyConfigurations: "Administrative Templates",
   cachedSecurityIntents: "Endpoint Security profiles",
+  cachedDeviceHealthScripts: "Windows Remediations",
 };
 
 /**

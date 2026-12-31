@@ -12,6 +12,7 @@ import {
   fetchFilters,
   fetchNotificationTemplates,
   fetchOIBManifest,
+  fetchRemediationTemplates,
   fetchStaticGroups,
   CISBaselineManifestFile,
   OIBManifestFile,
@@ -131,6 +132,12 @@ const CATEGORY_METADATA: Record<
     description:
       "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS. " +
       "Targeted version templates need a target OS version and deadline before import.",
+  },
+  remediations: {
+    label: "Windows Remediations",
+    description:
+      "Detection and remediation script packages (device health scripts) for Windows, created unassigned. " +
+      "Requires Windows Enterprise E3/E5, Education A3/A5, or VDA licensing.",
   },
 };
 
@@ -331,6 +338,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     oibManifest,
     cisManifest,
     appleUpdatePolicies,
+    remediationTemplates,
   ] = await Promise.all([
     fetchDynamicGroups(),
     fetchStaticGroups(),
@@ -343,6 +351,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchOIBManifest(),
     fetchCISBaselineManifest(),
     fetchAppleUpdatePolicies(),
+    fetchRemediationTemplates(),
   ]);
 
   const oibSourceLabels: Record<string, string> = Object.fromEntries(
@@ -546,6 +555,21 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: inlinePayloadSource(policy),
   }));
 
+  const remediationItems: TemplateDocumentationItemDraft[] = remediationTemplates.map((template) => ({
+    id: createItemId("remediations", template._remediationFilePath),
+    category: "remediations",
+    categoryLabel: CATEGORY_METADATA.remediations.label,
+    displayName: template.displayName,
+    description: normalizeDescription(
+      template.description,
+      "Windows remediation script package imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: "Remediation",
+    sourcePath: template._remediationFilePath,
+    payloadSource: inlinePayloadSource(template),
+  }));
+
   const items = assignTemplateSlugs(sortItems([
     ...groupItems,
     ...filterItems,
@@ -558,6 +582,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...baselineItems,
     ...cisItems,
     ...appleUpdateItems,
+    ...remediationItems,
   ]));
 
   const categories = TEMPLATE_DOCUMENTATION_CATEGORY_ORDER.map((category) =>

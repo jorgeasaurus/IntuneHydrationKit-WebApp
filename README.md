@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, and Apple software updates | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, and Windows remediations | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -66,6 +66,12 @@ The app creates every Conditional Access policy in the `disabled` state, includi
 - **Emergency access accounts** - Both policies target all users and all resources. They exclude only the built-in `Directory Synchronization Accounts` role (`d29b2b05-8046-44ba-8758-1e26182fcf32`), because emergency access (break-glass) account IDs are different in each tenant. Add your emergency access accounts or their exclusion group under **Users > Exclude** first.
 - **Require compliant device** - Assign Intune device compliance policies and confirm that devices report as compliant.
 - **Require app protection policy** - This policy applies to iOS and Android and uses the `compliantApplication` (Require app protection policy) grant control, because Microsoft retired the legacy `approvedApplication` (Require approved client app) control. Assign iOS and Android Intune app protection policies, such as the bundled App Protection templates, and install the broker app on devices (Microsoft Authenticator on iOS, Intune Company Portal on Android).
+
+#### Windows remediations
+
+The app imports two Windows remediation script packages (device health scripts): `[IHD] Windows - Disk Cleanup` and `[IHD] Windows - Time Synchronization`. Each package bundles a detection script and a remediation script that run as System in 64-bit PowerShell. The app creates them unassigned, so you can review the scripts and set a schedule under **Devices > Scripts and remediations > Remediations** before they run on devices (see [Use Remediations](https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations)).
+
+Remediations require Windows Enterprise E3/E5, Windows Education A3/A5, or Windows VDA licensing, standalone or in Microsoft 365. When the pre-flight check finds none of these licenses, or the tenant returns HTTP 403 or 404 for the remediations list, the run skips the templates with a clear reason and creates nothing.
 
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 

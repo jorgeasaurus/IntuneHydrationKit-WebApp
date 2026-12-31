@@ -115,6 +115,16 @@ vi.mock('@/lib/templates/loader', () => ({
       },
     ],
   }),
+  fetchRemediationTemplates: vi.fn().mockResolvedValue([
+    {
+      '@odata.type': '#microsoft.graph.deviceHealthScript',
+      displayName: '[IHD] Windows - Time Synchronization',
+      description: 'Time sync remediation. Imported by Intune Hydration Kit',
+      detectionScriptContent: 'ZXhpdCAw',
+      remediationScriptContent: 'ZXhpdCAw',
+      _remediationFilePath: 'Remediations/Windows-Time-Sync/Windows-Time-Sync.json',
+    },
+  ]),
   fetchAppleUpdatePolicies: vi.fn().mockResolvedValue([
     {
       name: '[IHD] iOS - Software Update - DDM Enforce Latest Version',
@@ -166,8 +176,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 12 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(32)
+    // 13 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(33)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -204,6 +214,15 @@ describe('template catalog', () => {
       sourcePath: 'AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json',
     })
     expect(catalog.categories.find((category) => category.id === 'appleUpdates')?.count).toBe(1)
+
+    const remediationItem = catalog.items.find((item) => item.category === 'remediations')
+    expect(remediationItem).toMatchObject({
+      displayName: '[IHD] Windows - Time Synchronization',
+      platform: 'Windows',
+      itemType: 'Remediation',
+      sourcePath: 'Remediations/Windows-Time-Sync/Windows-Time-Sync.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'remediations')?.count).toBe(1)
 
     const allWin32Items = catalog.items.filter((item) => item.category === 'win32Apps')
     const catalogApps = allWin32Items.filter((item) => item.subcategory === 'WinGet catalog app')

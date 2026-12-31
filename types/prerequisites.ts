@@ -37,10 +37,12 @@ export interface LicenseCheckResult {
   hasConditionalAccessLicense: boolean;
   hasPremiumP2License: boolean;
   hasWindowsDriverUpdateLicense: boolean;
+  hasWindowsRemediationLicense: boolean;
   intuneServicePlans: string[];
   conditionalAccessServicePlans: string[];
   premiumP2ServicePlans: string[];
   windowsDriverUpdateServicePlans: string[];
+  windowsRemediationServicePlans: string[];
   allSkus: SubscribedSku[];
 }
 
@@ -205,6 +207,52 @@ export const WINDOWS_DRIVER_UPDATE_SERVICE_PLANS = [
 
   // Intune Suite add-on
   "INTUNE_SUITE",
+] as const;
+
+/**
+ * Windows Remediations service plan names
+ * Required for Intune Remediations (device health scripts): Windows Enterprise E3/E5,
+ * Windows Education A3/A5, or Windows VDA E3/E5, standalone or in Microsoft 365.
+ * Based on IntuneHydrationKit PowerShell module: Test-WindowsRemediationLicense.ps1
+ * Reference: https://learn.microsoft.com/en-us/intune/intune-service/fundamentals/remediations
+ */
+export const WINDOWS_REMEDIATION_SERVICE_PLANS = [
+  // Windows Enterprise E3/E5 (standalone and bundled in Microsoft 365 F3/E3/E5)
+  "WIN10_PRO_ENT_SUB",
+  "WIN10_ENT_E3",
+  "WIN10_ENT_E5",
+  "WIN_ENT_E3",
+  "WIN_ENT_E5",
+  "WIN10_ENT_A3_GOV",
+  "WIN10_ENT_A5_GOV",
+  "WINE5_GCC_COMPAT",
+
+  // Windows Education A3/A5
+  "WIN10_EDU_A3",
+  "WIN10_EDU_A5",
+
+  // Windows Virtual Desktop Access (VDA) E3/E5
+  "WIN10_VDA_E3",
+  "WIN10_VDA_E5",
+
+  // Microsoft 365 E3/E5/F3 (include Windows Enterprise)
+  "SPE_E3",
+  "SPE_E5",
+  "SPE_F1",
+  "SPE_E3_GOV",
+  "SPE_E5_GOV",
+  "SPE_E3_RPA1",
+  "SPE_E3_USGOV_GCCHIGH",
+  "SPE_E5_USGOV_GCCHIGH",
+  "M365_E3",
+  "M365_E5",
+  "M365_F3",
+
+  // Microsoft 365 Education A3/A5
+  "M365EDU_A3_FACULTY",
+  "M365EDU_A3_STUDENT",
+  "M365EDU_A5_FACULTY",
+  "M365EDU_A5_STUDENT",
 ] as const;
 
 /**

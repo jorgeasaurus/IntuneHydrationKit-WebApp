@@ -505,6 +505,130 @@ export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Pro
 }
 
 /**
+ * A Windows remediation (device health script) template. The detection and remediation
+ * scripts that the template folder bundles are loaded and held as base64 of their UTF-8 text,
+ * the form that /deviceManagement/deviceHealthScripts expects.
+ */
+export interface RemediationTemplate {
+  "@odata.type"?: string;
+  displayName: string;
+  description: string;
+  detectionScriptContent: string;
+  remediationScriptContent?: string;
+  _remediationFilePath: string;
+  [key: string]: unknown;
+}
+
+/** Base64 of the UTF-8 bytes of a text. `btoa` alone accepts only Latin-1 characters. */
+function encodeUtf8Base64(text: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/**
+ * The path of a script file next to its remediation template. Like
+ * Resolve-HydrationTemplateChildPath in the module, a path that leaves the template folder
+ * is refused.
+ */
+function resolveRemediationScriptPath(templateFile: string, scriptFile: string, label: string): string {
+  const unsafe =
+    scriptFile.includes("\\") ||
+    scriptFile.startsWith("/") ||
+    /^[a-zA-Z]:/.test(scriptFile) ||
+    scriptFile.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+  if (unsafe) throw new Error(`${label} '${scriptFile}' is not a path inside the template folder.`);
+  const folder = templateFile.includes("/") ? templateFile.slice(0, templateFile.lastIndexOf("/")) : "";
+  return folder ? `${folder}/${scriptFile}` : scriptFile;
+}
+
+/**
+ * The base64 content of a remediation script: from the bundled file when the template names
+ * one, otherwise from inline base64 content. Mirrors Resolve-RemediationScriptBase64 in
+ * Import-IntuneRemediation.
+ */
+async function resolveRemediationScriptBase64(
+  templateFile: string,
+  scriptFile: unknown,
+  inlineBase64: unknown,
+  label: string,
+  required: boolean
+): Promise<string | undefined> {
+  if (typeof scriptFile === "string" && scriptFile.trim()) {
+    const scriptPath = resolveRemediationScriptPath(templateFile, scriptFile, label);
+    const encodedPath = scriptPath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
+    const response = await fetch(`${TEMPLATES_BASE_PATH}/${encodedPath}`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch ${label} '${scriptFile}': HTTP ${response.status} ${response.statusText}`);
+    }
+    // text() decodes UTF-8 and drops a byte order mark, as File.ReadAllText does in the module.
+    const content = await response.text();
+    if (!content.trim()) throw new Error(`${label} '${scriptFile}' is empty.`);
+    return encodeUtf8Base64(content);
+  }
+
+  if (typeof inlineBase64 === "string" && inlineBase64.trim()) {
+    if (atob(inlineBase64).length === 0) throw new Error(`${label} inline content is empty.`);
+    return inlineBase64;
+  }
+
+  if (required) {
+    throw new Error(`Missing ${label} (provide detectionScriptFile or detectionScriptContent).`);
+  }
+  return undefined;
+}
+
+/**
+ * Fetch the Windows remediation templates from local templates, with their bundled
+ * detection and remediation scripts. A template whose scripts cannot be read is left out
+ * and reported as a failed file.
+ */
+export async function fetchRemediationTemplates(report?: TemplateLoadReport): Promise<RemediationTemplate[]> {
+  const rawTemplates = await loadJsonTemplateFiles(
+    templateCatalog.remediations,
+    (data, file) => (typeof data.displayName === "string" && data.displayName.trim() ? [{ data, file }] : []),
+    { report }
+  );
+
+  const templates: RemediationTemplate[] = [];
+  for (const { data, file } of rawTemplates) {
+    try {
+      const detectionScriptContent = await resolveRemediationScriptBase64(
+        file,
+        data.detectionScriptFile,
+        data.detectionScriptContent,
+        "Detection script file",
+        true
+      );
+      const remediationScriptContent = await resolveRemediationScriptBase64(
+        file,
+        data.remediationScriptFile,
+        data.remediationScriptContent,
+        "Remediation script file",
+        false
+      );
+      const template: RemediationTemplate = {
+        ...data,
+        displayName: addImportPrefix(data.displayName as string),
+        description: addHydrationMarker(data.description as string | undefined),
+        detectionScriptContent: detectionScriptContent as string,
+        _remediationFilePath: file,
+      };
+      // The scripts are now inline content; the file names are not Graph properties.
+      delete template.detectionScriptFile;
+      delete template.remediationScriptFile;
+      if (remediationScriptContent) template.remediationScriptContent = remediationScriptContent;
+      else delete template.remediationScriptContent;
+      templates.push(template);
+    } catch (error) {
+      console.error(`Error loading remediation template ${file}:`, error);
+      reportFailedFile(report, file);
+    }
+  }
+  return templates;
+}
+
+/**
  * Fetch the OpenIntuneBaseline manifest
  */
 export async function fetchOIBManifest(): Promise<OIBManifest | null> {

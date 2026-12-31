@@ -49,6 +49,11 @@ describe("syncFromModule", () => {
     expect(catalog.conditionalAccess).toEqual(["ConditionalAccess/Block legacy authentication.json"]);
     expect(catalog.dynamicGroups).toEqual([{ path: "DynamicGroups/OS-Groups.json", count: 2 }]);
     expect(catalog.cisBaseline).toMatchObject({ totalFiles: 1, categories: [{ id: "cis-android", count: 1 }] });
+    // A remediation folder bundles its scripts: they are copied, and the catalog lists only the policy JSON.
+    for (const script of ["detect.ps1", "remediate.ps1"]) {
+      expect(readFileSync(path.join(repoRoot, `public/IntuneTemplates/Remediations/Windows-Time-Sync/${script}`), "utf8")).toBe("exit 0");
+    }
+    expect(catalog.remediations).toEqual(["Remediations/Windows-Time-Sync/Windows-Time-Sync.json"]);
 
     expect(JSON.parse(readFileSync(path.join(repoRoot, "templates/generated/moduleContract.json"), "utf8"))).toEqual({
       moduleVersion: "9.9.9",

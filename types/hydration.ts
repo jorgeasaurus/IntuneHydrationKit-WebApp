@@ -82,6 +82,7 @@ export const TASK_CATEGORIES = [
   "baseline",
   "cisBaseline",
   "appleUpdates",
+  "remediations",
 ] as const;
 
 export type TaskCategory = (typeof TASK_CATEGORIES)[number];
@@ -319,6 +320,7 @@ export interface CategorySelections {
   baseline?: BaselineSelection;
   cisBaseline?: CategorySelection;
   appleUpdates?: CategorySelection;
+  remediations?: CategorySelection;
 }
 
 export interface WizardState {

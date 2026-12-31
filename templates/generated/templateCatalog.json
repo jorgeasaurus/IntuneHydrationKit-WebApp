@@ -144,6 +144,10 @@
     "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Latest Version.json",
     "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Targeted Version.json"
   ],
+  "remediations": [
+    "Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json",
+    "Remediations/Windows-Time-Sync/Windows-Time-Sync.json"
+  ],
   "cisBaseline": {
     "totalFiles": 724,
     "categories": [

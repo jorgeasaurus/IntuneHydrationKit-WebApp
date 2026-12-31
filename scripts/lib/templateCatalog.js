@@ -29,6 +29,8 @@ const SYNCED_CATEGORIES = [
   { module: "Enrollment", dest: "IntuneTemplates/Enrollment" },
   { module: "Filters", dest: "IntuneTemplates/Filters" },
   { module: "Notifications", dest: "IntuneTemplates/Notifications" },
+  // Each remediation folder bundles its policy JSON with the detection and remediation scripts.
+  { module: "Remediations", dest: "IntuneTemplates/Remediations", extensions: [".json", ".ps1"] },
   { module: "StaticGroups", dest: "IntuneTemplates/StaticGroups" },
   {
     module: "OpenIntuneBaseline",
@@ -74,9 +76,14 @@ const EXCLUDED_CATEGORIES = [
   },
 ];
 
+/** File extensions that the sync copies for a category. Most categories hold JSON only. */
+function hasSyncedExtension(category, relativePath) {
+  return (category.extensions ?? [".json"]).some((extension) => relativePath.endsWith(extension));
+}
+
 function isSyncedFile(category, relativePath) {
   return (
-    relativePath.endsWith(".json") &&
+    hasSyncedExtension(category, relativePath) &&
     (category.include?.(relativePath) ?? true) &&
     !EXCLUDED_FILES.some((entry) => entry.path === `${category.dest}/${relativePath}`)
   );
@@ -104,7 +111,7 @@ function listFiles(dir, base = dir) {
 function listSyncedFiles(category, publicDir = PUBLIC_DIR) {
   const generated = new Set(category.generated ?? []);
   return listFiles(path.join(publicDir, category.dest)).filter(
-    (relativePath) => relativePath.endsWith(".json") && !generated.has(relativePath)
+    (relativePath) => hasSyncedExtension(category, relativePath) && !generated.has(relativePath)
   );
 }
 

@@ -55,6 +55,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   BaselinePolicy: "baseline",
   CISBaselinePolicy: "cisBaseline",
   AppleUpdatesPolicy: "appleUpdates",
+  Remediation: "remediations",
 };
 
 function canonicalCategory(value: string): string {

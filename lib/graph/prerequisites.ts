@@ -15,6 +15,7 @@ import {
   CONDITIONAL_ACCESS_SERVICE_PLANS,
   PREMIUM_P2_SERVICE_PLANS,
   WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
+  WINDOWS_REMEDIATION_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
@@ -108,6 +109,12 @@ export async function checkLicenses(
   );
   const hasWindowsDriverUpdateLicense = windowsDriverUpdateServicePlans.length > 0;
 
+  // Check for Windows Remediations licenses (Windows Enterprise E3/E5, Education A3/A5, or VDA)
+  const windowsRemediationServicePlans = [...allServicePlanNames].filter((name) =>
+    WINDOWS_REMEDIATION_SERVICE_PLANS.includes(name as never)
+  );
+  const hasWindowsRemediationLicense = windowsRemediationServicePlans.length > 0;
+
   console.log(
     `[Prerequisites] Intune license: ${hasIntuneLicense ? "✓" : "✗"} (${intuneServicePlans.length} plans)`
   );
@@ -120,16 +127,21 @@ export async function checkLicenses(
   console.log(
     `[Prerequisites] Windows Driver Update license: ${hasWindowsDriverUpdateLicense ? "✓" : "⚠"} (${windowsDriverUpdateServicePlans.length} plans)`
   );
+  console.log(
+    `[Prerequisites] Windows Remediations license: ${hasWindowsRemediationLicense ? "found" : "not found"} (${windowsRemediationServicePlans.length} plans)`
+  );
 
   return {
     hasIntuneLicense,
     hasConditionalAccessLicense,
     hasPremiumP2License,
     hasWindowsDriverUpdateLicense,
+    hasWindowsRemediationLicense,
     intuneServicePlans,
     conditionalAccessServicePlans,
     premiumP2ServicePlans,
     windowsDriverUpdateServicePlans,
+    windowsRemediationServicePlans,
     allSkus: skus,
   };
 }
@@ -283,6 +295,12 @@ export async function validatePrerequisites(
         step: "driverUpdates",
         status: result.licenses.hasWindowsDriverUpdateLicense ? "success" : "warning",
       });
+
+      if (!result.licenses.hasWindowsRemediationLicense) {
+        result.warnings.push(
+          "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation."
+        );
+      }
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unknown error";

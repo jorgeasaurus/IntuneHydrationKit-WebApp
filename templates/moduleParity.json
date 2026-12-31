@@ -10,7 +10,8 @@
     "notification": ["notificationTemplates"],
     "baseline": ["openIntuneBaseline"],
     "cisBaseline": ["cisBaselines"],
-    "appleUpdates": ["appleUpdates"]
+    "appleUpdates": ["appleUpdates"],
+    "remediations": ["remediations"]
   },
   "intentionalDifferences": {
     "moduleOnlyImportKeys": [],

@@ -76,10 +76,12 @@ function createPrerequisiteResult(): PrerequisiteCheckResult {
       hasConditionalAccessLicense: false,
       hasPremiumP2License: false,
       hasWindowsDriverUpdateLicense: true,
+      hasWindowsRemediationLicense: true,
       intuneServicePlans: [],
       conditionalAccessServicePlans: [],
       premiumP2ServicePlans: [],
       windowsDriverUpdateServicePlans: [],
+      windowsRemediationServicePlans: [],
       allSkus: []
     },
     permissions: null,
@@ -308,6 +310,7 @@ describe('useHydrationExecution', () => {
         hasConditionalAccessLicense: false,
         hasPremiumP2License: false,
         hasWindowsDriverUpdateLicense: true,
+        hasWindowsRemediationLicense: true,
         shouldCancel: expect.any(Function),
         shouldPause: expect.any(Function),
         onPauseWait: expect.any(Function)
