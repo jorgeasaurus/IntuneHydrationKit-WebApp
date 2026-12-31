@@ -12,6 +12,7 @@
     "mobileApps",
     "notificationTemplates",
     "openIntuneBaseline",
+    "remediations",
     "staticGroups"
   ],
   "graphScopes": [

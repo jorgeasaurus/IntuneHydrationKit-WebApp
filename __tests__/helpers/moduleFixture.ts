@@ -37,6 +37,7 @@ export const MODULE_FILES: Record<string, string> = {
   "CISBaselines/1.0 - Android Benchmarks/Android Compliance/Policy.json": '{"displayName":"Policy"}',
   "CISBaselines/1.0 - Android Benchmarks/Android Compliance/ReadMe.txt": "not a template",
   "MobileApps/Windows/App.json": '{"displayName":"App"}',
+  "Remediations/Windows-Time-Sync/Windows-Time-Sync.json": '{"displayName":"Windows Time Sync"}',
 };
 
 /** The module's Win32 upload policy, as in its catalog manifest. */

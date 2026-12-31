@@ -64,7 +64,7 @@ export type ConfigurationGroup = {
 export const LANDING_TEMPLATE_COUNTS = {
   groups: 67,
   filters: 44,
-  compliance: 10,
+  compliance: 11,
   appProtection: 8,
   win32Apps: 20,
   conditionalAccess: 22,
