@@ -59,6 +59,10 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 3. Keep **Mark device noncompliant** (for example, `0` days). Add a **Send email to end user** action for each stage and select `[IHD] First Alert`, `[IHD] Second Alert`, or `[IHD] Final Alert` with a **Schedule (days after noncompliance)**. For example, use `0` or `1` day for First Alert, `3` days for Second Alert, and `5` or `7` days for Final Alert, before a block or retire action.
 4. Optionally add **Additional recipients**, then select **Review + save**.
 
+#### Custom compliance policies
+
+The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.
+
 #### Before enabling the compliant device and app protection policies
 
 The app creates every Conditional Access policy in the `disabled` state, including `[IHD] Require compliant device` and `[IHD] Require app protection policy` (Entra ID P1). Review both before you switch them to report-only or on:

@@ -461,7 +461,7 @@ describe("template loader", () => {
     const report = { failedFiles: [] as string[] };
     const policies = await fetchCompliancePolicies(report);
 
-    expect(policies).toHaveLength(8);
+    expect(policies).toHaveLength(9);
     expect(report.failedFiles).toEqual([
       "Compliance/Windows-Compliance-Policy.json",
       "Compliance/iOS-Compliance-Basic.json",

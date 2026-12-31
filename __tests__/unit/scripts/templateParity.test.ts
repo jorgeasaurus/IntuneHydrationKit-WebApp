@@ -10,7 +10,7 @@ import {
   findTemplateDifferences,
   scopeTagMessage,
 } from "@/scripts/check-template-parity";
-import { PUBLIC_DIR, readJsonFile } from "@/scripts/lib/templateCatalog";
+import { EXCLUDED_CATEGORIES, PUBLIC_DIR, readJsonFile } from "@/scripts/lib/templateCatalog";
 import { syncFromModule } from "@/scripts/sync-templates";
 
 const CA_FILE = "IntuneTemplates/ConditionalAccess/Block legacy authentication.json";
@@ -175,7 +175,9 @@ describe("findTemplateDifferences", () => {
   it("rejects a module category that is not synced and not excluded", () => {
     const { differences } = syncedRepo();
 
-    expect(differences({ excludedCategories: [] })).toEqual([
+    const excludedCategories = EXCLUDED_CATEGORIES.filter((category) => category.module !== "MobileApps");
+
+    expect(differences({ excludedCategories })).toEqual([
       expect.stringContaining("module category MobileApps is not synced and not excluded (add it to SYNCED_CATEGORIES"),
     ]);
   });
@@ -191,10 +193,7 @@ describe("findTemplateDifferences", () => {
 
   it("rejects an excluded category that the module no longer has", () => {
     const { differences } = syncedRepo();
-    const excludedCategories = [
-      { module: "MobileApps", dest: "IntuneTemplates/MobileApps", reason: "test" },
-      { module: "Gone", dest: "IntuneTemplates/Gone", reason: "test" },
-    ];
+    const excludedCategories = [...EXCLUDED_CATEGORIES, { module: "Gone", dest: "IntuneTemplates/Gone", reason: "test" }];
 
     expect(differences({ excludedCategories })).toEqual([
       expect.stringContaining("excluded category is not in the module: Gone (remove it from EXCLUDED_CATEGORIES"),

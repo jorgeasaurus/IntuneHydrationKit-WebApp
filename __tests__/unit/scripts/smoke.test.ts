@@ -277,6 +277,7 @@ describe("smoke runner", () => {
     // The compliance script has no task of its own; created-ids still lists it.
     expect(run.phases.create.createdIds.filter((entry) => entry.objectType === "deviceManagement/deviceComplianceScripts")).toEqual([
       expect.objectContaining({ category: "complianceTemplates", rawName: `${PREFIX}Windows Custom Compliance Script` }),
+      expect.objectContaining({ category: "complianceTemplates", rawName: `${PREFIX}macOS Custom Compliance Script` }),
     ]);
     // The six templates that were never created are "Not found" in the delete.
     const gatedNames = run.phases.create.results.items.filter((item) => item.outcome === "skipped-gated").map((item) => item.name);

@@ -91,7 +91,8 @@
     "Compliance/iOS-Compliance-Basic.json",
     "Compliance/iOS-Compliance-Strict.json",
     "Compliance/macOS-Compliance-Basic.json",
-    "Compliance/macOS-Compliance-Strict.json"
+    "Compliance/macOS-Compliance-Strict.json",
+    "Compliance/macOS-Custom-Compliance.json"
   ],
   "conditionalAccess": [
     "ConditionalAccess/Block access for unknown or unsupported device platform.json",
