@@ -18,6 +18,7 @@ export const GRAPH_COLLECTIONS = [
   "/deviceManagement/notificationMessageTemplates",
   "/deviceManagement/deviceHealthScripts",
   "/deviceManagement/windowsFeatureUpdateProfiles",
+  "/deviceManagement/windowsQualityUpdatePolicies",
   "/deviceAppManagement/iosManagedAppProtections",
   "/deviceAppManagement/androidManagedAppProtections",
   "/identity/conditionalAccess/policies",

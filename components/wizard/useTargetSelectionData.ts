@@ -18,6 +18,7 @@ import {
   type OIBManifest,
   type CISBaselineManifest,
 } from "@/lib/templates/loader";
+import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import type { CategoryItem } from "@/components/wizard/targetSelectionModel";
 import { getWin32AppTemplates } from "@/templates";
 
@@ -109,7 +110,7 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
       return policies.map(p => ({
         displayName: p.displayName,
         description: p.description,
-        subtype: "Feature update",
+        subtype: p["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE ? "Quality update" : "Feature update",
       }));
     }
     case "win32Apps":

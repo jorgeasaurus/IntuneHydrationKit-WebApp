@@ -58,6 +58,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   Remediation: "remediations",
   MaintenanceWindowsPolicy: "maintenanceWindows",
   WindowsFeatureUpdateProfile: "windowsUpdates",
+  WindowsQualityUpdatePolicy: "windowsUpdates",
   WindowsUpdatePolicy: "windowsUpdates",
 };
 

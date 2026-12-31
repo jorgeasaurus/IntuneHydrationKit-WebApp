@@ -71,6 +71,8 @@ export interface ExecutionContext {
   cachedDeviceHealthScripts?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached Windows feature update profiles (Windows update policies)
   cachedFeatureUpdateProfiles?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached Windows quality update policies, standard and hotpatch (Windows update policies)
+  cachedQualityUpdatePolicies?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached security intents for baseline/CIS endpoint security policies
   cachedSecurityIntents?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached baseline templates for batch creation (passed directly to avoid cache issues)
@@ -112,6 +114,7 @@ export type TenantCacheKey =
   | "cachedGroupPolicyConfigurations"
   | "cachedDeviceHealthScripts"
   | "cachedFeatureUpdateProfiles"
+  | "cachedQualityUpdatePolicies"
   | "cachedSecurityIntents";
 
 /**

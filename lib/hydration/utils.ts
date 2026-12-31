@@ -11,7 +11,9 @@ import {
   getCachedTemplates,
   type BaselinePolicy,
   type CISBaselinePolicy,
+  type WindowsUpdateTemplate,
 } from "@/lib/templates/loader";
+import { namesMatch } from "@/lib/utils/hydrationMarker";
 import type { ActivityMessage, HydrationTask } from "@/types/hydration";
 import type { CISPolicyType, ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { markTaskSkipped } from "./taskTransitions";
@@ -91,6 +93,19 @@ export function findBaselineTemplate(task: HydrationTask, context: ExecutionCont
 }
 
 /**
+ * Find the Windows update template of a task, by file path or by name.
+ */
+export function findWindowsUpdateTemplate(task: HydrationTask): WindowsUpdateTemplate | undefined {
+  const templates = getCachedTemplates("windowsUpdates") as WindowsUpdateTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._windowsUpdateFilePath === task.templatePath) ||
+      namesMatch(template.displayName, task.itemName)
+  );
+}
+
+/**
  * Find the CIS baseline template of a task. CIS templates are cached under keys like
  * "cisBaseline-cis-windows-11,cis-browser", so every CIS cache key is searched.
  */
@@ -150,6 +165,7 @@ export const TENANT_CACHE_LABELS: Record<TenantCacheKey, string> = {
   cachedSecurityIntents: "Endpoint Security profiles",
   cachedDeviceHealthScripts: "Windows Remediations",
   cachedFeatureUpdateProfiles: "Windows feature update profiles",
+  cachedQualityUpdatePolicies: "Windows quality update policies",
 };
 
 /**

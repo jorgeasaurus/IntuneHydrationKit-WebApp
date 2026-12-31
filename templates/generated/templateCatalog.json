@@ -155,7 +155,9 @@
   ],
   "windowsUpdates": [
     "WindowsUpdates/Windows-Feature-Update-25H2.json",
-    "WindowsUpdates/Windows-Feature-Update-26H2.json"
+    "WindowsUpdates/Windows-Feature-Update-26H2.json",
+    "WindowsUpdates/Windows-Quality-Update-Hotpatch.json",
+    "WindowsUpdates/Windows-Quality-Update-Standard.json"
   ],
   "cisBaseline": {
     "totalFiles": 724,

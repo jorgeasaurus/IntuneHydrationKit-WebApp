@@ -1,27 +1,30 @@
 /**
  * Windows Update Task Executor
- * Handles create and delete operations for Windows update policies (Windows feature update
- * profiles, /deviceManagement/windowsFeatureUpdateProfiles). Mirrors
- * Import-IntuneWindowsUpdatePolicy in the PowerShell module: policies are created unassigned,
- * only an existing kit policy (marker in the description) with the template name counts as a
- * duplicate, and a tenant without a Windows Autopatch license is not listed at all.
+ * Handles create and delete operations for Windows update policies. Mirrors
+ * Import-IntuneWindowsUpdatePolicy in the PowerShell module: each template is routed by
+ * @odata.type (feature update profiles to /deviceManagement/windowsFeatureUpdateProfiles,
+ * quality update policies, standard and hotpatch, to /deviceManagement/windowsQualityUpdatePolicies),
+ * policies are created unassigned, only an existing kit policy (marker in the description) with
+ * the template name counts as a duplicate, and a tenant without a Windows Autopatch license is
+ * not listed at all.
  */
 
 import { HydrationTask } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
 import { getGraphErrorInfo } from "../graphError";
-import { LICENSE_SKIP_REASONS, findExistingByName, requireTenantCache } from "../utils";
-import { getCachedTemplates, type WindowsUpdateTemplate } from "@/lib/templates/loader";
-import { IMPORT_PREFIX, hasHydrationMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
+import { LICENSE_SKIP_REASONS, findExistingByName, findWindowsUpdateTemplate, requireTenantCache } from "../utils";
+import type { WindowsUpdateTemplate } from "@/lib/templates/loader";
+import { WINDOWS_FEATURE_UPDATE_PROFILE_TYPE, WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
+import { IMPORT_PREFIX, hasHydrationMarker, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 
 export const WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT = "/deviceManagement/windowsFeatureUpdateProfiles";
 
-export const WINDOWS_FEATURE_UPDATE_PROFILE_TYPE = "#microsoft.graph.windowsFeatureUpdateProfile";
+export const WINDOWS_QUALITY_UPDATE_POLICIES_ENDPOINT = "/deviceManagement/windowsQualityUpdatePolicies";
 
-/** Template fields that are not part of the create body (the module's read-only properties). */
-const NON_BODY_FIELDS = [
+/** Template fields that are not part of any create body. */
+const COMMON_NON_BODY_FIELDS = [
   "_windowsUpdateFilePath",
   "id",
   "createdDateTime",
@@ -29,30 +32,43 @@ const NON_BODY_FIELDS = [
   "version",
   "@odata.context",
   "assignments",
-  "deployableContentDisplayName",
-  "endOfSupportDate",
-] as const;
+];
 
-/**
- * Find the Windows update template of a task, by file path or by name.
- */
-export function findWindowsUpdateTemplate(task: HydrationTask): WindowsUpdateTemplate | undefined {
-  const templates = getCachedTemplates("windowsUpdates") as WindowsUpdateTemplate[] | null;
-  if (!Array.isArray(templates)) return undefined;
-  return templates.find(
-    (template) =>
-      (task.templatePath !== undefined && template._windowsUpdateFilePath === task.templatePath) ||
-      namesMatch(template.displayName, task.itemName)
-  );
+interface WindowsUpdateRoute {
+  endpoint: string;
+  cacheKey: "cachedFeatureUpdateProfiles" | "cachedQualityUpdatePolicies";
+  /** The module's read-only properties of the type, beyond the common ones. */
+  readOnlyFields: readonly string[];
 }
 
+/** The module's $typeRouting: the endpoint, tenant cache, and read-only fields of each @odata.type. */
+const WINDOWS_UPDATE_ROUTES: Record<string, WindowsUpdateRoute> = {
+  [WINDOWS_FEATURE_UPDATE_PROFILE_TYPE]: {
+    endpoint: WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT,
+    cacheKey: "cachedFeatureUpdateProfiles",
+    readOnlyFields: ["deployableContentDisplayName", "endOfSupportDate"],
+  },
+  [WINDOWS_QUALITY_UPDATE_POLICY_TYPE]: {
+    endpoint: WINDOWS_QUALITY_UPDATE_POLICIES_ENDPOINT,
+    cacheKey: "cachedQualityUpdatePolicies",
+    readOnlyFields: [],
+  },
+};
+
+function getWindowsUpdateRoute(odataType: string): WindowsUpdateRoute | undefined {
+  return Object.hasOwn(WINDOWS_UPDATE_ROUTES, odataType) ? WINDOWS_UPDATE_ROUTES[odataType] : undefined;
+}
+
+export { findWindowsUpdateTemplate };
+
 /**
- * The create body of a Windows feature update template: the template without the file field
- * and read-only fields, unassigned, with the Default scope tag.
+ * The create body of a Windows update template: the template without the file field and the
+ * read-only fields of its type, unassigned, with the Default scope tag.
  */
 export function buildWindowsUpdateBody(template: WindowsUpdateTemplate): Record<string, unknown> {
   const body: Record<string, unknown> = { ...template };
-  for (const field of NON_BODY_FIELDS) delete body[field];
+  const typeFields = getWindowsUpdateRoute(template["@odata.type"])?.readOnlyFields ?? [];
+  for (const field of [...COMMON_NON_BODY_FIELDS, ...typeFields]) delete body[field];
   body.roleScopeTagIds = ["0"];
   return body;
 }
@@ -70,7 +86,7 @@ export async function executeWindowsUpdateTask(
 ): Promise<ExecutionResult> {
   if (context.operationMode === "delete") {
     // Graph rejects the list on a tenant without the Autopatch entitlement, and such a tenant
-    // cannot hold kit feature update profiles, so delete is a clean no-op (as in the module).
+    // cannot hold kit Windows update policies, so delete is a clean no-op (as in the module).
     if (context.hasWindowsAutopatchLicense === false) {
       return { task, success: false, skipped: true, skipKind: "noOp", error: "Missing Windows Autopatch license" };
     }
@@ -94,7 +110,8 @@ export async function executeWindowsUpdateTask(
   }
 
   const displayName = template.displayName;
-  if (template["@odata.type"] !== WINDOWS_FEATURE_UPDATE_PROFILE_TYPE) {
+  const route = getWindowsUpdateRoute(template["@odata.type"]);
+  if (!route) {
     return {
       task,
       success: false,
@@ -107,9 +124,9 @@ export async function executeWindowsUpdateTask(
   try {
     // Same lookup as the module: only a kit policy (marker in the description) matches,
     // by the prefixed name and, outside strict prefix mode, by the legacy unprefixed name.
-    const profiles = requireTenantCache(context, "cachedFeatureUpdateProfiles");
-    const tagged = profiles.filter((profile) => hasHydrationMarker(profile.description));
-    const getName = (profile: { displayName?: string }) => profile.displayName;
+    const policies = requireTenantCache(context, route.cacheKey);
+    const tagged = policies.filter((policy) => hasHydrationMarker(policy.description));
+    const getName = (policy: { displayName?: string }) => policy.displayName;
     const legacyName = withoutImportPrefix(displayName);
     const existing =
       findExistingByName(tagged, displayName, getName) ??
@@ -123,11 +140,8 @@ export async function executeWindowsUpdateTask(
       return { task, success: true, skipped: false };
     }
 
-    const created = await context.client.post<{ id: string }>(
-      WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT,
-      buildWindowsUpdateBody(template)
-    );
-    profiles.push({ id: created.id, displayName, description: template.description });
+    const created = await context.client.post<{ id: string }>(route.endpoint, buildWindowsUpdateBody(template));
+    policies.push({ id: created.id, displayName, description: template.description });
     return { task, success: true, skipped: false, createdId: created.id };
   } catch (error) {
     if (isRunCancelledError(error)) throw error;
