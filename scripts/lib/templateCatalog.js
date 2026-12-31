@@ -72,6 +72,11 @@ const EXCLUDED_CATEGORIES = [
     reason:
       "The web app offers Win32 apps only, from templates/win32Apps.ts and templates/wingetApps.json. No code loads the module's Store, Microsoft 365, macOS, or WinGet app templates.",
   },
+  {
+    module: "Remediations",
+    dest: "IntuneTemplates/Remediations",
+    reason: "The web app has no remediations (device health script) task yet. Support is tracked in issue #229.",
+  },
 ];
 
 function isSyncedFile(category, relativePath) {

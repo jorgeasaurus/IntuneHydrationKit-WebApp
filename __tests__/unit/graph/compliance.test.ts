@@ -72,6 +72,43 @@ describe("graph/compliance", () => {
     }, "beta", expect.any(Function));
   });
 
+  it("sends the script platform for a macOS policy and passes the run interval through", async () => {
+    const getCollection = vi.fn().mockResolvedValue([]);
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce({ id: "script-mac" })
+      .mockResolvedValueOnce(makePolicy({ id: "created" }))
+      .mockResolvedValueOnce({ id: "script-mac-2" })
+      .mockResolvedValueOnce(makePolicy({ id: "created-2" }));
+    const client = { getCollection, post } as unknown as GraphClient;
+    const macOS = (definition: Record<string, unknown>, script: Record<string, unknown> = {}) =>
+      makePolicy({
+        "@odata.type": "#microsoft.graph.macOSCompliancePolicy",
+        displayName: "macOS Custom",
+        deviceCompliancePolicyScript: script,
+        deviceCompliancePolicyScriptDefinition: {
+          detectionScriptContentBase64: "ZGV0ZWN0",
+          rules: { Rules: [] },
+          ...definition,
+        },
+      });
+
+    // No platform in the definition: a macOS policy defaults the script to macOS.
+    await createCompliancePolicy(client, macOS({}, { runIntervalInMinutes: "60" }));
+    // A platform in the definition is sent as it is.
+    await createCompliancePolicy(client, macOS({ platform: "macOS" }));
+
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ displayName: "macOS Custom Script", platform: "macOS" });
+    expect(post.mock.calls[1]?.[1]).toMatchObject({
+      deviceCompliancePolicyScript: { deviceComplianceScriptId: "script-mac", runIntervalInMinutes: 60 },
+    });
+    expect(post.mock.calls[2]?.[1]).toMatchObject({ platform: "macOS" });
+    expect(post.mock.calls[3]?.[1]).toMatchObject({ deviceCompliancePolicyScript: { deviceComplianceScriptId: "script-mac-2" } });
+    expect((post.mock.calls[3]?.[1] as { deviceCompliancePolicyScript: object }).deviceCompliancePolicyScript).not.toHaveProperty(
+      "runIntervalInMinutes"
+    );
+  });
+
   it("creates a compliance policy without mutating the original payload and cleans invalid script references", async () => {
     const post = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
     const client = { post } as unknown as GraphClient;

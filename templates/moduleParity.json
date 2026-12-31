@@ -13,11 +13,15 @@
     "appleUpdates": ["appleUpdates"]
   },
   "intentionalDifferences": {
-    "moduleOnlyImportKeys": [],
+    "moduleOnlyImportKeys": ["remediations"],
     "webAppOnlyTaskCategories": [],
     "moduleOnlyGraphScopes": [],
     "webAppOnlyGraphScopes": [],
     "moduleOnlyFeatures": [
+      {
+        "name": "Windows remediations starter pack (Templates/Remediations, import key remediations)",
+        "reason": "The pinned module commit includes the module's remediations templates. Web app support is tracked in issue #229. Until then the template sync does not copy Templates/Remediations (EXCLUDED_CATEGORIES in scripts/lib/templateCatalog.js)."
+      },
       {
         "name": "Service principal authentication and settings file",
         "reason": "The web app uses delegated sign-in in the browser. It cannot keep a client secret."
