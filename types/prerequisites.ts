@@ -38,11 +38,13 @@ export interface LicenseCheckResult {
   hasPremiumP2License: boolean;
   hasWindowsDriverUpdateLicense: boolean;
   hasWindowsRemediationLicense: boolean;
+  hasWindowsAutopatchLicense: boolean;
   intuneServicePlans: string[];
   conditionalAccessServicePlans: string[];
   premiumP2ServicePlans: string[];
   windowsDriverUpdateServicePlans: string[];
   windowsRemediationServicePlans: string[];
+  windowsAutopatchServicePlans: string[];
   allSkus: SubscribedSku[];
 }
 
@@ -253,6 +255,65 @@ export const WINDOWS_REMEDIATION_SERVICE_PLANS = [
   "M365EDU_A3_STUDENT",
   "M365EDU_A5_FACULTY",
   "M365EDU_A5_STUDENT",
+] as const;
+
+/**
+ * Windows Autopatch service plan names
+ * Required for Windows feature update profiles: Windows Enterprise E3/E5/F3, Education A3/A5,
+ * Windows VDA E3/E5, Microsoft 365 Business Premium, Microsoft 365 E3/E5/F3/A3/A5, or Windows 365 Enterprise.
+ * Based on IntuneHydrationKit PowerShell module: Test-WindowsAutopatchLicense.ps1
+ * Reference: https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy
+ */
+export const WINDOWS_AUTOPATCH_SERVICE_PLANS = [
+  // Windows Update for Business Deployment Service (bundled across Autopatch-eligible SKUs)
+  "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
+
+  // Windows Enterprise E3/E5/F3
+  "WIN10_PRO_ENT_SUB",
+  "WIN10_ENT_A3_GOV",
+  "WIN10_ENT_A5_GOV",
+  "WINE5_GCC_COMPAT",
+  "WIN10_ENT_F3",
+
+  // Windows Business / Microsoft 365 Business Premium
+  "WINBIZ",
+  "SPB",
+  "SMB_BUSINESS_PREMIUM",
+  "O365_BUSINESS_PREMIUM",
+
+  // Windows VDA E3/E5
+  "WIN10_VDA_E3",
+  "WIN10_VDA_E5",
+
+  // Microsoft 365 E3/E5
+  "SPE_E3",
+  "SPE_E5",
+  "SPE_E3_GOV",
+  "SPE_E5_GOV",
+  "SPE_E3_RPA1",
+  "SPE_E3_USGOV_GCCHIGH",
+  "SPE_E5_USGOV_GCCHIGH",
+  "M365_E3",
+  "M365_E5",
+
+  // Microsoft 365 F3
+  "SPE_F1",
+  "M365_F3",
+
+  // Microsoft 365 Education A3/A5
+  "M365EDU_A3_FACULTY",
+  "M365EDU_A3_STUDENT",
+  "M365EDU_A5_FACULTY",
+  "M365EDU_A5_STUDENT",
+
+  // Windows 365 Enterprise (includes Windows Enterprise E3 entitlement)
+  "CPC_E_2C_4GB_64GB",
+  "CPC_E_2C_8GB_128GB",
+  "CPC_E_4C_16GB_128GB",
+  "CPC_E_4C_16GB_256GB",
+  "CPC_E_8C_32GB_128GB",
+  "CPC_E_8C_32GB_256GB",
+  "CPC_E_8C_32GB_512GB",
 ] as const;
 
 /**

@@ -30,6 +30,7 @@ const fetchCISBaselineManifestMock = vi.fn()
 const fetchAppleUpdatePoliciesMock = vi.fn()
 const fetchRemediationTemplatesMock = vi.fn()
 const fetchMaintenanceWindowPoliciesMock = vi.fn()
+const fetchWindowsUpdatePoliciesMock = vi.fn()
 
 vi.mock('@/hooks/useWizardState', () => ({
   useWizardState: () => useWizardStateMock(),
@@ -53,6 +54,7 @@ vi.mock('@/lib/templates/loader', async () => {
     fetchAppleUpdatePolicies: (...args: unknown[]) => fetchAppleUpdatePoliciesMock(...args),
     fetchRemediationTemplates: (...args: unknown[]) => fetchRemediationTemplatesMock(...args),
     fetchMaintenanceWindowPolicies: (...args: unknown[]) => fetchMaintenanceWindowPoliciesMock(...args),
+    fetchWindowsUpdatePolicies: (...args: unknown[]) => fetchWindowsUpdatePoliciesMock(...args),
   }
 })
 
@@ -258,6 +260,14 @@ describe('TargetSelection', () => {
         _maintenanceWindowFilePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
       },
     ])
+    fetchWindowsUpdatePoliciesMock.mockResolvedValue([
+      {
+        '@odata.type': '#microsoft.graph.windowsFeatureUpdateProfile',
+        displayName: `${IMPORT_PREFIX}Windows 11 25H2 Feature Update`,
+        description: 'Pins Windows 11 25H2',
+        _windowsUpdateFilePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
+      },
+    ])
 
     useWizardStateMock.mockReturnValue({
       state: createState(),
@@ -335,9 +345,10 @@ describe('TargetSelection', () => {
     expect(screen.getByLabelText('CIS Intune Baselines')).toBeChecked()
     expect(screen.getByLabelText('Windows Remediations')).toBeChecked()
     expect(screen.getByLabelText('Windows Maintenance Windows')).toBeChecked()
+    expect(screen.getByLabelText('Windows Updates')).toBeChecked()
     expect(screen.getByLabelText('App Protection')).not.toBeChecked()
 
-    expect(await screen.findByText('Total: 9 categories (13 items)')).toBeInTheDocument()
+    expect(await screen.findByText('Total: 10 categories (14 items)')).toBeInTheDocument()
 
     await user.click(within(getCategoryRegion('Select OpenIntuneBaseline Policies')).getByText('Windows'))
     expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
@@ -549,13 +560,13 @@ describe('TargetSelection', () => {
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
     })
 
-    expect(screen.getByText('Total: 13 categories (22 items)')).toBeInTheDocument()
+    expect(screen.getByText('Total: 14 categories (23 items)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review Selection' })).toBeEnabled()
 
     await user.click(screen.getByRole('button', { name: 'Deselect All' }))
 
     await waitFor(() => {
-      expect(screen.queryByText('Total: 13 categories (22 items)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Total: 14 categories (23 items)')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Review Selection' })).toBeDisabled()
     })
   })

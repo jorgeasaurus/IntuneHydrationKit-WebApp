@@ -19,6 +19,7 @@ import {
   REQUIRED_GRAPH_SCOPES,
   WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
   WINDOWS_REMEDIATION_SERVICE_PLANS,
+  WINDOWS_AUTOPATCH_SERVICE_PLANS,
 } from "@/types/prerequisites";
 
 const FIX = "Change the code, or record the difference with a reason in templates/moduleParity.json.";
@@ -164,6 +165,50 @@ describe("license service plan parity with the PowerShell module", () => {
     expect(WINDOWS_REMEDIATION_SERVICE_PLANS).not.toContain("SPB");
     expect(WINDOWS_REMEDIATION_SERVICE_PLANS).not.toContain("INTUNE_A");
     expect(WINDOWS_REMEDIATION_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
+  });
+
+  it("matches Test-WindowsAutopatchLicense.ps1 Windows Autopatch service plans", () => {
+    expect(sorted(WINDOWS_AUTOPATCH_SERVICE_PLANS)).toEqual(
+      sorted([
+        "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
+        "WIN10_PRO_ENT_SUB",
+        "WIN10_ENT_A3_GOV",
+        "WIN10_ENT_A5_GOV",
+        "WINE5_GCC_COMPAT",
+        "WIN10_ENT_F3",
+        "WINBIZ",
+        "SPB",
+        "SMB_BUSINESS_PREMIUM",
+        "O365_BUSINESS_PREMIUM",
+        "WIN10_VDA_E3",
+        "WIN10_VDA_E5",
+        "SPE_E3",
+        "SPE_E5",
+        "SPE_E3_GOV",
+        "SPE_E5_GOV",
+        "SPE_E3_RPA1",
+        "SPE_E3_USGOV_GCCHIGH",
+        "SPE_E5_USGOV_GCCHIGH",
+        "M365_E3",
+        "M365_E5",
+        "SPE_F1",
+        "M365_F3",
+        "M365EDU_A3_FACULTY",
+        "M365EDU_A3_STUDENT",
+        "M365EDU_A5_FACULTY",
+        "M365EDU_A5_STUDENT",
+        "CPC_E_2C_4GB_64GB",
+        "CPC_E_2C_8GB_128GB",
+        "CPC_E_4C_16GB_128GB",
+        "CPC_E_4C_16GB_256GB",
+        "CPC_E_8C_32GB_128GB",
+        "CPC_E_8C_32GB_256GB",
+        "CPC_E_8C_32GB_512GB",
+      ])
+    );
+    // Standalone Intune and Entra ID do not include a Windows Autopatch entitlement.
+    expect(WINDOWS_AUTOPATCH_SERVICE_PLANS).not.toContain("INTUNE_A");
+    expect(WINDOWS_AUTOPATCH_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
   });
 
   it("matches Test-WindowsDriverUpdateLicense.ps1 driver update service plans", () => {

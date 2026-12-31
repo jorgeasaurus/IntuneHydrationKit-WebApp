@@ -102,6 +102,12 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.maintenanceWindows.length,
     icon: "Clock",
   },
+  windowsUpdates: {
+    displayName: "Windows Updates",
+    description: "Unassigned Windows feature update policies that pin Windows 11 25H2 or 26H2",
+    count: templateCatalog.windowsUpdates.length,
+    icon: "RefreshCw",
+  },
 } as const;
 
 interface CISCategoryMetadata {

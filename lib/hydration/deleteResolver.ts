@@ -262,6 +262,14 @@ const SOURCES = {
     apiVersion: "beta",
     hasAssignments: true,
   },
+  featureUpdateProfile: {
+    label: "Windows feature update profile",
+    cacheKey: "cachedFeatureUpdateProfiles",
+    getName: byDisplayName,
+    basePath: fixedPath("/deviceManagement/windowsFeatureUpdateProfiles"),
+    apiVersion: "beta",
+    hasAssignments: true,
+  },
   notificationTemplate: {
     label: "notification template",
     cacheKey: "cachedNotificationTemplates",
@@ -293,6 +301,7 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   appleUpdates: [SOURCES.settingsCatalog],
   remediations: [SOURCES.deviceHealthScript],
   maintenanceWindows: [SOURCES.settingsCatalog],
+  windowsUpdates: [SOURCES.featureUpdateProfile],
   baseline: [
     SOURCES.settingsCatalog,
     SOURCES.v2Compliance,

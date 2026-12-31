@@ -54,6 +54,7 @@ const IGNORED_HIGHLIGHT_KEYS = new Set<string>([
   "_cisSubcategory",
   "_cisFilePath",
   "_maintenanceWindowFilePath",
+  "_windowsUpdateFilePath",
   "detectionScriptContent",
   "installScriptContent",
   "uninstallScriptContent",

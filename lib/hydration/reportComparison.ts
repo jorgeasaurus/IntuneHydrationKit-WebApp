@@ -57,6 +57,8 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   AppleUpdatesPolicy: "appleUpdates",
   Remediation: "remediations",
   MaintenanceWindowsPolicy: "maintenanceWindows",
+  WindowsFeatureUpdateProfile: "windowsUpdates",
+  WindowsUpdatePolicy: "windowsUpdates",
 };
 
 function canonicalCategory(value: string): string {

@@ -117,6 +117,7 @@ export const PLATFORM_CATEGORIES: Record<OSPlatformFilterId, TaskCategory[]> = {
     "cisBaseline",
     "remediations",
     "maintenanceWindows",
+    "windowsUpdates",
   ],
   macos: ["groups", "filters", "baseline", "compliance", "cisBaseline", "appleUpdates"],
   ios: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline", "appleUpdates"],

@@ -81,6 +81,11 @@ describe("graph/prerequisites", () => {
     ]);
     expect(result.hasWindowsRemediationLicense).toBe(true);
     expect(result.windowsRemediationServicePlans).toEqual(["SPE_E3"]);
+    expect(result.hasWindowsAutopatchLicense).toBe(true);
+    expect(result.windowsAutopatchServicePlans).toEqual([
+      "SPE_E3",
+      "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
+    ]);
     expect(getCollection).toHaveBeenCalledWith(
       "/subscribedSkus?$select=skuId,skuPartNumber,capabilityStatus,servicePlans",
       "beta"
@@ -100,6 +105,24 @@ describe("graph/prerequisites", () => {
     expect(result.hasConditionalAccessLicense).toBe(true);
     // Entra ID P1 and Intune Plan 1 do not include Windows Enterprise rights.
     expect(result.hasWindowsRemediationLicense).toBe(false);
+    expect(result.hasWindowsAutopatchLicense).toBe(false);
+  });
+
+  it("treats Microsoft 365 Business Premium as a Windows Autopatch license but not Intune Plan 1 alone", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const businessPremium = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["SPB", "INTUNE_A", "AAD_PREMIUM"])]),
+    } as unknown as GraphClient);
+    expect(businessPremium.hasWindowsAutopatchLicense).toBe(true);
+    expect(businessPremium.windowsAutopatchServicePlans).toEqual(["SPB"]);
+    // Business Premium does not include Windows Enterprise rights for Remediations.
+    expect(businessPremium.hasWindowsRemediationLicense).toBe(false);
+
+    const intunePlan1 = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["INTUNE_A", "AAD_PREMIUM"])]),
+    } as unknown as GraphClient);
+    expect(intunePlan1.hasWindowsAutopatchLicense).toBe(false);
+    expect(intunePlan1.windowsAutopatchServicePlans).toEqual([]);
   });
 
   it("ignores suspended or unprovisioned SKUs while allowing Warning grace-period SKUs", async () => {
@@ -187,6 +210,7 @@ describe("graph/prerequisites", () => {
       "No Entra ID Premium (P1) license found. All Conditional Access policies will be skipped during creation.",
       "No Windows Driver Update compatible license found (Windows E3/E5, Microsoft 365 E3/E5, etc.). Windows Driver Update profiles will be skipped during creation.",
       "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
+      "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature update policies will be skipped during creation.",
     ]);
   });
 
@@ -207,6 +231,7 @@ describe("graph/prerequisites", () => {
       "No Azure AD Premium P2 license found. Conditional Access policies that use risk-based conditions (signInRiskLevels, userRiskLevels, insiderRiskLevels) will be skipped during creation.",
       "No Windows Driver Update compatible license found (Windows E3/E5, Microsoft 365 E3/E5, etc.). Windows Driver Update profiles will be skipped during creation.",
       "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
+      "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature update policies will be skipped during creation.",
     ]);
   });
 

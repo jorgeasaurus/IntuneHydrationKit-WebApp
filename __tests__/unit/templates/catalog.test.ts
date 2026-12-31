@@ -125,6 +125,15 @@ vi.mock('@/lib/templates/loader', () => ({
       _remediationFilePath: 'Remediations/Windows-Time-Sync/Windows-Time-Sync.json',
     },
   ]),
+  fetchWindowsUpdatePolicies: vi.fn().mockResolvedValue([
+    {
+      '@odata.type': '#microsoft.graph.windowsFeatureUpdateProfile',
+      displayName: '[IHD] Windows 11 25H2 Feature Update',
+      description: 'Pins Windows 11 25H2. Imported by Intune Hydration Kit',
+      featureUpdateVersion: 'Windows 11, version 25H2',
+      _windowsUpdateFilePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
+    },
+  ]),
   fetchAppleUpdatePolicies: vi.fn().mockResolvedValue([
     {
       name: '[IHD] iOS - Software Update - DDM Enforce Latest Version',
@@ -186,8 +195,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 14 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(34)
+    // 15 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(35)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -242,6 +251,14 @@ describe('template catalog', () => {
       sourcePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
     })
     expect(catalog.categories.find((category) => category.id === 'maintenanceWindows')?.count).toBe(1)
+    const windowsUpdateItem = catalog.items.find((item) => item.category === 'windowsUpdates')
+    expect(windowsUpdateItem).toMatchObject({
+      displayName: '[IHD] Windows 11 25H2 Feature Update',
+      platform: 'Windows',
+      itemType: 'Feature Update',
+      sourcePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'windowsUpdates')?.count).toBe(1)
 
     const allWin32Items = catalog.items.filter((item) => item.category === 'win32Apps')
     const catalogApps = allWin32Items.filter((item) => item.subcategory === 'WinGet catalog app')

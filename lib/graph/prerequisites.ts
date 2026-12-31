@@ -16,6 +16,7 @@ import {
   PREMIUM_P2_SERVICE_PLANS,
   WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
   WINDOWS_REMEDIATION_SERVICE_PLANS,
+  WINDOWS_AUTOPATCH_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
@@ -115,6 +116,12 @@ export async function checkLicenses(
   );
   const hasWindowsRemediationLicense = windowsRemediationServicePlans.length > 0;
 
+  // Check for Windows Autopatch licenses (Windows feature update profiles)
+  const windowsAutopatchServicePlans = [...allServicePlanNames].filter((name) =>
+    WINDOWS_AUTOPATCH_SERVICE_PLANS.includes(name as never)
+  );
+  const hasWindowsAutopatchLicense = windowsAutopatchServicePlans.length > 0;
+
   console.log(
     `[Prerequisites] Intune license: ${hasIntuneLicense ? "✓" : "✗"} (${intuneServicePlans.length} plans)`
   );
@@ -130,6 +137,9 @@ export async function checkLicenses(
   console.log(
     `[Prerequisites] Windows Remediations license: ${hasWindowsRemediationLicense ? "found" : "not found"} (${windowsRemediationServicePlans.length} plans)`
   );
+  console.log(
+    `[Prerequisites] Windows Autopatch license: ${hasWindowsAutopatchLicense ? "found" : "not found"} (${windowsAutopatchServicePlans.length} plans)`
+  );
 
   return {
     hasIntuneLicense,
@@ -137,11 +147,13 @@ export async function checkLicenses(
     hasPremiumP2License,
     hasWindowsDriverUpdateLicense,
     hasWindowsRemediationLicense,
+    hasWindowsAutopatchLicense,
     intuneServicePlans,
     conditionalAccessServicePlans,
     premiumP2ServicePlans,
     windowsDriverUpdateServicePlans,
     windowsRemediationServicePlans,
+    windowsAutopatchServicePlans,
     allSkus: skus,
   };
 }
@@ -299,6 +311,12 @@ export async function validatePrerequisites(
       if (!result.licenses.hasWindowsRemediationLicense) {
         result.warnings.push(
           "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasWindowsAutopatchLicense) {
+        result.warnings.push(
+          "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature update policies will be skipped during creation."
         );
       }
     } catch (error) {

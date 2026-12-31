@@ -13,6 +13,7 @@ import {
   fetchAppleUpdatePolicies,
   fetchRemediationTemplates,
   fetchMaintenanceWindowPolicies,
+  fetchWindowsUpdatePolicies,
   fetchCISBaselineManifest,
   type OIBManifest,
   type CISBaselineManifest,
@@ -101,6 +102,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: p.displayName,
         description: p.description,
         subtype: "Windows",
+      }));
+    }
+    case "windowsUpdates": {
+      const policies = await fetchWindowsUpdatePolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: "Feature update",
       }));
     }
     case "win32Apps":

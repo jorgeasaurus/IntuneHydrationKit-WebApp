@@ -229,6 +229,7 @@ export function useHydrationExecution() {
         hasPremiumP2License: configuration.licenses?.hasPremiumP2License ?? true,
         hasWindowsDriverUpdateLicense: configuration.licenses?.hasWindowsDriverUpdateLicense ?? true,
         hasWindowsRemediationLicense: configuration.licenses?.hasWindowsRemediationLicense ?? true,
+        hasWindowsAutopatchLicense: configuration.licenses?.hasWindowsAutopatchLicense ?? true,
         onSequentialTask: telemetry.onSequentialTask,
         onTaskStart: updateTask,
         onTaskComplete: updateTask,

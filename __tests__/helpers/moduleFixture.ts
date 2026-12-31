@@ -35,6 +35,7 @@ export const MODULE_FILES: Record<string, string> = {
   "Remediations/Windows-Time-Sync/detect.ps1": "exit 0",
   "Remediations/Windows-Time-Sync/remediate.ps1": "exit 0",
   "StaticGroups/Static-Groups.json": '{"groups":[{"displayName":"S","description":"s"}]}',
+  "WindowsUpdates/Windows-Feature-Update-25H2.json": '{"@odata.type":"#microsoft.graph.windowsFeatureUpdateProfile","displayName":"Windows 11 25H2 Feature Update","featureUpdateVersion":"Windows 11, version 25H2"}',
   "OpenIntuneBaseline/WINDOWS/PolicyManifest.json": '{"oibVersion":"v4.0.1"}',
   "OpenIntuneBaseline/WINDOWS/IntuneManagement/SettingsCatalog/Win - Policy.json": '{"name":"Win - Policy"}',
   "OpenIntuneBaseline/BYOD/IntuneManagement/AppProtection/Android - BYOD.json": '{"displayName":"Android - BYOD"}',

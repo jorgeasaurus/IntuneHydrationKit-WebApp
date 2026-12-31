@@ -22,6 +22,9 @@ export const LICENSE_SKIP_REASONS = {
   driverUpdate: "No Windows Driver Update license (Windows E3/E5, Microsoft 365 E3/E5, etc.)",
   // The skip reason of Import-IntuneRemediation in the PowerShell module.
   remediation: "Missing Windows Remediations license (requires Windows Enterprise E3/E5, Education A3/A5, or VDA)",
+  // The skip reason of Import-IntuneWindowsUpdatePolicy in the PowerShell module.
+  windowsAutopatch:
+    "Missing Windows Autopatch license (requires Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3)",
 } as const;
 
 /**
@@ -64,6 +67,10 @@ export function getLicenseSkipReason(task: HydrationTask, context: ExecutionCont
 
   if (task.category === "remediations" && context.hasWindowsRemediationLicense === false) {
     return LICENSE_SKIP_REASONS.remediation;
+  }
+
+  if (task.category === "windowsUpdates" && context.hasWindowsAutopatchLicense === false) {
+    return LICENSE_SKIP_REASONS.windowsAutopatch;
   }
   return undefined;
 }
@@ -142,6 +149,7 @@ export const TENANT_CACHE_LABELS: Record<TenantCacheKey, string> = {
   cachedGroupPolicyConfigurations: "Administrative Templates",
   cachedSecurityIntents: "Endpoint Security profiles",
   cachedDeviceHealthScripts: "Windows Remediations",
+  cachedFeatureUpdateProfiles: "Windows feature update profiles",
 };
 
 /**

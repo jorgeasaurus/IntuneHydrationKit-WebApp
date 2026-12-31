@@ -14,7 +14,8 @@
     "notificationTemplates",
     "openIntuneBaseline",
     "remediations",
-    "staticGroups"
+    "staticGroups",
+    "windowsUpdates"
   ],
   "graphScopes": [
     "Application.Read.All",

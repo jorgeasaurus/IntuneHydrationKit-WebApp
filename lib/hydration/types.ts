@@ -69,6 +69,8 @@ export interface ExecutionContext {
   cachedGroupPolicyConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached device health scripts (Windows Remediations)
   cachedDeviceHealthScripts?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached Windows feature update profiles (Windows update policies)
+  cachedFeatureUpdateProfiles?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached security intents for baseline/CIS endpoint security policies
   cachedSecurityIntents?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached baseline templates for batch creation (passed directly to avoid cache issues)
@@ -90,6 +92,7 @@ export interface ExecutionContext {
   hasPremiumP2License?: boolean;
   hasWindowsDriverUpdateLicense?: boolean;
   hasWindowsRemediationLicense?: boolean;
+  hasWindowsAutopatchLicense?: boolean;
 }
 
 /**
@@ -108,6 +111,7 @@ export type TenantCacheKey =
   | "cachedDriverUpdateProfiles"
   | "cachedGroupPolicyConfigurations"
   | "cachedDeviceHealthScripts"
+  | "cachedFeatureUpdateProfiles"
   | "cachedSecurityIntents";
 
 /**

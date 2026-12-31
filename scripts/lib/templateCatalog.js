@@ -33,6 +33,7 @@ const SYNCED_CATEGORIES = [
   // Each remediation folder bundles its policy JSON with the detection and remediation scripts.
   { module: "Remediations", dest: "IntuneTemplates/Remediations", extensions: [".json", ".ps1"] },
   { module: "StaticGroups", dest: "IntuneTemplates/StaticGroups" },
+  { module: "WindowsUpdates", dest: "IntuneTemplates/WindowsUpdates" },
   {
     module: "OpenIntuneBaseline",
     dest: "IntuneTemplates/OpenIntuneBaseline",

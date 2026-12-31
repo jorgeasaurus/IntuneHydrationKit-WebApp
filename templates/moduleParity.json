@@ -12,7 +12,8 @@
     "cisBaseline": ["cisBaselines"],
     "appleUpdates": ["appleUpdates"],
     "remediations": ["remediations"],
-    "maintenanceWindows": ["maintenanceWindows"]
+    "maintenanceWindows": ["maintenanceWindows"],
+    "windowsUpdates": ["windowsUpdates"]
   },
   "intentionalDifferences": {
     "moduleOnlyImportKeys": [],

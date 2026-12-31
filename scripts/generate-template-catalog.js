@@ -212,6 +212,7 @@ function buildTemplateCatalog(publicDir, cisManifest) {
     appleUpdates: listCategoryPaths(publicDir, "IntuneTemplates/AppleUpdates"),
     remediations: listCategoryPaths(publicDir, "IntuneTemplates/Remediations"),
     maintenanceWindows: listCategoryPaths(publicDir, "IntuneTemplates/MaintenanceWindows"),
+    windowsUpdates: listCategoryPaths(publicDir, "IntuneTemplates/WindowsUpdates"),
     cisBaseline: {
       totalFiles: cisManifest.totalFiles,
       categories: cisManifest.categories.map(({ id, name, description, count }) => ({
