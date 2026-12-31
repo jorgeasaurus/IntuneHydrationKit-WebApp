@@ -413,5 +413,63 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
 
     expect(runPowerShell(body)).toEqual(cases.map(([, expected]) => expected));
   });
+
+  it("bootstraps the arm64 VC++ runtime and App Installer on ARM64 and keeps x64 elsewhere", () => {
+    const script = getWinGetScripts(NOTEPAD).install;
+    const pickerStart = script.indexOf("function Get-AppInstallerMsixPath {");
+    const picker = script.slice(pickerStart, script.indexOf("function Invoke-WinGetBootstrapDownload {", pickerStart));
+    const archStart = script.indexOf("$osArchitecture = ");
+    const archEnd = script.indexOf("\n", script.indexOf("$vcRedistFileName = ", archStart));
+    const architecture = script.slice(archStart, archEnd);
+    expect(pickerStart).toBeGreaterThan(-1);
+    expect(archStart).toBeGreaterThan(-1);
+    expect(script).toContain('Invoke-WinGetBootstrapDownload -Uri "https://aka.ms/vs/17/release/$vcRedistFileName" -OutFile $vcRedistPath');
+    expect(script).toContain("Get-AppInstallerMsixPath -Path $bundleExtractPath -Architecture $bootstrapArchitecture");
+
+    const bundle = mkdtempSync(path.join(directory, "bundle-"));
+    const onlyGeneric = mkdtempSync(path.join(directory, "bundle-x86-"));
+    const noArm64 = mkdtempSync(path.join(directory, "bundle-no-arm64-"));
+    for (const [folder, names] of [
+      [bundle, ["AppInstaller_arm64.msix", "AppInstaller_x64.msix", "AppInstaller_x86.msix"]],
+      [onlyGeneric, ["AppInstaller_x86.msix"]],
+      [noArm64, ["AppInstaller_x64.msix", "AppInstaller_x86.msix"]],
+    ] as const) {
+      for (const name of names) writeFileSync(path.join(folder, name), "stub");
+    }
+
+    // [PROCESSOR_ARCHITECTURE, PROCESSOR_ARCHITEW6432, bundle folder, expected redist, expected package]
+    const cases: Array<[string, string, string, string, string]> = [
+      ["ARM64", "", bundle, "vc_redist.arm64.exe", "AppInstaller_arm64.msix"],
+      ["x86", "ARM64", bundle, "vc_redist.arm64.exe", "AppInstaller_arm64.msix"],
+      ["AMD64", "", bundle, "vc_redist.x64.exe", "AppInstaller_x64.msix"],
+      ["x86", "AMD64", bundle, "vc_redist.x64.exe", "AppInstaller_x64.msix"],
+      ["", "", bundle, "vc_redist.x64.exe", "AppInstaller_x64.msix"],
+      ["ARM64", "", noArm64, "vc_redist.arm64.exe", "AppInstaller_x64.msix"],
+      ["ARM64", "", onlyGeneric, "vc_redist.arm64.exe", "AppInstaller_x86.msix"],
+      ["AMD64", "", onlyGeneric, "vc_redist.x64.exe", "AppInstaller_x86.msix"],
+    ];
+    const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+    const body = [
+      picker,
+      "$results = @(",
+      ...cases.map(([processor, wow, folder]) =>
+        [
+          "  & {",
+          `    $env:PROCESSOR_ARCHITECTURE = ${quote(processor)}`,
+          `    $env:PROCESSOR_ARCHITEW6432 = ${quote(wow)}`,
+          `    ${architecture.replace(/\n/g, "\n    ")}`,
+          `    $msixPath = Get-AppInstallerMsixPath -Path ${quote(folder)} -Architecture $bootstrapArchitecture`,
+          '    "$vcRedistFileName|https://aka.ms/vs/17/release/$vcRedistFileName|$($msixPath.Name)"',
+          "  }",
+        ].join("\n"),
+      ),
+      ")",
+      "ConvertTo-Json -InputObject $results -Compress",
+    ].join("\n");
+
+    expect(runPowerShell(body)).toEqual(
+      cases.map(([, , , redist, msix]) => `${redist}|https://aka.ms/vs/17/release/${redist}|${msix}`),
+    );
+  });
 },
 );

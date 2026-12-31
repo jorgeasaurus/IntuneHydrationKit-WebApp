@@ -263,10 +263,20 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             [CmdletBinding()]
             param(
                 [Parameter(Mandatory)]
-                [string]$Path
+                [string]$Path,
+
+                [Parameter(Mandatory)]
+                [string]$Architecture
             )
 
-            foreach ($filter in @('AppInstaller*_x64*.msix', 'AppInstaller*.msix')) {
+            # An ARM64 device can run the x64 package under emulation, so it is the fallback there.
+            $filters = if ($Architecture -eq 'arm64') {
+                @('AppInstaller*_arm64*.msix', 'AppInstaller*_x64*.msix', 'AppInstaller*.msix')
+            } else {
+                @('AppInstaller*_x64*.msix', 'AppInstaller*.msix')
+            }
+
+            foreach ($filter in $filters) {
                 $msixPath = Get-ChildItem -Path $Path -Filter $filter -File -ErrorAction SilentlyContinue |
                     Sort-Object -Property Name -Descending |
                     Select-Object -First 1
@@ -337,7 +347,13 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
         $bundlePath = Join-Path -Path $stagingRoot -ChildPath 'Microsoft.DesktopAppInstaller.msixbundle'
         $bundleExtractPath = Join-Path -Path $stagingRoot -ChildPath 'bundle'
         $msixExtractPath = Join-Path -Path $stagingRoot -ChildPath 'appinstaller'
-        $vcRedistPath = Join-Path -Path $stagingRoot -ChildPath 'vc_redist.x64.exe'
+        # A 32-bit host on ARM64 reports x86 in PROCESSOR_ARCHITECTURE and the OS architecture in PROCESSOR_ARCHITEW6432.
+        $osArchitecture = @($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+            Select-Object -First 1
+        $bootstrapArchitecture = if ($osArchitecture -eq 'ARM64') { 'arm64' } else { 'x64' }
+        $vcRedistFileName = "vc_redist.$bootstrapArchitecture.exe"
+        $vcRedistPath = Join-Path -Path $stagingRoot -ChildPath $vcRedistFileName
 
         # Intune can run two scripts at the same time, and both use these folders. A lock file is used and not
         # a global mutex, because a standard user could create the mutex first and block SYSTEM.
@@ -376,7 +392,7 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             }
 
             try {
-                Invoke-WinGetBootstrapDownload -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vcRedistPath
+                Invoke-WinGetBootstrapDownload -Uri "https://aka.ms/vs/17/release/$vcRedistFileName" -OutFile $vcRedistPath
                 Assert-MicrosoftSignature -Path $vcRedistPath
                 $vcRedist = Start-Process -FilePath $vcRedistPath -ArgumentList '/q /norestart' -Wait -PassThru
                 $null = ${logFunctionName} -Message "VC++ bootstrap exited with code $($vcRedist.ExitCode)."
@@ -387,7 +403,7 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             Invoke-WinGetBootstrapDownload -Uri 'https://aka.ms/getwinget' -OutFile $bundlePath
             Assert-MicrosoftSignature -Path $bundlePath
             [System.IO.Compression.ZipFile]::ExtractToDirectory($bundlePath, $bundleExtractPath)
-            $msixPath = Get-AppInstallerMsixPath -Path $bundleExtractPath
+            $msixPath = Get-AppInstallerMsixPath -Path $bundleExtractPath -Architecture $bootstrapArchitecture
 
             if (Test-Path -Path $machineWingetRoot) {
                 Remove-Item -Path $machineWingetRoot -Recurse -Force -ErrorAction SilentlyContinue
@@ -396,7 +412,7 @@ function getBootstrapFragment(logFunctionName: string, bootstrapMessage: string)
             $null = New-Item -Path $machineWingetRoot -ItemType Directory -Force
             [System.IO.Compression.ZipFile]::ExtractToDirectory($msixPath.FullName, $msixExtractPath)
             Copy-Item -Path (Join-Path -Path $msixExtractPath -ChildPath '*') -Destination $machineWingetRoot -Recurse -Force
-            $null = ${logFunctionName} -Message "Bootstrapped WinGet to '$machineWingetRoot'."
+            $null = ${logFunctionName} -Message "Bootstrapped WinGet ($($msixPath.Name)) to '$machineWingetRoot'."
         } finally {
             Remove-Item -Path $stagingRoot -Recurse -Force -ErrorAction SilentlyContinue
             $lockStream.Dispose()
