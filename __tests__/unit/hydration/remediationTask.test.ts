@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { executeTasks } from "@/lib/hydration/engine";
+import { buildTaskQueueAsync } from "@/lib/hydration/taskQueue";
 import {
   REMEDIATION_UNAVAILABLE_REASONS,
   buildRemediationBody,
@@ -397,6 +398,29 @@ describe("Windows Remediations in a run", () => {
     expect(client.post).not.toHaveBeenCalled();
     expect(client.delete).not.toHaveBeenCalled();
   });
+
+  it("queues both shipped remediations and previews them without a write", async () => {
+    serveTemplates();
+    const client = createClient();
+
+    const tasks = await buildTaskQueueAsync(["remediations"], "create");
+    expect(tasks.map((task) => [task.category, task.itemName])).toEqual([
+      ["remediations", DISK_CLEANUP],
+      ["remediations", TIME_SYNC],
+    ]);
+
+    const results = await executeTasks(
+      tasks,
+      createContext(client, { isPreview: true, hasWindowsRemediationLicense: true, cachedDeviceHealthScripts: undefined })
+    );
+
+    expect(results).toEqual([
+      expect.objectContaining({ success: true, skipped: false }),
+      expect.objectContaining({ success: true, skipped: false }),
+    ]);
+    expect(client.post).not.toHaveBeenCalled();
+    expect(client.delete).not.toHaveBeenCalled();
+  }, 15000);
 
   it("skips the task when the tenant returns 403 for the device health scripts list", async () => {
     await loadTemplates();

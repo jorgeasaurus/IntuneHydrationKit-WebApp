@@ -16,6 +16,7 @@ export const GRAPH_COLLECTIONS = [
   "/deviceManagement/windowsAutopilotDeploymentProfiles",
   "/deviceManagement/deviceEnrollmentConfigurations",
   "/deviceManagement/notificationMessageTemplates",
+  "/deviceManagement/deviceHealthScripts",
   "/deviceAppManagement/iosManagedAppProtections",
   "/deviceAppManagement/androidManagedAppProtections",
   "/identity/conditionalAccess/policies",

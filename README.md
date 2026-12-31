@@ -69,7 +69,7 @@ The app creates every Conditional Access policy in the `disabled` state, includi
 
 #### Windows remediations
 
-The app imports two Windows remediation script packages (device health scripts): `[IHD] Windows - Disk Cleanup` and `[IHD] Windows - Time Synchronization`. Each package bundles a detection script and a remediation script that run as System in 64-bit PowerShell. The app creates them unassigned, so you can review the scripts and set a schedule under **Devices > Scripts and remediations > Remediations** before they run on devices (see [Use Remediations](https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations)).
+The app imports two Windows remediation script packages (device health scripts): `[IHD] Windows - Disk Cleanup` and `[IHD] Windows - Time Synchronization`. Each package bundles a detection script and a remediation script that run as System in 64-bit PowerShell. The app creates them unassigned, so you can review the scripts and set a schedule under **Devices > Manage devices > Scripts and remediations** before they run on devices (see [Use Remediations](https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations)).
 
 Remediations require Windows Enterprise E3/E5, Windows Education A3/A5, or Windows VDA licensing, standalone or in Microsoft 365. When the pre-flight check finds none of these licenses, or the tenant returns HTTP 403 or 404 for the remediations list, the run skips the templates with a clear reason and creates nothing.
 

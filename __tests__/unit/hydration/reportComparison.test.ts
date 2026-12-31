@@ -138,6 +138,7 @@ describe("local report comparison", () => {
       ["CISBaseline/5.0 - Linux Benchmarks", "cisBaseline"],
       ["AppleUpdatesPolicy", "appleUpdates"], ["AppleUpdates/MACOS/IntuneManagement", "appleUpdates"],
       ["AppleUpdates/IOS/IntuneManagement", "appleUpdates"],
+      ["Remediation", "remediations"],
     ];
     const tasks: HydrationTask[] = categories.map(([type, category], index) => ({
       id: String(index), category, operation: "create", status: "success", itemName: `Example ${type}`,
