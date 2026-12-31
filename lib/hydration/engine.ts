@@ -49,6 +49,7 @@ import { markTaskSkipped } from "./taskTransitions";
 import { executeBaselineTask } from "./taskExecutors/baselineTask";
 import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
 import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
+import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
 import { getExistingSkipReason } from "./updateResolver";
 
 const TASK_DELAY_MS = 2000;
@@ -105,6 +106,11 @@ export const TENANT_CACHE_PREFETCHES: Array<{
     key: "cachedSecurityIntents",
     categories: ["baseline", "cisBaseline"],
     load: (client) => client.getCollection("/deviceManagement/intents?$select=id,displayName,description"),
+  },
+  {
+    key: "cachedDeviceHealthScripts",
+    categories: ["remediations"],
+    load: (client) => client.getCollection(`${DEVICE_HEALTH_SCRIPTS_ENDPOINT}?$select=id,displayName,description`),
   },
 ];
 
@@ -286,6 +292,9 @@ async function executeTask(
         break;
       case "appleUpdates":
         result = await executeAppleUpdateTask(task, context);
+        break;
+      case "remediations":
+        result = await executeRemediationTask(task, context);
         break;
       default:
         result = {
@@ -497,6 +506,10 @@ async function runTasks(
       if (isRunCancelledError(error) && (await stopForExecutionControl())) return results;
       const reason = error instanceof Error ? error.message : String(error);
       context.prefetchErrors = { ...context.prefetchErrors, [prefetch.key]: reason };
+      const { errorStatus } = getGraphErrorInfo(error);
+      if (errorStatus !== undefined) {
+        context.prefetchErrorStatuses = { ...context.prefetchErrorStatuses, [prefetch.key]: errorStatus };
+      }
       emitStatus(
         context,
         `Failed to query existing ${label}: ${reason}. Tasks that need this list will fail and will not create objects.`,

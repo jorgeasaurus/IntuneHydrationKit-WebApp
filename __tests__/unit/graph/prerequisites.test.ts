@@ -79,6 +79,8 @@ describe("graph/prerequisites", () => {
       "SPE_E3",
       "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
     ]);
+    expect(result.hasWindowsRemediationLicense).toBe(true);
+    expect(result.windowsRemediationServicePlans).toEqual(["SPE_E3"]);
     expect(getCollection).toHaveBeenCalledWith(
       "/subscribedSkus?$select=skuId,skuPartNumber,capabilityStatus,servicePlans",
       "beta"
@@ -96,6 +98,8 @@ describe("graph/prerequisites", () => {
     expect(result.hasIntuneLicense).toBe(false);
     expect(result.intuneServicePlans).toEqual([]);
     expect(result.hasConditionalAccessLicense).toBe(true);
+    // Entra ID P1 and Intune Plan 1 do not include Windows Enterprise rights.
+    expect(result.hasWindowsRemediationLicense).toBe(false);
   });
 
   it("ignores suspended or unprovisioned SKUs while allowing Warning grace-period SKUs", async () => {
@@ -182,6 +186,7 @@ describe("graph/prerequisites", () => {
     expect(result.warnings).toEqual([
       "No Entra ID Premium (P1) license found. All Conditional Access policies will be skipped during creation.",
       "No Windows Driver Update compatible license found (Windows E3/E5, Microsoft 365 E3/E5, etc.). Windows Driver Update profiles will be skipped during creation.",
+      "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
     ]);
   });
 
@@ -201,6 +206,7 @@ describe("graph/prerequisites", () => {
     expect(result.warnings).toEqual([
       "No Azure AD Premium P2 license found. Conditional Access policies that use risk-based conditions (signInRiskLevels, userRiskLevels, insiderRiskLevels) will be skipped during creation.",
       "No Windows Driver Update compatible license found (Windows E3/E5, Microsoft 365 E3/E5, etc.). Windows Driver Update profiles will be skipped during creation.",
+      "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
     ]);
   });
 

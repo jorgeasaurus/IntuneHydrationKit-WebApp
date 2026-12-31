@@ -38,6 +38,7 @@ describe("resolveDeleteTarget", () => {
     ["baseline", "cachedDriverUpdateProfiles", "displayName", "/deviceManagement/windowsDriverUpdateProfiles/obj-id", "beta", "assignments"],
     ["cisBaseline", "cachedGroupPolicyConfigurations", "displayName", "/deviceManagement/groupPolicyConfigurations/obj-id", "beta", "assignments"],
     ["cisBaseline", "cachedSecurityIntents", "displayName", "/deviceManagement/intents/obj-id", "beta", "assignments"],
+    ["remediations", "cachedDeviceHealthScripts", "displayName", "/deviceManagement/deviceHealthScripts/obj-id", "beta", "assignments"],
   ] as const)("resolves %s objects in %s", async (category, cacheKey, nameField, url, apiVersion, assignments) => {
     const task = createTask(category, "[IHD] Policy");
     const context = createContext({

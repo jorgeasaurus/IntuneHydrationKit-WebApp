@@ -180,9 +180,12 @@ function buildCisManifest(publicDir) {
   };
 }
 
+/** The JSON templates of a category. Bundled files (remediation scripts) are not listed. */
 function listCategoryPaths(publicDir, dest) {
   const folder = dest.replace(/^IntuneTemplates\//, "");
-  return listSyncedFiles(category(dest), publicDir).map((relativePath) => `${folder}/${relativePath}`);
+  return listSyncedFiles(category(dest), publicDir)
+    .filter((relativePath) => relativePath.endsWith(".json"))
+    .map((relativePath) => `${folder}/${relativePath}`);
 }
 
 /** Files that hold a list (groups, filters): path and number of items. */
@@ -207,6 +210,7 @@ function buildTemplateCatalog(publicDir, cisManifest) {
     enrollment: listCategoryPaths(publicDir, "IntuneTemplates/Enrollment"),
     notification: listCategoryPaths(publicDir, "IntuneTemplates/Notifications"),
     appleUpdates: listCategoryPaths(publicDir, "IntuneTemplates/AppleUpdates"),
+    remediations: listCategoryPaths(publicDir, "IntuneTemplates/Remediations"),
     cisBaseline: {
       totalFiles: cisManifest.totalFiles,
       categories: cisManifest.categories.map(({ id, name, description, count }) => ({

@@ -67,6 +67,8 @@ export interface ExecutionContext {
   cachedDeviceConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached group policy configurations for delete operations (Administrative Templates / ADMX)
   cachedGroupPolicyConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached device health scripts (Windows Remediations)
+  cachedDeviceHealthScripts?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached security intents for baseline/CIS endpoint security policies
   cachedSecurityIntents?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached baseline templates for batch creation (passed directly to avoid cache issues)
@@ -76,6 +78,8 @@ export interface ExecutionContext {
    * that needs it fails instead of creating an object without a duplicate check.
    */
   prefetchErrors?: Partial<Record<TenantCacheKey, string>>;
+  /** HTTP status of a failed tenant cache prefetch, when Graph returned one. */
+  prefetchErrorStatuses?: Partial<Record<TenantCacheKey, number>>;
   /**
    * The Intune Provisioning Client service principal, read one time per run by the first group
    * that needs it as an owner. `error` is the reason when it could not be read or created.
@@ -85,6 +89,7 @@ export interface ExecutionContext {
   hasConditionalAccessLicense?: boolean;
   hasPremiumP2License?: boolean;
   hasWindowsDriverUpdateLicense?: boolean;
+  hasWindowsRemediationLicense?: boolean;
 }
 
 /**
@@ -102,6 +107,7 @@ export type TenantCacheKey =
   | "cachedDeviceConfigurations"
   | "cachedDriverUpdateProfiles"
   | "cachedGroupPolicyConfigurations"
+  | "cachedDeviceHealthScripts"
   | "cachedSecurityIntents";
 
 /**

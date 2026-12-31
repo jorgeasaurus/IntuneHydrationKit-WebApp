@@ -51,6 +51,26 @@ describe("findTemplateDifferences", () => {
     expect(syncedRepo().differences()).toEqual([]);
   });
 
+  it("reports a changed or missing remediation script", () => {
+    const { repoRoot, differences } = syncedRepo();
+    write(repoRoot, "public/IntuneTemplates/Remediations/Windows-Time-Sync/detect.ps1", "exit 1");
+    rmSync(path.join(repoRoot, "public/IntuneTemplates/Remediations/Windows-Time-Sync/remediate.ps1"));
+    write(repoRoot, "public/IntuneTemplates/Remediations/Windows-Time-Sync/extra.ps1", "exit 0");
+
+    expect(differences()).toEqual([
+      "changed: IntuneTemplates/Remediations/Windows-Time-Sync/detect.ps1",
+      "missing: IntuneTemplates/Remediations/Windows-Time-Sync/remediate.ps1",
+      "not in the module: IntuneTemplates/Remediations/Windows-Time-Sync/extra.ps1",
+    ]);
+  });
+
+  it("does not compare script files in a category that holds JSON only", () => {
+    const { repoRoot, differences } = syncedRepo();
+    write(repoRoot, "public/IntuneTemplates/Compliance/script.ps1", "exit 0");
+
+    expect(differences()).toEqual([]);
+  });
+
   it("ignores a UTF-8 BOM and line endings", () => {
     const { repoRoot, differences } = syncedRepo();
     const text = readFileSync(path.join(repoRoot, "public", CA_FILE), "utf8");

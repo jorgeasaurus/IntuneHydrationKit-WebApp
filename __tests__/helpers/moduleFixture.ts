@@ -30,6 +30,9 @@ export const MODULE_FILES: Record<string, string> = {
   "Enrollment/Windows-ESP-Profile.json": '{"displayName":"ESP"}',
   "Filters/Android-Filters.json": '{"filters":[{"displayName":"F","description":"f","platform":"android","rule":"r"}]}',
   "Notifications/First-Warning.json": '{"displayName":"First Warning"}',
+  "Remediations/Windows-Time-Sync/Windows-Time-Sync.json": '{"displayName":"Time Sync","detectionScriptFile":"detect.ps1","remediationScriptFile":"remediate.ps1"}',
+  "Remediations/Windows-Time-Sync/detect.ps1": "exit 0",
+  "Remediations/Windows-Time-Sync/remediate.ps1": "exit 0",
   "StaticGroups/Static-Groups.json": '{"groups":[{"displayName":"S","description":"s"}]}',
   "OpenIntuneBaseline/WINDOWS/PolicyManifest.json": '{"oibVersion":"v4.0.1"}',
   "OpenIntuneBaseline/WINDOWS/IntuneManagement/SettingsCatalog/Win - Policy.json": '{"name":"Win - Policy"}',
@@ -37,7 +40,6 @@ export const MODULE_FILES: Record<string, string> = {
   "CISBaselines/1.0 - Android Benchmarks/Android Compliance/Policy.json": '{"displayName":"Policy"}',
   "CISBaselines/1.0 - Android Benchmarks/Android Compliance/ReadMe.txt": "not a template",
   "MobileApps/Windows/App.json": '{"displayName":"App"}',
-  "Remediations/Windows-Time-Sync/Windows-Time-Sync.json": '{"displayName":"Windows Time Sync"}',
 };
 
 /** The module's Win32 upload policy, as in its catalog manifest. */

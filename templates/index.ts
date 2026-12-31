@@ -89,6 +89,12 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.appleUpdates.length,
     icon: "RefreshCw",
   },
+  remediations: {
+    displayName: "Windows Remediations",
+    description: "Unassigned Windows detection and remediation script packages (device health scripts)",
+    count: templateCatalog.remediations.length,
+    icon: "Wrench",
+  },
 } as const;
 
 interface CISCategoryMetadata {

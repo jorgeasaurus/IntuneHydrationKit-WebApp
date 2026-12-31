@@ -11,6 +11,7 @@ import {
   fetchEnrollmentProfiles,
   fetchNotificationTemplates,
   fetchAppleUpdatePolicies,
+  fetchRemediationTemplates,
   fetchCISBaselineManifest,
   type OIBManifest,
   type CISBaselineManifest,
@@ -83,6 +84,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: p.displayName,
         description: p.description,
         subtype: p.platforms === "iOS" ? "iOS/iPadOS" : p.platforms,
+      }));
+    }
+    case "remediations": {
+      const templates = await fetchRemediationTemplates();
+      return templates.map(t => ({
+        displayName: t.displayName,
+        description: t.description,
+        subtype: "Remediation",
       }));
     }
     case "win32Apps":

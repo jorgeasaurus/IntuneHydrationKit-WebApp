@@ -254,6 +254,14 @@ const SOURCES = {
     apiVersion: "beta",
     hasAssignments: true,
   },
+  deviceHealthScript: {
+    label: "Remediation",
+    cacheKey: "cachedDeviceHealthScripts",
+    getName: byDisplayName,
+    basePath: fixedPath("/deviceManagement/deviceHealthScripts"),
+    apiVersion: "beta",
+    hasAssignments: true,
+  },
   notificationTemplate: {
     label: "notification template",
     cacheKey: "cachedNotificationTemplates",
@@ -283,6 +291,7 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   appProtection: [SOURCES.appProtection],
   notification: [SOURCES.notificationTemplate],
   appleUpdates: [SOURCES.settingsCatalog],
+  remediations: [SOURCES.deviceHealthScript],
   baseline: [
     SOURCES.settingsCatalog,
     SOURCES.v2Compliance,

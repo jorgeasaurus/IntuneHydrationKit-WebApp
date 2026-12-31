@@ -12,6 +12,7 @@ export const TASK_CATEGORY_LABELS: Record<TaskCategory, string> = {
   baseline: "OpenIntuneBaseline",
   cisBaseline: "CIS Baselines",
   appleUpdates: "Apple Software Updates",
+  remediations: "Windows Remediations",
 };
 
 export function getTaskCategoryLabel(category: string): string {

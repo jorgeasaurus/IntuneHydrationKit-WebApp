@@ -100,6 +100,20 @@ test.describe("Template files", () => {
     }
   });
 
+  test("serves Remediation JSON files and their scripts", async ({ page }) => {
+    for (const folder of ["Windows-Disk-Cleanup", "Windows-Time-Sync"]) {
+      const resp = await page.request.get(`/IntuneTemplates/Remediations/${folder}/${folder}.json`);
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty("displayName");
+      for (const script of [data.detectionScriptFile, data.remediationScriptFile]) {
+        const scriptResp = await page.request.get(`/IntuneTemplates/Remediations/${folder}/${script}`);
+        expect(scriptResp.ok()).toBe(true);
+        expect((await scriptResp.text()).trim()).not.toBe("");
+      }
+    }
+  });
+
   test("serves StaticGroups JSON files", async ({ page }) => {
     const resp = await page.request.get(
       "/IntuneTemplates/StaticGroups/Static-Groups.json"

@@ -73,6 +73,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   baseline: 110,
   cisBaseline: 724,
   appleUpdates: 4,
+  remediations: 2,
 } as const satisfies Record<TaskCategory, number>;
 
 export const LANDING_TEMPLATE_TOTAL = Object.values(LANDING_TEMPLATE_COUNTS).reduce(
@@ -191,13 +192,14 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
     icon: Users,
     title: "Targeting & Onboarding",
     label: "Target",
-    total: counts.groups + counts.filters + counts.enrollment + counts.win32Apps,
+    total: counts.groups + counts.filters + counts.enrollment + counts.win32Apps + counts.remediations,
     unit: "objects",
     items: [
       { value: counts.groups, label: "Entra groups" },
       { value: counts.filters, label: "Assignment filters" },
       { value: counts.enrollment, label: "Enrollment profiles" },
       { value: counts.win32Apps, label: "Win32 apps" },
+      { value: counts.remediations, label: "Windows remediations" },
     ],
   },
   {

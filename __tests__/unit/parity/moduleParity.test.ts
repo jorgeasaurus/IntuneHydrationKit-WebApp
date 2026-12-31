@@ -18,6 +18,7 @@ import {
   PREMIUM_P2_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
   WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
+  WINDOWS_REMEDIATION_SERVICE_PLANS,
 } from "@/types/prerequisites";
 
 const FIX = "Change the code, or record the difference with a reason in templates/moduleParity.json.";
@@ -125,6 +126,44 @@ describe("license service plan parity with the PowerShell module", () => {
     );
     expect(PREMIUM_P2_SERVICE_PLANS).not.toContain("ADALLOM_S_STANDALONE");
     expect(PREMIUM_P2_SERVICE_PLANS).not.toContain("ATA");
+  });
+
+  it("matches Test-WindowsRemediationLicense.ps1 Windows Remediations service plans", () => {
+    expect(sorted(WINDOWS_REMEDIATION_SERVICE_PLANS)).toEqual(
+      sorted([
+        "WIN10_PRO_ENT_SUB",
+        "WIN10_ENT_E3",
+        "WIN10_ENT_E5",
+        "WIN_ENT_E3",
+        "WIN_ENT_E5",
+        "WIN10_ENT_A3_GOV",
+        "WIN10_ENT_A5_GOV",
+        "WINE5_GCC_COMPAT",
+        "WIN10_EDU_A3",
+        "WIN10_EDU_A5",
+        "WIN10_VDA_E3",
+        "WIN10_VDA_E5",
+        "SPE_E3",
+        "SPE_E5",
+        "SPE_F1",
+        "SPE_E3_GOV",
+        "SPE_E5_GOV",
+        "SPE_E3_RPA1",
+        "SPE_E3_USGOV_GCCHIGH",
+        "SPE_E5_USGOV_GCCHIGH",
+        "M365_E3",
+        "M365_E5",
+        "M365_F3",
+        "M365EDU_A3_FACULTY",
+        "M365EDU_A3_STUDENT",
+        "M365EDU_A5_FACULTY",
+        "M365EDU_A5_STUDENT",
+      ])
+    );
+    // Business Premium, standalone Intune, and Entra ID do not include Windows Enterprise rights.
+    expect(WINDOWS_REMEDIATION_SERVICE_PLANS).not.toContain("SPB");
+    expect(WINDOWS_REMEDIATION_SERVICE_PLANS).not.toContain("INTUNE_A");
+    expect(WINDOWS_REMEDIATION_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
   });
 
   it("matches Test-WindowsDriverUpdateLicense.ps1 driver update service plans", () => {

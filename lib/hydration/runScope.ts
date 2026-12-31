@@ -30,6 +30,8 @@ export interface RunLicenses {
   hasConditionalAccessLicense: boolean;
   hasPremiumP2License: boolean;
   hasWindowsDriverUpdateLicense: boolean;
+  /** Optional: a run stored before the Windows Remediations check has no value (treated as licensed). */
+  hasWindowsRemediationLicense?: boolean;
 }
 
 const CIS_CATEGORY_IDS = [
@@ -83,6 +85,7 @@ const categorySelectionsShape = {
   baseline: baselineSelectionSchema.optional(),
   cisBaseline: categorySelectionSchema.optional(),
   appleUpdates: categorySelectionSchema.optional(),
+  remediations: categorySelectionSchema.optional(),
 } satisfies ShapeFor<CategorySelections>;
 
 /** Category selection keys that a stored scope can keep. Tests compare it with the wizard categories. */
@@ -113,6 +116,7 @@ export const runLicensesSchema = z.strictObject({
   hasConditionalAccessLicense: z.boolean(),
   hasPremiumP2License: z.boolean(),
   hasWindowsDriverUpdateLicense: z.boolean(),
+  hasWindowsRemediationLicense: z.boolean().optional(),
 });
 
 /**
@@ -136,5 +140,6 @@ export function getWizardRunLicenses(state: WizardState): RunLicenses | undefine
     hasConditionalAccessLicense: licenses.hasConditionalAccessLicense,
     hasPremiumP2License: licenses.hasPremiumP2License,
     hasWindowsDriverUpdateLicense: licenses.hasWindowsDriverUpdateLicense,
+    hasWindowsRemediationLicense: licenses.hasWindowsRemediationLicense,
   };
 }
