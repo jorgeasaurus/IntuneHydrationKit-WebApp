@@ -170,6 +170,17 @@ vi.mock('@/lib/templates/loader', () => ({
       _appleUpdateFilePath: 'AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json',
     },
   ]),
+  fetchEndpointPrivilegeManagementPolicies: vi.fn().mockResolvedValue([
+    {
+      name: '[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations',
+      displayName: '[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations',
+      description: 'EPM elevation settings. Imported by Intune Hydration Kit',
+      platforms: 'windows10',
+      settings: [],
+      _endpointPrivilegeManagementFilePath:
+        'EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json',
+    },
+  ]),
   fetchMaintenanceWindowPolicies: vi.fn().mockResolvedValue([
     {
       name: '[IHD] Win - Maintenance Window - Weekly Sunday Overnight',
@@ -221,8 +232,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 18 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(38)
+    // 19 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(39)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -268,6 +279,16 @@ describe('template catalog', () => {
       sourcePath: 'Remediations/Windows-Time-Sync/Windows-Time-Sync.json',
     })
     expect(catalog.categories.find((category) => category.id === 'remediations')?.count).toBe(1)
+
+    const epmItem = catalog.items.find((item) => item.category === 'endpointPrivilegeManagement')
+    expect(epmItem).toMatchObject({
+      displayName: '[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations',
+      platform: 'Windows',
+      itemType: 'Settings Catalog',
+      sourcePath:
+        'EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'endpointPrivilegeManagement')?.count).toBe(1)
 
     const maintenanceWindowItem = catalog.items.find((item) => item.category === 'maintenanceWindows')
     expect(maintenanceWindowItem).toMatchObject({

@@ -8,12 +8,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockFetchAppleUpdatePolicies,
+  mockFetchEndpointPrivilegeManagementPolicies,
   mockFetchMaintenanceWindowPolicies,
   mockFetchBaselinePolicies,
   mockFetchCISBaselinePolicies,
   mockFetchFilters,
 } = vi.hoisted(() => ({
   mockFetchAppleUpdatePolicies: vi.fn(),
+  mockFetchEndpointPrivilegeManagementPolicies: vi.fn(),
   mockFetchMaintenanceWindowPolicies: vi.fn(),
   mockFetchBaselinePolicies: vi.fn(),
   mockFetchCISBaselinePolicies: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("@/lib/templates/loader", async (importOriginal) => {
   return {
     ...actual,
     fetchAppleUpdatePolicies: mockFetchAppleUpdatePolicies,
+    fetchEndpointPrivilegeManagementPolicies: mockFetchEndpointPrivilegeManagementPolicies,
     fetchMaintenanceWindowPolicies: mockFetchMaintenanceWindowPolicies,
     fetchBaselinePolicies: mockFetchBaselinePolicies,
     fetchCISBaselinePolicies: mockFetchCISBaselinePolicies,
@@ -56,7 +59,7 @@ function baselineSelection(paths: string[]) {
 describe("taskQueue selection handling across runs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    for (const key of ["appleUpdates", "maintenanceWindows", "baseline", "cisBaseline", "filters"]) {
+    for (const key of ["appleUpdates", "endpointPrivilegeManagement", "maintenanceWindows", "baseline", "cisBaseline", "filters"]) {
       clearCategoryCache(key);
     }
     mockFetchBaselinePolicies.mockResolvedValue(BASELINE_POLICIES.map((policy) => ({ ...policy })));
@@ -64,6 +67,15 @@ describe("taskQueue selection handling across runs", () => {
     mockFetchFilters.mockResolvedValue([{ displayName: "Filter A" }, { displayName: "Filter B" }]);
     mockFetchAppleUpdatePolicies.mockResolvedValue(
       ["macOS - Software Update - DDM Enforce Latest Version", "iOS - Software Update - DDM Enforce Latest Version"].map((name) => ({
+        name: `[IHD] ${name}`,
+        displayName: `[IHD] ${name}`,
+      })),
+    );
+    mockFetchEndpointPrivilegeManagementPolicies.mockResolvedValue(
+      [
+        "Win - EPM - Elevation Settings - Deny Unmanaged Elevations",
+        "Win - EPM - Elevation Rules - User Confirmed Elevation",
+      ].map((name) => ({
         name: `[IHD] ${name}`,
         displayName: `[IHD] ${name}`,
       })),
@@ -85,6 +97,21 @@ describe("taskQueue selection handling across runs", () => {
       ["appleUpdates", "[IHD] iOS - Software Update - DDM Enforce Latest Version"],
     ]);
     expect(await buildTaskQueueAsync(["appleUpdates"], "create")).toHaveLength(2);
+  });
+
+  it("queues the selected Endpoint Privilege Management policies by name", async () => {
+    const tasks = await buildTaskQueueAsync(["endpointPrivilegeManagement"], "create", {
+      categorySelections: {
+        endpointPrivilegeManagement: {
+          selectedItems: ["[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations"],
+        },
+      },
+    });
+
+    expect(tasks.map((task) => [task.category, task.itemName])).toEqual([
+      ["endpointPrivilegeManagement", "[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations"],
+    ]);
+    expect(await buildTaskQueueAsync(["endpointPrivilegeManagement"], "create")).toHaveLength(2);
   });
 
   it("queues the selected Windows maintenance window policies by name", async () => {

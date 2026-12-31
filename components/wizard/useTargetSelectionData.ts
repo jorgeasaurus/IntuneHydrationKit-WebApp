@@ -12,6 +12,7 @@ import {
   fetchNotificationTemplates,
   fetchAppleUpdatePolicies,
   fetchRemediationTemplates,
+  fetchEndpointPrivilegeManagementPolicies,
   fetchMaintenanceWindowPolicies,
   fetchWindowsUpdatePolicies,
   fetchCloudPkiTemplates,
@@ -96,6 +97,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: t.displayName,
         description: t.description,
         subtype: "Remediation",
+      }));
+    }
+    case "endpointPrivilegeManagement": {
+      const policies = await fetchEndpointPrivilegeManagementPolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: "Windows",
       }));
     }
     case "maintenanceWindows": {

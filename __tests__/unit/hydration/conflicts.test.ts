@@ -247,6 +247,78 @@ describe("detectConflicts", () => {
     }
   });
 
+  it("reports an existing Endpoint Privilege Management policy and compares its settings, using GET requests only", async () => {
+    const name = "[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations";
+    const settings = [
+      {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+        settingInstance: {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+          settingDefinitionId: "device_vendor_msft_policy_elevationclientsettings_enableepm",
+          choiceSettingValue: {
+            "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+            value: "device_vendor_msft_policy_elevationclientsettings_enableepm_1",
+            children: [],
+          },
+        },
+      },
+    ];
+    cacheTemplates("endpointPrivilegeManagement", [
+      {
+        name,
+        displayName: name,
+        description: MARKER,
+        platforms: "windows10",
+        technologies: "mdm,endpointPrivilegeManagement",
+        templateReference: { templateId: "e7dcaba4-959b-46ed-88f0-16ba39b14fd8_1" },
+        settings,
+      },
+    ]);
+    const client = createClient(async (endpoint) => {
+      if (endpoint === "/deviceManagement/configurationPolicies/epm-1") {
+        return {
+          id: "epm-1",
+          name,
+          description: MARKER,
+          platforms: "windows10",
+          technologies: "mdm,endpointPrivilegeManagement",
+          templateReference: { templateId: "e7dcaba4-959b-46ed-88f0-16ba39b14fd8_1" },
+        };
+      }
+      throw new Error(`Unexpected GET ${endpoint}`);
+    });
+    client.getCollection.mockResolvedValue(settings);
+
+    try {
+      const report = await detectConflicts(
+        [
+          task("endpointPrivilegeManagement", name),
+          task("endpointPrivilegeManagement", "[IHD] Win - EPM - Elevation Rules - User Confirmed Elevation"),
+        ],
+        context(client, { cachedSettingsCatalogPolicies: [{ id: "epm-1", name, description: MARKER }] })
+      );
+
+      expect(report.conflicts).toHaveLength(1);
+      expect(report.conflicts[0]).toMatchObject({
+        category: "endpointPrivilegeManagement",
+        existingId: "epm-1",
+        marker: "present",
+        comparison: { status: "matches" },
+      });
+      expect(report.unchecked).toEqual([
+        {
+          category: "endpointPrivilegeManagement",
+          itemName: "[IHD] Win - EPM - Elevation Rules - User Confirmed Elevation",
+          reason: "Template not found.",
+        },
+      ]);
+      expect(client.getCollection).toHaveBeenCalledWith("/deviceManagement/configurationPolicies/epm-1/settings");
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("endpointPrivilegeManagement");
+    }
+  });
+
   it("reports categories that are not checked before the run", async () => {
     const client = createClient(async () => ({}));
     const report = await detectConflicts([task("enrollment", "Autopilot"), task("win32Apps", "7-Zip")], context(client));

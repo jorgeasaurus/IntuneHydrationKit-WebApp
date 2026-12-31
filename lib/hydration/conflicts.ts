@@ -16,6 +16,7 @@ import type {
   AppProtectionTemplate,
   BaselinePolicy,
   ComplianceTemplate,
+  EndpointPrivilegeManagementTemplate,
   MaintenanceWindowTemplate,
 } from "@/lib/templates/loader";
 import { hasConditionalAccessHydrationMarker, hasHydrationMarker } from "@/lib/utils/hydrationMarker";
@@ -80,6 +81,7 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
     "cachedAppProtectionPolicies",
   ],
   appleUpdates: ["cachedSettingsCatalogPolicies"],
+  endpointPrivilegeManagement: ["cachedSettingsCatalogPolicies"],
   maintenanceWindows: ["cachedSettingsCatalogPolicies"],
 };
 
@@ -311,6 +313,34 @@ function resolveAppleUpdate(task: HydrationTask, context: ExecutionContext): Exi
   };
 }
 
+/** Windows Endpoint Privilege Management policies are Settings Catalog policies, matched by name as the create path does. */
+function resolveEndpointPrivilegeManagement(
+  task: HydrationTask,
+  context: ExecutionContext
+): ExistingResolution {
+  const templates = getCachedTemplates("endpointPrivilegeManagement") as
+    | EndpointPrivilegeManagementTemplate[]
+    | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
 /** Windows maintenance window policies are Settings Catalog policies, matched by name as the create path does. */
 function resolveMaintenanceWindow(task: HydrationTask, context: ExecutionContext): ExistingResolution {
   const templates = getCachedTemplates("maintenanceWindows") as MaintenanceWindowTemplate[] | null;
@@ -356,6 +386,8 @@ export function resolveExistingForCreate(task: HydrationTask, context: Execution
       return resolveBaseline(task, context);
     case "appleUpdates":
       return resolveAppleUpdate(task, context);
+    case "endpointPrivilegeManagement":
+      return resolveEndpointPrivilegeManagement(task, context);
     case "maintenanceWindows":
       return resolveMaintenanceWindow(task, context);
     default:

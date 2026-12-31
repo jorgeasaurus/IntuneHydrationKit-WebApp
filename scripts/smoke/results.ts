@@ -180,6 +180,11 @@ function getTemplateIndex(): Map<TaskCategory, Map<string, TemplateFile>> {
     ["appProtection", "appProtection", templateCatalog.appProtection],
     ["enrollment", "enrollmentProfiles", templateCatalog.enrollment],
     ["notification", "notificationTemplates", templateCatalog.notification],
+    [
+      "endpointPrivilegeManagement",
+      "endpointPrivilegeManagement",
+      templateCatalog.endpointPrivilegeManagement,
+    ],
     ["maintenanceWindows", "maintenanceWindows", templateCatalog.maintenanceWindows],
     ["windowsUpdates", "windowsUpdates", templateCatalog.windowsUpdates],
     ["cloudPki", "cloudPki", templateCatalog.cloudPki],

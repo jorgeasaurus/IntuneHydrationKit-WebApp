@@ -27,6 +27,7 @@ const SYNCED_CATEGORIES = [
   { module: "Compliance", dest: "IntuneTemplates/Compliance" },
   { module: "ConditionalAccess", dest: "IntuneTemplates/ConditionalAccess" },
   { module: "DynamicGroups", dest: "IntuneTemplates/DynamicGroups" },
+  { module: "EndpointPrivilegeManagement", dest: "IntuneTemplates/EndpointPrivilegeManagement" },
   { module: "Enrollment", dest: "IntuneTemplates/Enrollment" },
   { module: "Filters", dest: "IntuneTemplates/Filters" },
   { module: "MaintenanceWindows", dest: "IntuneTemplates/MaintenanceWindows" },

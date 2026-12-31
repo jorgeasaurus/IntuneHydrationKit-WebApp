@@ -31,6 +31,9 @@ export const LICENSE_SKIP_REASONS = {
   // The skip reason of Import-IntuneCloudPki in the PowerShell module.
   cloudPki:
     "Microsoft Cloud PKI license is missing (Cloud PKI add-on or Microsoft 365 E5 required)",
+  // The skip reason of Import-IntuneBaseline for EPM templates in the PowerShell module.
+  endpointPrivilegeManagement:
+    "Missing Endpoint Privilege Management license (requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5)",
 } as const;
 
 /**
@@ -93,6 +96,13 @@ export function getLicenseSkipReason(task: HydrationTask, context: ExecutionCont
 
   if (task.category === "cloudPki" && context.hasCloudPkiLicense === false) {
     return getCloudPkiLicenseSkipReason(context);
+  }
+
+  if (
+    task.category === "endpointPrivilegeManagement" &&
+    context.hasEndpointPrivilegeManagementLicense === false
+  ) {
+    return LICENSE_SKIP_REASONS.endpointPrivilegeManagement;
   }
   return undefined;
 }

@@ -9,6 +9,7 @@
     "conditionalAccess",
     "deviceFilters",
     "dynamicGroups",
+    "endpointPrivilegeManagement",
     "enrollmentProfiles",
     "maintenanceWindows",
     "mobileApps",

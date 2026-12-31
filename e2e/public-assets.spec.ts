@@ -184,4 +184,20 @@ test.describe("Template files", () => {
       expect(data).toHaveProperty("displayName");
     }
   });
+
+  test("serves EndpointPrivilegeManagement JSON files", async ({ page }) => {
+    for (const file of [
+      "Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json",
+      "Win - EPM - Elevation Rules - User Confirmed Elevation.json",
+    ]) {
+      const resp = await page.request.get(
+        `/IntuneTemplates/EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/${encodeURIComponent(file)}`
+      );
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty("name");
+      expect(data).toHaveProperty("templateReference.templateFamily", "endpointSecurityEndpointPrivilegeManagement");
+      expect(Array.isArray(data.settings)).toBe(true);
+    }
+  });
 });

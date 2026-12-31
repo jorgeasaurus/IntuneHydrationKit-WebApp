@@ -40,6 +40,7 @@ export interface LicenseCheckResult {
   hasWindowsRemediationLicense: boolean;
   hasWindowsAutopatchLicense: boolean;
   hasCloudPkiLicense: boolean;
+  hasEndpointPrivilegeManagementLicense: boolean;
   intuneServicePlans: string[];
   conditionalAccessServicePlans: string[];
   premiumP2ServicePlans: string[];
@@ -47,6 +48,7 @@ export interface LicenseCheckResult {
   windowsRemediationServicePlans: string[];
   windowsAutopatchServicePlans: string[];
   cloudPkiServicePlans: string[];
+  endpointPrivilegeManagementServicePlans: string[];
   allSkus: SubscribedSku[];
 }
 
@@ -327,6 +329,32 @@ export const WINDOWS_AUTOPATCH_SERVICE_PLANS = [
  */
 export const CLOUD_PKI_SERVICE_PLANS = [
   "CLOUD_PKI",
+] as const;
+
+/**
+ * Endpoint Privilege Management service plan names
+ * Required for Endpoint Privilege Management (EPM) policies: the EPM add-on or Microsoft Intune Suite.
+ * Based on IntuneHydrationKit PowerShell module: Test-EndpointPrivilegeManagementLicense.ps1
+ * Reference: https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference
+ */
+export const ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS = [
+  "Intune-EPM",
+] as const;
+
+/**
+ * Endpoint Privilege Management SKU part numbers
+ * Microsoft 365 E5 and Microsoft Intune Suite SKUs that qualify when they carry active provisioned
+ * service plans and do not have an unprovisioned Intune-EPM plan on the same SKU.
+ * Based on IntuneHydrationKit PowerShell module: Test-EndpointPrivilegeManagementLicense.ps1
+ */
+export const ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS = [
+  "Microsoft_Intune_Suite",
+  "SPE_E5",
+  "SPE_E5_NOPSTNCONF",
+  "SPE_E5_CALLINGMINUTES",
+  "Microsoft_365_E5",
+  "Microsoft_365_E5_(no_Teams)",
+  "Microsoft_365_E5_without_Audio_Conferencing",
 ] as const;
 
 /**

@@ -95,6 +95,13 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.remediations.length,
     icon: "Wrench",
   },
+  endpointPrivilegeManagement: {
+    displayName: "Endpoint Privilege Management",
+    description:
+      "Unassigned Windows EPM elevation settings (deny unmanaged elevations) and a user-confirmed elevation rule template (requires EPM add-on, Intune Suite, or Microsoft 365 E5)",
+    count: templateCatalog.endpointPrivilegeManagement.length,
+    icon: "Shield",
+  },
   maintenanceWindows: {
     displayName: "Windows Maintenance Windows",
     description:

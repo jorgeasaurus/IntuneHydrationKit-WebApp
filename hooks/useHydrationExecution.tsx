@@ -232,6 +232,8 @@ export function useHydrationExecution() {
         hasWindowsAutopatchLicense: configuration.licenses?.hasWindowsAutopatchLicense ?? true,
         // Cloud PKI fails closed: when undefined, the engine verifies subscribed SKUs before create.
         hasCloudPkiLicense: configuration.licenses?.hasCloudPkiLicense,
+        hasEndpointPrivilegeManagementLicense:
+          configuration.licenses?.hasEndpointPrivilegeManagementLicense ?? true,
         onSequentialTask: telemetry.onSequentialTask,
         onTaskStart: updateTask,
         onTaskComplete: updateTask,

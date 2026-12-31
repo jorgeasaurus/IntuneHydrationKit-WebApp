@@ -36,6 +36,8 @@ export interface RunLicenses {
   hasWindowsAutopatchLicense?: boolean;
   /** Optional: a run stored before the Cloud PKI check has no value (verified before create; fails closed). */
   hasCloudPkiLicense?: boolean;
+  /** Optional: a run stored before the Endpoint Privilege Management check has no value (treated as licensed). */
+  hasEndpointPrivilegeManagementLicense?: boolean;
 }
 
 const CIS_CATEGORY_IDS = [
@@ -90,6 +92,7 @@ const categorySelectionsShape = {
   cisBaseline: categorySelectionSchema.optional(),
   appleUpdates: categorySelectionSchema.optional(),
   remediations: categorySelectionSchema.optional(),
+  endpointPrivilegeManagement: categorySelectionSchema.optional(),
   maintenanceWindows: categorySelectionSchema.optional(),
   windowsUpdates: categorySelectionSchema.optional(),
   cloudPki: categorySelectionSchema.optional(),
@@ -126,6 +129,7 @@ export const runLicensesSchema = z.strictObject({
   hasWindowsRemediationLicense: z.boolean().optional(),
   hasWindowsAutopatchLicense: z.boolean().optional(),
   hasCloudPkiLicense: z.boolean().optional(),
+  hasEndpointPrivilegeManagementLicense: z.boolean().optional(),
 });
 
 /**
@@ -152,5 +156,6 @@ export function getWizardRunLicenses(state: WizardState): RunLicenses | undefine
     hasWindowsRemediationLicense: licenses.hasWindowsRemediationLicense,
     hasWindowsAutopatchLicense: licenses.hasWindowsAutopatchLicense,
     hasCloudPkiLicense: licenses.hasCloudPkiLicense,
+    hasEndpointPrivilegeManagementLicense: licenses.hasEndpointPrivilegeManagementLicense,
   };
 }

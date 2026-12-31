@@ -18,6 +18,8 @@ import {
   WINDOWS_REMEDIATION_SERVICE_PLANS,
   WINDOWS_AUTOPATCH_SERVICE_PLANS,
   CLOUD_PKI_SERVICE_PLANS,
+  ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS,
+  ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS,
   REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
@@ -129,6 +131,68 @@ export async function checkLicenses(
   );
   const hasCloudPkiLicense = cloudPkiServicePlans.length > 0;
 
+  // Check for Endpoint Privilege Management licenses (EPM add-on, Intune Suite, or Microsoft 365 E5).
+  // Matches PowerShell module Test-EndpointPrivilegeManagementLicense.ps1: a provisioned Intune-EPM
+  // plan qualifies directly, while E5/Suite SKU part numbers qualify only when the SKU has at least
+  // one provisioned plan and no unprovisioned Intune-EPM plan on the same SKU.
+  const epmServicePlanSet = new Set(
+    ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS.map((plan) => plan.toLowerCase())
+  );
+  const epmSkuPartNumberSet = new Set(
+    ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS.map((sku) => sku.toLowerCase())
+  );
+  const activeSkus = skus.filter((sku) => ACTIVE_SKU_CAPABILITY_STATUSES.has(sku.capabilityStatus));
+
+  const provisionedEpmPlans = [
+    ...new Set(
+      activeSkus.flatMap((sku) =>
+        (sku.servicePlans ?? [])
+          .filter(
+            (plan) =>
+              plan.provisioningStatus === "Success" &&
+              Boolean(plan.servicePlanName?.trim()) &&
+              epmServicePlanSet.has(plan.servicePlanName.toLowerCase())
+          )
+          .map((plan) => plan.servicePlanName)
+      )
+    ),
+  ];
+
+  const skusWithInactiveEpmPlan = new Set(
+    activeSkus
+      .filter((sku) =>
+        (sku.servicePlans ?? []).some(
+          (plan) =>
+            Boolean(plan.servicePlanName?.trim()) &&
+            epmServicePlanSet.has(plan.servicePlanName.toLowerCase()) &&
+            plan.provisioningStatus !== "Success"
+        )
+      )
+      .map((sku) => (sku.skuPartNumber ?? "").toLowerCase())
+      .filter(Boolean)
+  );
+
+  const qualifyingEpmSkus = [
+    ...new Set(
+      activeSkus
+        .filter((sku) => {
+          const skuKey = (sku.skuPartNumber ?? "").toLowerCase();
+          if (!skuKey || !epmSkuPartNumberSet.has(skuKey) || skusWithInactiveEpmPlan.has(skuKey)) {
+            return false;
+          }
+          return (sku.servicePlans ?? []).some(
+            (plan) => plan.provisioningStatus === "Success" && Boolean(plan.servicePlanName?.trim())
+          );
+        })
+        .map((sku) => sku.skuPartNumber)
+    ),
+  ];
+
+  const endpointPrivilegeManagementServicePlans = [
+    ...new Set([...provisionedEpmPlans, ...qualifyingEpmSkus]),
+  ];
+  const hasEndpointPrivilegeManagementLicense = endpointPrivilegeManagementServicePlans.length > 0;
+
   console.log(
     `[Prerequisites] Intune license: ${hasIntuneLicense ? "✓" : "✗"} (${intuneServicePlans.length} plans)`
   );
@@ -150,6 +214,9 @@ export async function checkLicenses(
   console.log(
     `[Prerequisites] Microsoft Cloud PKI license: ${hasCloudPkiLicense ? "found" : "not found"} (${cloudPkiServicePlans.length} plans)`
   );
+  console.log(
+    `[Prerequisites] Endpoint Privilege Management license: ${hasEndpointPrivilegeManagementLicense ? "found" : "not found"} (${endpointPrivilegeManagementServicePlans.length} matches)`
+  );
 
   return {
     hasIntuneLicense,
@@ -159,6 +226,7 @@ export async function checkLicenses(
     hasWindowsRemediationLicense,
     hasWindowsAutopatchLicense,
     hasCloudPkiLicense,
+    hasEndpointPrivilegeManagementLicense,
     intuneServicePlans,
     conditionalAccessServicePlans,
     premiumP2ServicePlans,
@@ -166,6 +234,7 @@ export async function checkLicenses(
     windowsRemediationServicePlans,
     windowsAutopatchServicePlans,
     cloudPkiServicePlans,
+    endpointPrivilegeManagementServicePlans,
     allSkus: skus,
   };
 }
@@ -335,6 +404,12 @@ export async function validatePrerequisites(
       if (!result.licenses.hasCloudPkiLicense) {
         result.warnings.push(
           "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasEndpointPrivilegeManagementLicense) {
+        result.warnings.push(
+          "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation."
         );
       }
     } catch (error) {

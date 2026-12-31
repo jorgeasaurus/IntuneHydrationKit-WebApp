@@ -12,6 +12,7 @@
     "cisBaseline": ["cisBaselines"],
     "appleUpdates": ["appleUpdates"],
     "remediations": ["remediations"],
+    "endpointPrivilegeManagement": ["endpointPrivilegeManagement"],
     "maintenanceWindows": ["maintenanceWindows"],
     "windowsUpdates": ["windowsUpdates"],
     "cloudPki": ["cloudPki"]
