@@ -74,7 +74,7 @@ describe("template loader", () => {
 
     const policies = await fetchConditionalAccessPolicies();
 
-    expect(policies).toHaveLength(20);
+    expect(policies).toHaveLength(22);
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining("Secure account recovery with identity verification")
     );

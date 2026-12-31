@@ -211,7 +211,7 @@ describe("template files are loaded", () => {
   it("loads every category from public/IntuneTemplates", () => {
     expect(groups.length).toBeGreaterThan(10);
     expect(filters.length).toBeGreaterThan(10);
-    expect(conditionalAccess.length).toBe(20);
+    expect(conditionalAccess.length).toBe(22);
     expect(compliance.length).toBe(10);
     expect(baseline.length).toBeGreaterThan(90);
   });

@@ -49,13 +49,17 @@ test.describe("Template files", () => {
   });
 
   test("serves ConditionalAccess JSON files", async ({ page }) => {
-    const resp = await page.request.get(
-      "/IntuneTemplates/ConditionalAccess/Block%20legacy%20authentication.json"
-    );
-    expect(resp.ok()).toBe(true);
-    const data = await resp.json();
-    expect(data).toHaveProperty("displayName");
-    expect(data).toHaveProperty("conditions");
+    for (const file of [
+      "Block legacy authentication.json",
+      "Require compliant device.json",
+      "Require app protection policy.json",
+    ]) {
+      const resp = await page.request.get(`/IntuneTemplates/ConditionalAccess/${encodeURIComponent(file)}`);
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty("displayName");
+      expect(data).toHaveProperty("conditions");
+    }
   });
 
   test("serves Compliance JSON files", async ({ page }) => {

@@ -102,6 +102,8 @@
     "ConditionalAccess/Block legacy authentication.json",
     "ConditionalAccess/No persistent browser session.json",
     "ConditionalAccess/Require MDM-enrolled and compliant device to access cloud apps for all users (Preview).json",
+    "ConditionalAccess/Require app protection policy.json",
+    "ConditionalAccess/Require compliant device.json",
     "ConditionalAccess/Require compliant or hybrid Azure AD joined device for admins.json",
     "ConditionalAccess/Require compliant or hybrid Azure AD joined device or multifactor authentication for all users.json",
     "ConditionalAccess/Require multifactor authentication for Azure management.json",
