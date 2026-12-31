@@ -808,7 +808,26 @@ async function executeDeleteCa(
   }
 
   if (template._cloudPkiKind === "RootCA") {
-    const anchored = cachedCas.filter(
+    // The prefetched cache holds only run-visible names (strict prefix mode drops admin-owned or
+    // differently prefixed CAs), so check anchoring against a fresh, unfiltered tenant list.
+    let tenantCas: TenantCloudCertificationAuthority[];
+    try {
+      tenantCas = await context.client.getCollection<TenantCloudCertificationAuthority>(
+        CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT,
+        "beta"
+      );
+    } catch (error) {
+      if (isRunCancelledError(error)) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        task,
+        success: false,
+        skipped: false,
+        error: `Safety checks did not complete, so the object was not deleted: ${message}`,
+        ...getGraphErrorInfo(error),
+      };
+    }
+    const anchored = tenantCas.filter(
       (ca) =>
         ca.cloudCertificationAuthorityType !== ROOT_CA_TYPE &&
         ca.certificationAuthorityIssuerId?.toLowerCase() === match.id.toLowerCase() &&

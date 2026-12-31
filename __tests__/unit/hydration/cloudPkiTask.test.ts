@@ -23,7 +23,7 @@ import {
   fetchCloudPkiTemplates,
   type CloudPkiTemplate,
 } from "@/lib/templates/loader";
-import { HYDRATION_MARKER, IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
+import { HYDRATION_MARKER, IMPORT_PREFIX, configureImportPrefix } from "@/lib/utils/hydrationMarker";
 import type { HydrationTask } from "@/types/hydration";
 
 const CERTIFICATES_DIR = path.join(process.cwd(), "public/IntuneTemplates/Certificates");
@@ -256,6 +256,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  configureImportPrefix({ prefix: IMPORT_PREFIX, strict: false });
   clearCategoryCache("cloudPki");
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -867,6 +868,79 @@ describe("Cloud PKI safe delete execution", () => {
 
     expect(state.deletes).toHaveLength(0);
     expect(results.find((r) => r.task.itemName.endsWith("Cloud PKI Root CA"))?.skipped).toBe(true);
+  });
+
+  it.each([
+    ["an admin-owned unprefixed", "Contoso Issuing CA"],
+    ["a differently prefixed", "[Other] Cloud PKI Issuing CA"],
+  ])("keeps a root CA anchoring %s issuing CA in strict prefix mode", async (_label, issuingName) => {
+    vi.useFakeTimers();
+    configureImportPrefix({ prefix: IMPORT_PREFIX, strict: true });
+    const { client, state } = createMockGraph({
+      cas: [
+        makeCa({ id: "root-1", displayName: `${IMPORT_PREFIX}Cloud PKI Root CA`, cloudCertificationAuthorityType: "rootCertificationAuthority" }),
+        makeCa({ id: "issuing-1", displayName: `${IMPORT_PREFIX}Cloud PKI Issuing CA`, cloudCertificationAuthorityType: "issuingCertificationAuthority", certificationAuthorityStatus: "revoked", certificationAuthorityIssuerId: "root-1" }),
+        makeCa({ id: "foreign-issuing", displayName: issuingName, cloudCertificationAuthorityType: "issuingCertificationAuthority", certificationAuthorityStatus: "active", certificationAuthorityIssuerId: "ROOT-1" }),
+      ],
+    });
+    const tasks = await buildTaskQueueAsync(["cloudPki"], "delete");
+
+    for (const isPreview of [true, false]) {
+      const promise = executeTasks(tasks, {
+        client,
+        operationMode: "delete",
+        isPreview,
+        stopOnFirstError: false,
+        hasCloudPkiLicense: true,
+        strictPrefix: true,
+      });
+      await vi.runAllTimersAsync();
+      const results = await promise;
+
+      const rootResult = results.find((r) => r.task.itemName.endsWith("Cloud PKI Root CA"))!;
+      expect(rootResult.success).toBe(false);
+      expect(rootResult.skipped).toBe(true);
+      expect(rootResult.skipKind).toBe("blocked");
+      expect(rootResult.error).toContain("1 issuing CA(s) are still anchored to this root CA");
+    }
+
+    expect(state.deletes).toEqual([`${CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT}/issuing-1`]);
+    expect(state.cas.map((ca) => ca.id).sort()).toEqual(["foreign-issuing", "root-1"]);
+  });
+
+  it("keeps the root CA when the fresh anchoring check cannot list tenant CAs", async () => {
+    vi.useFakeTimers();
+    const { client, state } = createMockGraph({
+      cas: [
+        makeCa({ id: "root-1", displayName: `${IMPORT_PREFIX}Cloud PKI Root CA`, cloudCertificationAuthorityType: "rootCertificationAuthority" }),
+      ],
+    });
+    const tasks = await buildTaskQueueAsync(["cloudPki"], "delete");
+    const getCollection = vi.mocked(client.getCollection);
+    const original = getCollection.getMockImplementation()!;
+    let caLists = 0;
+    getCollection.mockImplementation(async (endpoint: string, ...rest: unknown[]) => {
+      if (endpoint.startsWith(CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT) && ++caLists > 1) {
+        throw Object.assign(new Error("[503] CA list failed"), { status: 503 });
+      }
+      return (original as (endpoint: string, ...args: unknown[]) => Promise<unknown[]>)(endpoint, ...rest);
+    });
+
+    const promise = executeTasks(tasks, {
+      client,
+      operationMode: "delete",
+      isPreview: false,
+      stopOnFirstError: false,
+      hasCloudPkiLicense: true,
+    });
+    await vi.runAllTimersAsync();
+    const results = await promise;
+
+    const rootResult = results.find((r) => r.task.itemName.endsWith("Cloud PKI Root CA"))!;
+    expect(rootResult.success).toBe(false);
+    expect(rootResult.skipped).toBe(false);
+    expect(rootResult.error).toContain("Safety checks did not complete, so the object was not deleted");
+    expect(state.deletes).toHaveLength(0);
   });
 
   it("leaves shared CAs untouched and never lists cloudCertificationAuthority on profile-only deletes", async () => {
