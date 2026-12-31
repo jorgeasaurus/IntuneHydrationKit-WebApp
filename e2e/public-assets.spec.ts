@@ -123,4 +123,20 @@ test.describe("Template files", () => {
     expect(data).toHaveProperty("groups");
     expect(data.groups).toHaveLength(5);
   });
+
+  test("serves MaintenanceWindows JSON files", async ({ page }) => {
+    for (const file of [
+      "Win - Maintenance Window - Monthly Fourth Saturday.json",
+      "Win - Maintenance Window - Weekly Sunday Overnight.json",
+    ]) {
+      const resp = await page.request.get(
+        `/IntuneTemplates/MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/${encodeURIComponent(file)}`
+      );
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty("name");
+      expect(data).toHaveProperty("templateReference.templateId");
+      expect(Array.isArray(data.settings)).toBe(true);
+    }
+  });
 });

@@ -95,6 +95,13 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.remediations.length,
     icon: "Wrench",
   },
+  maintenanceWindows: {
+    displayName: "Windows Maintenance Windows",
+    description:
+      "Windows update maintenance window policies for OS and driver updates (requires Windows 11 24H2 with KB5077181 or later)",
+    count: templateCatalog.maintenanceWindows.length,
+    icon: "Clock",
+  },
 } as const;
 
 interface CISCategoryMetadata {

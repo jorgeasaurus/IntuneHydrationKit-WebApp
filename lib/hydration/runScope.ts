@@ -86,6 +86,7 @@ const categorySelectionsShape = {
   cisBaseline: categorySelectionSchema.optional(),
   appleUpdates: categorySelectionSchema.optional(),
   remediations: categorySelectionSchema.optional(),
+  maintenanceWindows: categorySelectionSchema.optional(),
 } satisfies ShapeFor<CategorySelections>;
 
 /** Category selection keys that a stored scope can keep. Tests compare it with the wizard categories. */

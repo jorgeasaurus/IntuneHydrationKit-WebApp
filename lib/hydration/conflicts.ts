@@ -11,7 +11,13 @@
 import type { GraphClient } from "@/lib/graph/client";
 import { CONDITIONAL_ACCESS_POLICIES_ENDPOINT } from "@/lib/graph/conditionalAccess";
 import { getCachedTemplates } from "@/lib/templates/loader";
-import type { AppleUpdateTemplate, AppProtectionTemplate, BaselinePolicy, ComplianceTemplate } from "@/lib/templates/loader";
+import type {
+  AppleUpdateTemplate,
+  AppProtectionTemplate,
+  BaselinePolicy,
+  ComplianceTemplate,
+  MaintenanceWindowTemplate,
+} from "@/lib/templates/loader";
 import { hasConditionalAccessHydrationMarker, hasHydrationMarker } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import type { HydrationTask, TaskCategory } from "@/types/hydration";
@@ -74,6 +80,7 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
     "cachedAppProtectionPolicies",
   ],
   appleUpdates: ["cachedSettingsCatalogPolicies"],
+  maintenanceWindows: ["cachedSettingsCatalogPolicies"],
 };
 
 function cacheUnavailable(context: ExecutionContext, key: TenantCacheKey): ExistingResolution {
@@ -304,6 +311,29 @@ function resolveAppleUpdate(task: HydrationTask, context: ExecutionContext): Exi
   };
 }
 
+/** Windows maintenance window policies are Settings Catalog policies, matched by name as the create path does. */
+function resolveMaintenanceWindow(task: HydrationTask, context: ExecutionContext): ExistingResolution {
+  const templates = getCachedTemplates("maintenanceWindows") as MaintenanceWindowTemplate[] | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
 /**
  * Find the tenant object that a create task matches, with the create path's rules.
  * Reads only the prefetched caches and the loaded templates; sends no requests.
@@ -326,6 +356,8 @@ export function resolveExistingForCreate(task: HydrationTask, context: Execution
       return resolveBaseline(task, context);
     case "appleUpdates":
       return resolveAppleUpdate(task, context);
+    case "maintenanceWindows":
+      return resolveMaintenanceWindow(task, context);
     default:
       return { status: "unchecked", reason: "This category is not checked here." };
   }

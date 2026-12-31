@@ -149,6 +149,10 @@
     "Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json",
     "Remediations/Windows-Time-Sync/Windows-Time-Sync.json"
   ],
+  "maintenanceWindows": [
+    "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Monthly Fourth Saturday.json",
+    "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json"
+  ],
   "cisBaseline": {
     "totalFiles": 724,
     "categories": [

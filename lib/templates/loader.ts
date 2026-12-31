@@ -504,6 +504,41 @@ export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Pro
   }, { report });
 }
 
+export interface MaintenanceWindowTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  _maintenanceWindowFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Windows update maintenance window policies from local templates.
+ * They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchMaintenanceWindowPolicies(
+  report?: TemplateLoadReport
+): Promise<MaintenanceWindowTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.maintenanceWindows, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _maintenanceWindowFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
 /**
  * A Windows remediation (device health script) template. The detection and remediation
  * scripts that the template folder bundles are loaded and held as base64 of their UTF-8 text,

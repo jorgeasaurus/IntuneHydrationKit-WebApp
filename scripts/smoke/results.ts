@@ -180,6 +180,7 @@ function getTemplateIndex(): Map<TaskCategory, Map<string, TemplateFile>> {
     ["appProtection", "appProtection", templateCatalog.appProtection],
     ["enrollment", "enrollmentProfiles", templateCatalog.enrollment],
     ["notification", "notificationTemplates", templateCatalog.notification],
+    ["maintenanceWindows", "maintenanceWindows", templateCatalog.maintenanceWindows],
   ];
   templateIndex = new Map();
   for (const [category, importKey, files] of sources) {

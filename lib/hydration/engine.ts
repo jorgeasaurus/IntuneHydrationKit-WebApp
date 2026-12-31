@@ -50,6 +50,7 @@ import { executeBaselineTask } from "./taskExecutors/baselineTask";
 import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
 import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
 import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
+import { executeMaintenanceWindowTask } from "./taskExecutors/maintenanceWindowTask";
 import { getExistingSkipReason } from "./updateResolver";
 
 const TASK_DELAY_MS = 2000;
@@ -79,7 +80,7 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   },
   {
     key: "cachedSettingsCatalogPolicies",
-    categories: ["baseline", "cisBaseline", "appleUpdates"],
+    categories: ["baseline", "cisBaseline", "appleUpdates", "maintenanceWindows"],
     load: (client) => client.getCollection("/deviceManagement/configurationPolicies?$select=id,name,description"),
   },
   {
@@ -295,6 +296,9 @@ async function executeTask(
         break;
       case "remediations":
         result = await executeRemediationTask(task, context);
+        break;
+      case "maintenanceWindows":
+        result = await executeMaintenanceWindowTask(task, context);
         break;
       default:
         result = {

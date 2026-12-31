@@ -9,6 +9,7 @@
     "deviceFilters",
     "dynamicGroups",
     "enrollmentProfiles",
+    "maintenanceWindows",
     "mobileApps",
     "notificationTemplates",
     "openIntuneBaseline",

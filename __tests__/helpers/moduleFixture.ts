@@ -29,6 +29,7 @@ export const MODULE_FILES: Record<string, string> = {
   "DynamicGroups/OS-Groups.json": '{"groups":[{"displayName":"A","description":"a"},{"displayName":"B","description":"b"}]}',
   "Enrollment/Windows-ESP-Profile.json": '{"displayName":"ESP"}',
   "Filters/Android-Filters.json": '{"filters":[{"displayName":"F","description":"f","platform":"android","rule":"r"}]}',
+  "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window.json": '{"name":"Win - Maintenance Window","platforms":"windows10","settings":[]}',
   "Notifications/First-Warning.json": '{"displayName":"First Warning"}',
   "Remediations/Windows-Time-Sync/Windows-Time-Sync.json": '{"displayName":"Time Sync","detectionScriptFile":"detect.ps1","remediationScriptFile":"remediate.ps1"}',
   "Remediations/Windows-Time-Sync/detect.ps1": "exit 0",

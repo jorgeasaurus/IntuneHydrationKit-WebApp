@@ -6,8 +6,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * that survives between runs is visible.
  */
 
-const { mockFetchAppleUpdatePolicies, mockFetchBaselinePolicies, mockFetchCISBaselinePolicies, mockFetchFilters } = vi.hoisted(() => ({
+const {
+  mockFetchAppleUpdatePolicies,
+  mockFetchMaintenanceWindowPolicies,
+  mockFetchBaselinePolicies,
+  mockFetchCISBaselinePolicies,
+  mockFetchFilters,
+} = vi.hoisted(() => ({
   mockFetchAppleUpdatePolicies: vi.fn(),
+  mockFetchMaintenanceWindowPolicies: vi.fn(),
   mockFetchBaselinePolicies: vi.fn(),
   mockFetchCISBaselinePolicies: vi.fn(),
   mockFetchFilters: vi.fn(),
@@ -18,6 +25,7 @@ vi.mock("@/lib/templates/loader", async (importOriginal) => {
   return {
     ...actual,
     fetchAppleUpdatePolicies: mockFetchAppleUpdatePolicies,
+    fetchMaintenanceWindowPolicies: mockFetchMaintenanceWindowPolicies,
     fetchBaselinePolicies: mockFetchBaselinePolicies,
     fetchCISBaselinePolicies: mockFetchCISBaselinePolicies,
     fetchFilters: mockFetchFilters,
@@ -48,7 +56,7 @@ function baselineSelection(paths: string[]) {
 describe("taskQueue selection handling across runs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    for (const key of ["appleUpdates", "baseline", "cisBaseline", "filters"]) {
+    for (const key of ["appleUpdates", "maintenanceWindows", "baseline", "cisBaseline", "filters"]) {
       clearCategoryCache(key);
     }
     mockFetchBaselinePolicies.mockResolvedValue(BASELINE_POLICIES.map((policy) => ({ ...policy })));
@@ -56,6 +64,12 @@ describe("taskQueue selection handling across runs", () => {
     mockFetchFilters.mockResolvedValue([{ displayName: "Filter A" }, { displayName: "Filter B" }]);
     mockFetchAppleUpdatePolicies.mockResolvedValue(
       ["macOS - Software Update - DDM Enforce Latest Version", "iOS - Software Update - DDM Enforce Latest Version"].map((name) => ({
+        name: `[IHD] ${name}`,
+        displayName: `[IHD] ${name}`,
+      })),
+    );
+    mockFetchMaintenanceWindowPolicies.mockResolvedValue(
+      ["Win - Maintenance Window - Weekly Sunday Overnight", "Win - Maintenance Window - Monthly Fourth Saturday"].map((name) => ({
         name: `[IHD] ${name}`,
         displayName: `[IHD] ${name}`,
       })),
@@ -71,6 +85,19 @@ describe("taskQueue selection handling across runs", () => {
       ["appleUpdates", "[IHD] iOS - Software Update - DDM Enforce Latest Version"],
     ]);
     expect(await buildTaskQueueAsync(["appleUpdates"], "create")).toHaveLength(2);
+  });
+
+  it("queues the selected Windows maintenance window policies by name", async () => {
+    const tasks = await buildTaskQueueAsync(["maintenanceWindows"], "create", {
+      categorySelections: {
+        maintenanceWindows: { selectedItems: ["[IHD] Win - Maintenance Window - Weekly Sunday Overnight"] },
+      },
+    });
+
+    expect(tasks.map((task) => [task.category, task.itemName])).toEqual([
+      ["maintenanceWindows", "[IHD] Win - Maintenance Window - Weekly Sunday Overnight"],
+    ]);
+    expect(await buildTaskQueueAsync(["maintenanceWindows"], "create")).toHaveLength(2);
   });
 
   it.each(["create", "delete"] as const)(

@@ -10,6 +10,7 @@ import {
   fetchDynamicGroups,
   fetchEnrollmentProfiles,
   fetchFilters,
+  fetchMaintenanceWindowPolicies,
   fetchNotificationTemplates,
   fetchOIBManifest,
   fetchRemediationTemplates,
@@ -138,6 +139,12 @@ const CATEGORY_METADATA: Record<
     description:
       "Detection and remediation script packages (device health scripts) for Windows, created unassigned. " +
       "Requires Windows Enterprise E3/E5, Education A3/A5, or VDA licensing.",
+  },
+  maintenanceWindows: {
+    label: "Windows Maintenance Windows",
+    description:
+      "Settings Catalog maintenance windows for Windows OS and driver updates. " +
+      "Requires Intune Plan 1 and Windows 11, version 24H2 with KB5077181 (build 26100.7840) or later.",
   },
 };
 
@@ -339,6 +346,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     cisManifest,
     appleUpdatePolicies,
     remediationTemplates,
+    maintenanceWindowPolicies,
   ] = await Promise.all([
     fetchDynamicGroups(),
     fetchStaticGroups(),
@@ -352,6 +360,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchCISBaselineManifest(),
     fetchAppleUpdatePolicies(),
     fetchRemediationTemplates(),
+    fetchMaintenanceWindowPolicies(),
   ]);
 
   const oibSourceLabels: Record<string, string> = Object.fromEntries(
@@ -570,6 +579,21 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: inlinePayloadSource(template),
   }));
 
+  const maintenanceWindowItems: TemplateDocumentationItemDraft[] = maintenanceWindowPolicies.map((policy) => ({
+    id: createItemId("maintenanceWindows", policy._maintenanceWindowFilePath),
+    category: "maintenanceWindows",
+    categoryLabel: CATEGORY_METADATA.maintenanceWindows.label,
+    displayName: policy.name,
+    description: normalizeDescription(
+      policy.description,
+      "Windows update maintenance window policy imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: "Settings Catalog",
+    sourcePath: policy._maintenanceWindowFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
   const items = assignTemplateSlugs(sortItems([
     ...groupItems,
     ...filterItems,
@@ -583,6 +607,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...cisItems,
     ...appleUpdateItems,
     ...remediationItems,
+    ...maintenanceWindowItems,
   ]));
 
   const categories = TEMPLATE_DOCUMENTATION_CATEGORY_ORDER.map((category) =>

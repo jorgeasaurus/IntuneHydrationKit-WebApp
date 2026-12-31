@@ -56,6 +56,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   CISBaselinePolicy: "cisBaseline",
   AppleUpdatesPolicy: "appleUpdates",
   Remediation: "remediations",
+  MaintenanceWindowsPolicy: "maintenanceWindows",
 };
 
 function canonicalCategory(value: string): string {
@@ -65,6 +66,8 @@ function canonicalCategory(value: string): string {
   if (/^CISBaseline\/.+/i.test(value)) return TASK_CATEGORY_LABELS.cisBaseline;
   // Import-IntuneBaseline -TemplateSetName AppleUpdates: "AppleUpdates/MACOS/IntuneManagement".
   if (/^AppleUpdates\/.+/i.test(value)) return TASK_CATEGORY_LABELS.appleUpdates;
+  // Import-IntuneBaseline -TemplateSetName MaintenanceWindows: "MaintenanceWindows/WINDOWS/IntuneManagement".
+  if (/^MaintenanceWindows\/.+/i.test(value)) return TASK_CATEGORY_LABELS.maintenanceWindows;
   if (Object.hasOwn(POWERSHELL_CATEGORY_KEYS, value)) {
     return TASK_CATEGORY_LABELS[POWERSHELL_CATEGORY_KEYS[value]];
   }

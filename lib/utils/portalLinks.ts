@@ -104,6 +104,8 @@ const CATEGORY_ROUTES: Partial<Record<TaskCategory, Route>> = {
   compliance: COMPLIANCE_LIST,
   // The Apple software update templates are Settings Catalog policies.
   appleUpdates: CONFIGURATION_LIST,
+  // The Windows maintenance window templates are Settings Catalog policies.
+  maintenanceWindows: CONFIGURATION_LIST,
 };
 
 /**
