@@ -70,7 +70,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   conditionalAccess: 22,
   enrollment: 4,
   notification: 3,
-  baseline: 111,
+  baseline: 110,
   cisBaseline: 724,
   appleUpdates: 4,
 } as const satisfies Record<TaskCategory, number>;
