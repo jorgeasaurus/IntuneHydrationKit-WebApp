@@ -74,6 +74,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   cisBaseline: 724,
   appleUpdates: 4,
   remediations: 2,
+  securityBaselines: 2,
   endpointPrivilegeManagement: 2,
   maintenanceWindows: 2,
   windowsUpdates: 4,
@@ -165,12 +166,12 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
     icon: Layers,
     title: "Security Baselines",
     label: "Primary",
-    total: counts.baseline + counts.cisBaseline,
+    total: counts.baseline + counts.cisBaseline + counts.securityBaselines,
     unit: "policies",
     items: [
       { value: counts.cisBaseline, label: "CIS benchmark policies" },
       { value: counts.baseline, label: "OpenIntuneBaseline policies" },
-      { value: "CIS + OIB", label: "baseline sources" },
+      { value: counts.securityBaselines, label: "Microsoft security baselines" },
     ],
   },
   {

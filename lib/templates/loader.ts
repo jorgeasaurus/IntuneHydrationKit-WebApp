@@ -516,6 +516,41 @@ export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Pro
   }, { report });
 }
 
+export interface SecurityBaselineTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  templateReference?: Record<string, unknown>;
+  _securityBaselineFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Microsoft security baselines (Microsoft 365 Apps for Enterprise and Microsoft Defender
+ * for Endpoint) from local templates. They are Settings Catalog policies that keep their baseline
+ * templateReference, so `name` is the name that Graph stores.
+ */
+export async function fetchSecurityBaselinePolicies(report?: TemplateLoadReport): Promise<SecurityBaselineTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.securityBaselines, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _securityBaselineFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
 export interface EndpointPrivilegeManagementTemplate {
   "@odata.type"?: string;
   name: string;

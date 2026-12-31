@@ -185,6 +185,22 @@ test.describe("Template files", () => {
     }
   });
 
+  test("serves SecurityBaselines JSON files", async ({ page }) => {
+    for (const file of [
+      "Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512.json",
+      "Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1.json",
+    ]) {
+      const resp = await page.request.get(
+        `/IntuneTemplates/SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/${encodeURIComponent(file)}`
+      );
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty("name");
+      expect(data).toHaveProperty("templateReference.templateFamily", "baseline");
+      expect(Array.isArray(data.settings)).toBe(true);
+    }
+  });
+
   test("serves EndpointPrivilegeManagement JSON files", async ({ page }) => {
     for (const file of [
       "Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json",

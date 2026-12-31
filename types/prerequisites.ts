@@ -41,6 +41,7 @@ export interface LicenseCheckResult {
   hasWindowsAutopatchLicense: boolean;
   hasCloudPkiLicense: boolean;
   hasEndpointPrivilegeManagementLicense: boolean;
+  hasDefenderForEndpointLicense: boolean;
   intuneServicePlans: string[];
   conditionalAccessServicePlans: string[];
   premiumP2ServicePlans: string[];
@@ -49,6 +50,7 @@ export interface LicenseCheckResult {
   windowsAutopatchServicePlans: string[];
   cloudPkiServicePlans: string[];
   endpointPrivilegeManagementServicePlans: string[];
+  defenderForEndpointServicePlans: string[];
   allSkus: SubscribedSku[];
 }
 
@@ -355,6 +357,21 @@ export const ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS = [
   "Microsoft_365_E5",
   "Microsoft_365_E5_(no_Teams)",
   "Microsoft_365_E5_without_Audio_Conferencing",
+] as const;
+
+/**
+ * Microsoft Defender for Endpoint service plan names
+ * Required for the Microsoft Defender for Endpoint security baseline.
+ * - WINDEFATP: Defender for Endpoint Plan 2 (standalone, Windows E5, Microsoft 365 E5/A5/G5, Defender Suite)
+ * - MDE_LITE: Defender for Endpoint Plan 1 (standalone, Microsoft 365 E3/A3/G3)
+ * - MDE_SMB: Microsoft Defender for Business (standalone, Microsoft 365 Business Premium)
+ * Based on IntuneHydrationKit PowerShell module: Test-DefenderForEndpointLicense.ps1
+ * Reference: https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference
+ */
+export const DEFENDER_FOR_ENDPOINT_SERVICE_PLANS = [
+  "WINDEFATP",
+  "MDE_LITE",
+  "MDE_SMB",
 ] as const;
 
 /**

@@ -55,6 +55,7 @@ import { executeBaselineTask } from "./taskExecutors/baselineTask";
 import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
 import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
 import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
+import { executeSecurityBaselineTask } from "./taskExecutors/securityBaselineTask";
 import { executeEndpointPrivilegeManagementTask } from "./taskExecutors/endpointPrivilegeManagementTask";
 import { executeMaintenanceWindowTask } from "./taskExecutors/maintenanceWindowTask";
 import {
@@ -109,6 +110,7 @@ export const TENANT_CACHE_PREFETCHES: Array<{
       "baseline",
       "cisBaseline",
       "appleUpdates",
+      "securityBaselines",
       "endpointPrivilegeManagement",
       "maintenanceWindows",
     ],
@@ -367,6 +369,9 @@ async function executeTask(
         break;
       case "remediations":
         result = await executeRemediationTask(task, context);
+        break;
+      case "securityBaselines":
+        result = await executeSecurityBaselineTask(task, context);
         break;
       case "endpointPrivilegeManagement":
         result = await executeEndpointPrivilegeManagementTask(task, context);

@@ -149,6 +149,10 @@
     "Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json",
     "Remediations/Windows-Time-Sync/Windows-Time-Sync.json"
   ],
+  "securityBaselines": [
+    "SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512.json",
+    "SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1.json"
+  ],
   "endpointPrivilegeManagement": [
     "EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Rules - User Confirmed Elevation.json",
     "EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json"

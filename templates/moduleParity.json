@@ -12,6 +12,7 @@
     "cisBaseline": ["cisBaselines"],
     "appleUpdates": ["appleUpdates"],
     "remediations": ["remediations"],
+    "securityBaselines": ["securityBaselines"],
     "endpointPrivilegeManagement": ["endpointPrivilegeManagement"],
     "maintenanceWindows": ["maintenanceWindows"],
     "windowsUpdates": ["windowsUpdates"],

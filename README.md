@@ -63,6 +63,15 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 
 The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.
 
+#### Microsoft security baselines
+
+The Microsoft Security Baselines category has 2 unassigned Windows Settings Catalog policies (`beta/deviceManagement/configurationPolicies`; see [Security baselines overview](https://learn.microsoft.com/en-us/intune/device-security/security-baselines/overview)). Each policy uses the Microsoft default for every setting and keeps its baseline `templateReference` and setting template references, so Intune shows it as a security baseline profile:
+
+- `[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512` (template `90316f12-246d-44c6-a767-f87692e86083_3`, 134 settings) - Requires Intune Plan 1.
+- `[IHD] Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1` (template `49b8320f-e179-472e-8e2c-2fde00289ca2_1`, 65 settings) - Also requires Microsoft Defender for Endpoint Plan 1 or Plan 2, or Microsoft Defender for Business.
+
+When the pre-flight check finds no Defender for Endpoint service plan (`WINDEFATP`, `MDE_LITE`, or `MDE_SMB`), create runs skip only the Defender for Endpoint baseline with a clear reason and send nothing for it. The Microsoft 365 Apps baseline is still created. Delete mode is not license-gated.
+
 #### Endpoint Privilege Management
 
 The Endpoint Privilege Management category has 2 unassigned Windows Settings Catalog policies (`beta/deviceManagement/configurationPolicies`; see [Endpoint Privilege Management overview](https://learn.microsoft.com/en-us/mem/intune/protect/epm-overview)):

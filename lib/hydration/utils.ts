@@ -12,6 +12,7 @@ import {
   type BaselinePolicy,
   type CISBaselinePolicy,
   type CloudPkiTemplate,
+  type SecurityBaselineTemplate,
   type WindowsUpdateTemplate,
 } from "@/lib/templates/loader";
 import { namesMatch } from "@/lib/utils/hydrationMarker";
@@ -34,7 +35,37 @@ export const LICENSE_SKIP_REASONS = {
   // The skip reason of Import-IntuneBaseline for EPM templates in the PowerShell module.
   endpointPrivilegeManagement:
     "Missing Endpoint Privilege Management license (requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5)",
+  // The skip reason of Import-IntuneBaseline for the Defender for Endpoint security baseline in the PowerShell module.
+  defenderForEndpoint:
+    "Missing Microsoft Defender for Endpoint license (requires Defender for Endpoint Plan 1 or Plan 2, Defender for Business, or a suite that includes one)",
 } as const;
+
+/** Base template ID of the Microsoft Defender for Endpoint security baseline (any version), as in Import-IntuneBaseline. */
+export const DEFENDER_FOR_ENDPOINT_BASELINE_TEMPLATE_BASE_ID = "49b8320f-e179-472e-8e2c-2fde00289ca2";
+
+/**
+ * Find the Microsoft security baseline template of a task, by file path or by name.
+ */
+export function findSecurityBaselineTemplate(task: HydrationTask): SecurityBaselineTemplate | undefined {
+  const templates = getCachedTemplates("securityBaselines") as SecurityBaselineTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._securityBaselineFilePath === task.templatePath) ||
+      namesMatch(template.name, task.itemName)
+  );
+}
+
+/**
+ * Whether a security baseline template is the Microsoft Defender for Endpoint baseline,
+ * which needs a Defender for Endpoint license. Matches the module: the baseline template ID
+ * with any version suffix.
+ */
+export function isDefenderForEndpointBaseline(template: { templateReference?: unknown }): boolean {
+  const reference = template.templateReference as { templateId?: unknown } | null | undefined;
+  const templateId = typeof reference?.templateId === "string" ? reference.templateId : "";
+  return templateId.startsWith(`${DEFENDER_FOR_ENDPOINT_BASELINE_TEMPLATE_BASE_ID}_`);
+}
 
 /**
  * Skip reason for Cloud PKI create tasks when the Cloud PKI license is missing or could not be verified.
@@ -103,6 +134,12 @@ export function getLicenseSkipReason(task: HydrationTask, context: ExecutionCont
     context.hasEndpointPrivilegeManagementLicense === false
   ) {
     return LICENSE_SKIP_REASONS.endpointPrivilegeManagement;
+  }
+
+  // Only the Defender for Endpoint baseline is gated; the Microsoft 365 Apps baseline needs Intune only.
+  if (task.category === "securityBaselines" && context.hasDefenderForEndpointLicense === false) {
+    const template = findSecurityBaselineTemplate(task);
+    if (template && isDefenderForEndpointBaseline(template)) return LICENSE_SKIP_REASONS.defenderForEndpoint;
   }
   return undefined;
 }

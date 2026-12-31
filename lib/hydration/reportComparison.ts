@@ -56,6 +56,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   CISBaselinePolicy: "cisBaseline",
   AppleUpdatesPolicy: "appleUpdates",
   Remediation: "remediations",
+  SecurityBaselinesPolicy: "securityBaselines",
   EndpointPrivilegeManagementPolicy: "endpointPrivilegeManagement",
   MaintenanceWindowsPolicy: "maintenanceWindows",
   WindowsFeatureUpdateProfile: "windowsUpdates",
@@ -73,6 +74,8 @@ function canonicalCategory(value: string): string {
   if (/^CISBaseline\/.+/i.test(value)) return TASK_CATEGORY_LABELS.cisBaseline;
   // Import-IntuneBaseline -TemplateSetName AppleUpdates: "AppleUpdates/MACOS/IntuneManagement".
   if (/^AppleUpdates\/.+/i.test(value)) return TASK_CATEGORY_LABELS.appleUpdates;
+  // Import-IntuneBaseline -TemplateSetName SecurityBaselines: "SecurityBaselines/WINDOWS/IntuneManagement".
+  if (/^SecurityBaselines\/.+/i.test(value)) return TASK_CATEGORY_LABELS.securityBaselines;
   // Import-IntuneBaseline -TemplateSetName EndpointPrivilegeManagement: "EndpointPrivilegeManagement/WINDOWS/IntuneManagement".
   if (/^EndpointPrivilegeManagement\/.+/i.test(value)) {
     return TASK_CATEGORY_LABELS.endpointPrivilegeManagement;
