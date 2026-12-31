@@ -59,6 +59,14 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 3. Keep **Mark device noncompliant** (for example, `0` days). Add a **Send email to end user** action for each stage and select `[IHD] First Alert`, `[IHD] Second Alert`, or `[IHD] Final Alert` with a **Schedule (days after noncompliance)**. For example, use `0` or `1` day for First Alert, `3` days for Second Alert, and `5` or `7` days for Final Alert, before a block or retire action.
 4. Optionally add **Additional recipients**, then select **Review + save**.
 
+#### Before enabling the compliant device and app protection policies
+
+The app creates every Conditional Access policy in the `disabled` state, including `[IHD] Require compliant device` and `[IHD] Require app protection policy` (Entra ID P1). Review both before you switch them to report-only or on:
+
+- **Emergency access accounts** - Both policies target all users and all resources. They exclude only the built-in `Directory Synchronization Accounts` role (`d29b2b05-8046-44ba-8758-1e26182fcf32`), because emergency access (break-glass) account IDs are different in each tenant. Add your emergency access accounts or their exclusion group under **Users > Exclude** first.
+- **Require compliant device** - Assign Intune device compliance policies and confirm that devices report as compliant.
+- **Require app protection policy** - This policy applies to iOS and Android and uses the `compliantApplication` (Require app protection policy) grant control, because Microsoft retired the legacy `approvedApplication` (Require approved client app) control. Assign iOS and Android Intune app protection policies, such as the bundled App Protection templates, and install the broker app on devices (Microsoft Authenticator on iOS, Intune Company Portal on Android).
+
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 
 ## Built with

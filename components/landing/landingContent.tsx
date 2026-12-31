@@ -67,7 +67,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   compliance: 10,
   appProtection: 8,
   win32Apps: 20,
-  conditionalAccess: 20,
+  conditionalAccess: 22,
   enrollment: 4,
   notification: 3,
   baseline: 111,
