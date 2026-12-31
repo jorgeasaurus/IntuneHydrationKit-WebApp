@@ -29,6 +29,7 @@ const fetchNotificationTemplatesMock = vi.fn()
 const fetchCISBaselineManifestMock = vi.fn()
 const fetchAppleUpdatePoliciesMock = vi.fn()
 const fetchRemediationTemplatesMock = vi.fn()
+const fetchMaintenanceWindowPoliciesMock = vi.fn()
 
 vi.mock('@/hooks/useWizardState', () => ({
   useWizardState: () => useWizardStateMock(),
@@ -51,6 +52,7 @@ vi.mock('@/lib/templates/loader', async () => {
     fetchCISBaselineManifest: (...args: unknown[]) => fetchCISBaselineManifestMock(...args),
     fetchAppleUpdatePolicies: (...args: unknown[]) => fetchAppleUpdatePoliciesMock(...args),
     fetchRemediationTemplates: (...args: unknown[]) => fetchRemediationTemplatesMock(...args),
+    fetchMaintenanceWindowPolicies: (...args: unknown[]) => fetchMaintenanceWindowPoliciesMock(...args),
   }
 })
 
@@ -246,6 +248,16 @@ describe('TargetSelection', () => {
         _remediationFilePath: 'Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json',
       },
     ])
+    fetchMaintenanceWindowPoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}Win - Maintenance Window - Weekly Sunday Overnight`,
+        displayName: `${IMPORT_PREFIX}Win - Maintenance Window - Weekly Sunday Overnight`,
+        description: 'Windows update maintenance window',
+        platforms: 'windows10',
+        settings: [],
+        _maintenanceWindowFilePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
+      },
+    ])
 
     useWizardStateMock.mockReturnValue({
       state: createState(),
@@ -311,6 +323,7 @@ describe('TargetSelection', () => {
       expect(fetchEnrollmentProfilesMock).toHaveBeenCalled()
       expect(fetchOIBManifestMock).toHaveBeenCalled()
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
+      expect(fetchMaintenanceWindowPoliciesMock).toHaveBeenCalled()
     })
 
     expect(screen.getByLabelText('Entra Groups')).toBeChecked()
@@ -321,9 +334,10 @@ describe('TargetSelection', () => {
     expect(screen.getByLabelText('Win32 Apps')).toBeChecked()
     expect(screen.getByLabelText('CIS Intune Baselines')).toBeChecked()
     expect(screen.getByLabelText('Windows Remediations')).toBeChecked()
+    expect(screen.getByLabelText('Windows Maintenance Windows')).toBeChecked()
     expect(screen.getByLabelText('App Protection')).not.toBeChecked()
 
-    expect(await screen.findByText('Total: 8 categories (12 items)')).toBeInTheDocument()
+    expect(await screen.findByText('Total: 9 categories (13 items)')).toBeInTheDocument()
 
     await user.click(within(getCategoryRegion('Select OpenIntuneBaseline Policies')).getByText('Windows'))
     expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
@@ -535,13 +549,13 @@ describe('TargetSelection', () => {
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
     })
 
-    expect(screen.getByText('Total: 12 categories (21 items)')).toBeInTheDocument()
+    expect(screen.getByText('Total: 13 categories (22 items)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review Selection' })).toBeEnabled()
 
     await user.click(screen.getByRole('button', { name: 'Deselect All' }))
 
     await waitFor(() => {
-      expect(screen.queryByText('Total: 12 categories (20 items)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Total: 13 categories (22 items)')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Review Selection' })).toBeDisabled()
     })
   })

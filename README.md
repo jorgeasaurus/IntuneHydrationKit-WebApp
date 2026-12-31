@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, and Windows remediations | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, and Windows maintenance windows | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -62,6 +62,15 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 #### Custom compliance policies
 
 The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.
+
+#### Windows update maintenance windows
+
+The Windows Maintenance Windows category has 2 Settings Catalog policies (`beta/deviceManagement/configurationPolicies`) built on the Intune Maintenance windows template (`376dba80-ed56-46a7-9975-a655e95ff24c_1`):
+
+- `[IHD] Win - Maintenance Window - Weekly Sunday Overnight` - Updates workload, install and restart, weekly on Sunday at 23:00 for 4 hours (device local time).
+- `[IHD] Win - Maintenance Window - Monthly Fourth Saturday` - Updates workload, download, install, and restart, monthly on the fourth Saturday at 22:00 for 6 hours (device local time), after Patch Tuesday.
+
+Both policies require Intune Plan 1 and Windows 11, version 24H2 with KB5077181 (build 26100.7840) or later. A single Updates workload governs OS quality, feature, hotpatch, .NET, driver, and firmware updates. Expedited updates and expired deadlines can still act outside the window.
 
 #### Before enabling the compliant device and app protection policies
 

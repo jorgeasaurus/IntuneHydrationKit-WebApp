@@ -13,6 +13,7 @@ export const TASK_CATEGORY_LABELS: Record<TaskCategory, string> = {
   cisBaseline: "CIS Baselines",
   appleUpdates: "Apple Software Updates",
   remediations: "Windows Remediations",
+  maintenanceWindows: "Windows Maintenance Windows",
 };
 
 export function getTaskCategoryLabel(category: string): string {

@@ -173,6 +173,80 @@ describe("detectConflicts", () => {
     }
   });
 
+  it("reports an existing Windows maintenance window policy and compares its settings, using GET requests only", async () => {
+    const name = "[IHD] Win - Maintenance Window - Weekly Sunday Overnight";
+    const settings = [
+      {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+        settingInstance: {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingCollectionInstance",
+          settingDefinitionId: "device_vendor_msft_maintenancewindows_workloadtype",
+          choiceSettingCollectionValue: [
+            {
+              "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingValue",
+              value: "device_vendor_msft_maintenancewindows_workloadtype_1",
+              children: [],
+            },
+          ],
+        },
+      },
+    ];
+    cacheTemplates("maintenanceWindows", [
+      {
+        name,
+        displayName: name,
+        description: MARKER,
+        platforms: "windows10",
+        technologies: "mdm",
+        templateReference: { templateId: "376dba80-ed56-46a7-9975-a655e95ff24c_1" },
+        settings,
+      },
+    ]);
+    const client = createClient(async (endpoint) => {
+      if (endpoint === "/deviceManagement/configurationPolicies/mw-1") {
+        return {
+          id: "mw-1",
+          name,
+          description: MARKER,
+          platforms: "windows10",
+          technologies: "mdm",
+          templateReference: { templateId: "376dba80-ed56-46a7-9975-a655e95ff24c_1" },
+        };
+      }
+      throw new Error(`Unexpected GET ${endpoint}`);
+    });
+    client.getCollection.mockResolvedValue(settings);
+
+    try {
+      const report = await detectConflicts(
+        [
+          task("maintenanceWindows", name),
+          task("maintenanceWindows", "[IHD] Win - Maintenance Window - Monthly Fourth Saturday"),
+        ],
+        context(client, { cachedSettingsCatalogPolicies: [{ id: "mw-1", name, description: MARKER }] })
+      );
+
+      expect(report.conflicts).toHaveLength(1);
+      expect(report.conflicts[0]).toMatchObject({
+        category: "maintenanceWindows",
+        existingId: "mw-1",
+        marker: "present",
+        comparison: { status: "matches" },
+      });
+      expect(report.unchecked).toEqual([
+        {
+          category: "maintenanceWindows",
+          itemName: "[IHD] Win - Maintenance Window - Monthly Fourth Saturday",
+          reason: "Template not found.",
+        },
+      ]);
+      expect(client.getCollection).toHaveBeenCalledWith("/deviceManagement/configurationPolicies/mw-1/settings");
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("maintenanceWindows");
+    }
+  });
+
   it("reports categories that are not checked before the run", async () => {
     const client = createClient(async () => ({}));
     const report = await detectConflicts([task("enrollment", "Autopilot"), task("win32Apps", "7-Zip")], context(client));

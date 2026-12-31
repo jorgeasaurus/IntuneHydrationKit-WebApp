@@ -12,6 +12,7 @@ import {
   fetchNotificationTemplates,
   fetchAppleUpdatePolicies,
   fetchRemediationTemplates,
+  fetchMaintenanceWindowPolicies,
   fetchCISBaselineManifest,
   type OIBManifest,
   type CISBaselineManifest,
@@ -92,6 +93,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: t.displayName,
         description: t.description,
         subtype: "Remediation",
+      }));
+    }
+    case "maintenanceWindows": {
+      const policies = await fetchMaintenanceWindowPolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: "Windows",
       }));
     }
     case "win32Apps":

@@ -74,6 +74,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   cisBaseline: 724,
   appleUpdates: 4,
   remediations: 2,
+  maintenanceWindows: 2,
 } as const satisfies Record<TaskCategory, number>;
 
 export const LANDING_TEMPLATE_TOTAL = Object.values(LANDING_TEMPLATE_COUNTS).reduce(
@@ -178,7 +179,8 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       counts.compliance +
       counts.appProtection +
       counts.notification +
-      counts.appleUpdates,
+      counts.appleUpdates +
+      counts.maintenanceWindows,
     unit: "policies",
     items: [
       { value: counts.conditionalAccess, label: "Conditional Access" },
@@ -186,6 +188,7 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       { value: counts.appProtection, label: "App Protection" },
       { value: counts.notification, label: "Compliance notifications" },
       { value: counts.appleUpdates, label: "Apple software updates" },
+      { value: counts.maintenanceWindows, label: "Windows maintenance windows" },
     ],
   },
   {

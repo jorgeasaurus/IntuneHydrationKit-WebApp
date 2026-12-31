@@ -72,6 +72,7 @@ function buildCategorySelections({
       case "notification":
       case "appleUpdates":
       case "remediations":
+      case "maintenanceWindows":
         selections[target] = {
           selectedItems: Array.from(selectedItems[target] || []),
         };

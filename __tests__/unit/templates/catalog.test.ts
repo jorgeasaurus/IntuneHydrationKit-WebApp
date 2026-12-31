@@ -135,6 +135,16 @@ vi.mock('@/lib/templates/loader', () => ({
       _appleUpdateFilePath: 'AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json',
     },
   ]),
+  fetchMaintenanceWindowPolicies: vi.fn().mockResolvedValue([
+    {
+      name: '[IHD] Win - Maintenance Window - Weekly Sunday Overnight',
+      displayName: '[IHD] Win - Maintenance Window - Weekly Sunday Overnight',
+      description: 'Windows update maintenance window. Imported by Intune Hydration Kit',
+      platforms: 'windows10',
+      settings: [],
+      _maintenanceWindowFilePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
+    },
+  ]),
   fetchBaselinePolicyByManifestFile: vi.fn().mockResolvedValue({
     displayName: '[IHD] Baseline - Windows Hardening',
   }),
@@ -176,8 +186,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 13 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(33)
+    // 14 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(34)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -223,6 +233,15 @@ describe('template catalog', () => {
       sourcePath: 'Remediations/Windows-Time-Sync/Windows-Time-Sync.json',
     })
     expect(catalog.categories.find((category) => category.id === 'remediations')?.count).toBe(1)
+
+    const maintenanceWindowItem = catalog.items.find((item) => item.category === 'maintenanceWindows')
+    expect(maintenanceWindowItem).toMatchObject({
+      displayName: '[IHD] Win - Maintenance Window - Weekly Sunday Overnight',
+      platform: 'Windows',
+      itemType: 'Settings Catalog',
+      sourcePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'maintenanceWindows')?.count).toBe(1)
 
     const allWin32Items = catalog.items.filter((item) => item.category === 'win32Apps')
     const catalogApps = allWin32Items.filter((item) => item.subcategory === 'WinGet catalog app')

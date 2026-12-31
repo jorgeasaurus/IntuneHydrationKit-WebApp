@@ -292,6 +292,7 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   notification: [SOURCES.notificationTemplate],
   appleUpdates: [SOURCES.settingsCatalog],
   remediations: [SOURCES.deviceHealthScript],
+  maintenanceWindows: [SOURCES.settingsCatalog],
   baseline: [
     SOURCES.settingsCatalog,
     SOURCES.v2Compliance,

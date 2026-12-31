@@ -139,6 +139,8 @@ describe("local report comparison", () => {
       ["AppleUpdatesPolicy", "appleUpdates"], ["AppleUpdates/MACOS/IntuneManagement", "appleUpdates"],
       ["AppleUpdates/IOS/IntuneManagement", "appleUpdates"],
       ["Remediation", "remediations"],
+      ["MaintenanceWindowsPolicy", "maintenanceWindows"],
+      ["MaintenanceWindows/WINDOWS/IntuneManagement", "maintenanceWindows"],
     ];
     const tasks: HydrationTask[] = categories.map(([type, category], index) => ({
       id: String(index), category, operation: "create", status: "success", itemName: `Example ${type}`,
