@@ -70,6 +70,7 @@ function buildCategorySelections({
       case "appProtection":
       case "enrollment":
       case "notification":
+      case "appleUpdates":
         selections[target] = {
           selectedItems: Array.from(selectedItems[target] || []),
         };

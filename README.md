@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, and notifications | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, and Apple software updates | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 

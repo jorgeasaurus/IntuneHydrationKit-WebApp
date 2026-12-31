@@ -9,7 +9,8 @@
     "enrollment": ["enrollmentProfiles"],
     "notification": ["notificationTemplates"],
     "baseline": ["openIntuneBaseline"],
-    "cisBaseline": ["cisBaselines"]
+    "cisBaseline": ["cisBaselines"],
+    "appleUpdates": ["appleUpdates"]
   },
   "intentionalDifferences": {
     "moduleOnlyImportKeys": [],

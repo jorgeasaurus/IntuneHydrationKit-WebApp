@@ -22,6 +22,7 @@ const OIB_IMPORT_FOLDERS = ["IntuneManagement", "AppProtection"];
  */
 const SYNCED_CATEGORIES = [
   { module: "AppProtection", dest: "IntuneTemplates/AppProtection" },
+  { module: "AppleUpdates", dest: "IntuneTemplates/AppleUpdates" },
   { module: "Compliance", dest: "IntuneTemplates/Compliance" },
   { module: "ConditionalAccess", dest: "IntuneTemplates/ConditionalAccess" },
   { module: "DynamicGroups", dest: "IntuneTemplates/DynamicGroups" },

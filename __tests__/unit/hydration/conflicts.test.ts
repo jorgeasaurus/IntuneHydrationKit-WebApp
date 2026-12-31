@@ -131,6 +131,48 @@ describe("detectConflicts", () => {
     expectNoWrites(client);
   });
 
+  it("reports an existing Apple software update policy and compares its settings, using GET requests only", async () => {
+    const name = "[IHD] macOS - Software Update - DDM Enforce Latest Version";
+    const settings = [
+      {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+        settingInstance: {
+          "@odata.type": "#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance",
+          settingDefinitionId: "ddm-latestsoftwareupdate_installtime",
+          simpleSettingValue: { "@odata.type": "#microsoft.graph.deviceManagementConfigurationStringSettingValue", value: "02:00" },
+        },
+      },
+    ];
+    cacheTemplates("appleUpdates", [
+      { name, displayName: name, description: MARKER, platforms: "macOS", technologies: "mdm,appleRemoteManagement", settings },
+    ]);
+    const client = createClient(async (endpoint) => {
+      if (endpoint === "/deviceManagement/configurationPolicies/sc-1") {
+        return { id: "sc-1", name, description: MARKER, platforms: "macOS", technologies: "mdm,appleRemoteManagement" };
+      }
+      throw new Error(`Unexpected GET ${endpoint}`);
+    });
+    client.getCollection.mockResolvedValue(settings);
+
+    try {
+      const report = await detectConflicts(
+        [task("appleUpdates", name), task("appleUpdates", "[IHD] iOS - Software Update - DDM Enforce Latest Version")],
+        context(client, { cachedSettingsCatalogPolicies: [{ id: "sc-1", name, description: MARKER }] })
+      );
+
+      expect(report.conflicts).toHaveLength(1);
+      expect(report.conflicts[0]).toMatchObject({ category: "appleUpdates", existingId: "sc-1", marker: "present" });
+      // The iOS template is not cached here, so it is reported as not checked rather than missing.
+      expect(report.unchecked).toEqual([
+        { category: "appleUpdates", itemName: "[IHD] iOS - Software Update - DDM Enforce Latest Version", reason: "Template not found." },
+      ]);
+      expect(client.getCollection).toHaveBeenCalledWith("/deviceManagement/configurationPolicies/sc-1/settings");
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("appleUpdates");
+    }
+  });
+
   it("reports categories that are not checked before the run", async () => {
     const client = createClient(async () => ({}));
     const report = await detectConflicts([task("enrollment", "Autopilot"), task("win32Apps", "7-Zip")], context(client));

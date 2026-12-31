@@ -27,6 +27,7 @@ const fetchAppProtectionPoliciesMock = vi.fn()
 const fetchEnrollmentProfilesMock = vi.fn()
 const fetchNotificationTemplatesMock = vi.fn()
 const fetchCISBaselineManifestMock = vi.fn()
+const fetchAppleUpdatePoliciesMock = vi.fn()
 
 vi.mock('@/hooks/useWizardState', () => ({
   useWizardState: () => useWizardStateMock(),
@@ -47,6 +48,7 @@ vi.mock('@/lib/templates/loader', async () => {
     fetchEnrollmentProfiles: (...args: unknown[]) => fetchEnrollmentProfilesMock(...args),
     fetchNotificationTemplates: (...args: unknown[]) => fetchNotificationTemplatesMock(...args),
     fetchCISBaselineManifest: (...args: unknown[]) => fetchCISBaselineManifestMock(...args),
+    fetchAppleUpdatePolicies: (...args: unknown[]) => fetchAppleUpdatePoliciesMock(...args),
   }
 })
 
@@ -223,6 +225,16 @@ describe('TargetSelection', () => {
     ])
     fetchOIBManifestMock.mockResolvedValue(createOIBManifest())
     fetchCISBaselineManifestMock.mockResolvedValue(createCISManifest())
+    fetchAppleUpdatePoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}macOS - Software Update - DDM Enforce Latest Version`,
+        displayName: `${IMPORT_PREFIX}macOS - Software Update - DDM Enforce Latest Version`,
+        description: 'macOS update enforcement',
+        platforms: 'macOS',
+        settings: [],
+        _appleUpdateFilePath: 'AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Latest Version.json',
+      },
+    ])
 
     useWizardStateMock.mockReturnValue({
       state: createState(),
@@ -511,13 +523,13 @@ describe('TargetSelection', () => {
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
     })
 
-    expect(screen.getByText('Total: 10 categories (19 items)')).toBeInTheDocument()
+    expect(screen.getByText('Total: 11 categories (20 items)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review Selection' })).toBeEnabled()
 
     await user.click(screen.getByRole('button', { name: 'Deselect All' }))
 
     await waitFor(() => {
-      expect(screen.queryByText('Total: 10 categories (18 items)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Total: 11 categories (19 items)')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Review Selection' })).toBeDisabled()
     })
   })

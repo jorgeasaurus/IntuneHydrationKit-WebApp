@@ -335,6 +335,37 @@ describe("executeBaselineTask", () => {
     );
   });
 
+  it.each([false, true])(
+    "blocks a template with an unfilled placeholder, as Import-IntuneBaseline does (preview: %s)",
+    async (isPreview) => {
+      const policyName = "[IHD] Needs customization";
+      mockGetCachedTemplates.mockReturnValue([
+        {
+          displayName: policyName,
+          name: policyName,
+          _oibPolicyType: "SettingsCatalog",
+          settings: [{ settingInstance: { simpleSettingValue: { value: "REPLACE_TARGET_OS_VERSION" } } }],
+        },
+      ]);
+
+      const result = await executeBaselineTask(createTask(policyName), {
+        client: createClient(),
+        operationMode: "create",
+        isPreview,
+        stopOnFirstError: false,
+        cachedSettingsCatalogPolicies: [],
+      });
+
+      expect(result).toMatchObject({
+        success: false,
+        skipped: true,
+        skipKind: "blocked",
+        error: "Requires customization: unfilled placeholder(s): REPLACE_TARGET_OS_VERSION",
+      });
+      expect(mockCreateSettingsCatalogPolicy).not.toHaveBeenCalled();
+    }
+  );
+
   it("creates app protection policies when no cached duplicate exists", async () => {
     const policyName = "[IHD] iOS App Protection";
 

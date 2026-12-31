@@ -134,6 +134,12 @@
   "notification": [
     "Notifications/First-Warning.json"
   ],
+  "appleUpdates": [
+    "AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json",
+    "AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Targeted Version.json",
+    "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Latest Version.json",
+    "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Targeted Version.json"
+  ],
   "cisBaseline": {
     "totalFiles": 724,
     "categories": [

@@ -23,6 +23,7 @@ export function write(root: string, relativePath: string, content: string | Buff
 
 export const MODULE_FILES: Record<string, string> = {
   "AppProtection/Android.json": '{"@odata.type":"#microsoft.graph.androidManagedAppProtection","displayName":"Android"}',
+  "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Update.json": '{"name":"macOS - Update","platforms":"macOS","settings":[]}',
   "Compliance/Windows.json": '{"@odata.type":"#microsoft.graph.windows10CompliancePolicy","displayName":"Windows"}',
   "ConditionalAccess/Block legacy authentication.json": '{"displayName":"Block legacy authentication"}',
   "DynamicGroups/OS-Groups.json": '{"groups":[{"displayName":"A","description":"a"},{"displayName":"B","description":"b"}]}',
