@@ -132,7 +132,9 @@
     "Enrollment/Windows-Self-Deploy-Autopilot-Profile.json"
   ],
   "notification": [
-    "Notifications/First-Warning.json"
+    "Notifications/Final-Warning.json",
+    "Notifications/First-Warning.json",
+    "Notifications/Second-Warning.json"
   ],
   "appleUpdates": [
     "AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json",

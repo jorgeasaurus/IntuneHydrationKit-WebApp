@@ -88,12 +88,12 @@ test.describe("Template files", () => {
   });
 
   test("serves Notification JSON files", async ({ page }) => {
-    const resp = await page.request.get(
-      "/IntuneTemplates/Notifications/First-Warning.json"
-    );
-    expect(resp.ok()).toBe(true);
-    const data = await resp.json();
-    expect(data).toHaveProperty("displayName");
+    for (const file of ["First-Warning.json", "Second-Warning.json", "Final-Warning.json"]) {
+      const resp = await page.request.get(`/IntuneTemplates/Notifications/${file}`);
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty("displayName");
+    }
   });
 
   test("serves StaticGroups JSON files", async ({ page }) => {
