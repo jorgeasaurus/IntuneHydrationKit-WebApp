@@ -151,6 +151,8 @@ export function ReviewConfirm(): React.JSX.Element {
   const estimatedObjects = getEstimatedTaskCount(state.selectedTargets, state.categorySelections);
   const showConditionalAccessReminder =
     state.operationMode === "create" && state.selectedTargets.includes("conditionalAccess");
+  const showCloudPkiReminder =
+    state.operationMode === "create" && state.selectedTargets.includes("cloudPki");
 
   return (
     <Card className="data-card rounded-2xl border bg-card/90 backdrop-blur">
@@ -299,6 +301,18 @@ export function ReviewConfirm(): React.JSX.Element {
                 <AlertDescription>
                   The run can create Conditional Access templates, but you should review and enable those policies
                   manually after verification.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {showCloudPkiReminder && (
+              <Alert className="border-amber-500/60 bg-card/95 text-card-foreground shadow-lg shadow-slate-950/15 [&>svg]:text-amber-400">
+                <AlertTriangle className="size-4" />
+                <AlertTitle>Cloud PKI certification authority notice</AlertTitle>
+                <AlertDescription>
+                  On a licensed tenant, Cloud PKI creates root and issuing certification authorities that require
+                  manual revocation in the Intune admin center (Tenant administration &gt; Cloud PKI) before they can
+                  be deleted. Delete mode never pauses or revokes CAs.
                 </AlertDescription>
               </Alert>
             )}

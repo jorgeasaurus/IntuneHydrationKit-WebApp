@@ -85,6 +85,7 @@ export const TASK_CATEGORIES = [
   "remediations",
   "maintenanceWindows",
   "windowsUpdates",
+  "cloudPki",
 ] as const;
 
 export type TaskCategory = (typeof TASK_CATEGORIES)[number];
@@ -325,6 +326,7 @@ export interface CategorySelections {
   remediations?: CategorySelection;
   maintenanceWindows?: CategorySelection;
   windowsUpdates?: CategorySelection;
+  cloudPki?: CategorySelection;
 }
 
 export interface WizardState {

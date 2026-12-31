@@ -10,6 +10,7 @@ export const GRAPH_COLLECTIONS = [
   "/deviceManagement/deviceComplianceScripts",
   "/deviceManagement/configurationPolicies",
   "/deviceManagement/deviceConfigurations",
+  "/deviceManagement/cloudCertificationAuthority",
   "/deviceManagement/groupPolicyConfigurations",
   "/deviceManagement/intents",
   "/deviceManagement/windowsDriverUpdateProfiles",

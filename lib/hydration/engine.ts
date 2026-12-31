@@ -26,6 +26,11 @@ import { getIntuneGroups } from "@/lib/graph/groups";
 import { getAllFilters } from "@/lib/graph/filters";
 import { getAllAppProtectionPolicies } from "@/lib/graph/appProtection";
 import { getAllNotificationTemplates } from "@/lib/graph/notifications";
+import { checkLicenses } from "@/lib/graph/prerequisites";
+import {
+  CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT,
+  isCloudPkiCaKind,
+} from "@/lib/templates/cloudPkiTypes";
 import { getCachedTemplates, BaselinePolicy } from "@/lib/templates/loader";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { recordCreatedObject } from "./createdObject";
@@ -33,7 +38,7 @@ import { getGraphErrorInfo, setTaskGraphError } from "./graphError";
 import { executeTasksInBatches, isBatchableCategory } from "./batchExecutor";
 import { executeDeletesInParallel } from "./parallelDelete";
 import { isComplianceScriptTask } from "./deleteResolver";
-import { emitStatus, getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
+import { emitStatus, findCloudPkiTemplate, getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
 import { ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { RUN_CANCELLED_MESSAGE, isRunCancelledError } from "@/lib/utils/retry";
 import { getImportPrefix, isRunVisibleName, isStrictPrefix } from "@/lib/utils/hydrationMarker";
@@ -56,9 +61,17 @@ import {
   WINDOWS_QUALITY_UPDATE_POLICIES_ENDPOINT,
   executeWindowsUpdateTask,
 } from "./taskExecutors/windowsUpdateTask";
+import { executeCloudPkiTask } from "./taskExecutors/cloudPkiTask";
 import { getExistingSkipReason } from "./updateResolver";
 
 const TASK_DELAY_MS = 2000;
+
+function isCloudPkiCaTask(task: HydrationTask): boolean {
+  if (task.category !== "cloudPki") return false;
+  const template = findCloudPkiTemplate(task);
+  // Fail closed for an unknown Cloud PKI template so CA deletes are not skipped silently.
+  return !template || isCloudPkiCaKind(template._cloudPkiKind);
+}
 
 /**
  * Tenant caches to prefetch, with the task categories that need each cache.
@@ -67,8 +80,12 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   key: TenantCacheKey;
   categories: TaskCategory[];
   load: (client: GraphClient) => Promise<unknown[]>;
-  /** A license-gated list that Graph rejects without the license: it is not read at all. */
-  isUnlicensed?: (context: ExecutionContext) => boolean;
+  /** A license-gated or scope-gated list that should not be read in this run. */
+  isUnlicensed?: (
+    context: ExecutionContext,
+    taskCategories?: ReadonlySet<TaskCategory>,
+    tasks?: readonly HydrationTask[]
+  ) => boolean;
 }> = [
   { key: "cachedIntuneGroups", categories: ["groups"], load: getIntuneGroups },
   { key: "cachedFilters", categories: ["filters"], load: getAllFilters },
@@ -102,8 +119,31 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   },
   {
     key: "cachedDeviceConfigurations",
-    categories: ["baseline", "cisBaseline"],
+    categories: ["baseline", "cisBaseline", "cloudPki"],
     load: (client) => client.getCollection("/deviceManagement/deviceConfigurations?$select=id,displayName,description"),
+    // Skip reading device configurations when only Cloud PKI needs them on an unlicensed create run.
+    isUnlicensed: (context, taskCategories) =>
+      context.operationMode === "create" &&
+      context.hasCloudPkiLicense !== true &&
+      taskCategories !== undefined &&
+      !taskCategories.has("baseline") &&
+      !taskCategories.has("cisBaseline"),
+  },
+  {
+    key: "cachedCloudCertificationAuthorities",
+    categories: ["cloudPki"],
+    load: (client) => client.getCollection(CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT),
+    // Create requires the Cloud PKI license (fail closed). Platform-scoped deletes (profile tasks
+    // only, no CA tasks) leave the shared CAs untouched and never list cloudCertificationAuthority.
+    isUnlicensed: (context, _taskCategories, tasks) => {
+      if (context.operationMode === "create") {
+        return context.hasCloudPkiLicense !== true;
+      }
+      if (tasks && !tasks.some(isCloudPkiCaTask)) {
+        return true;
+      }
+      return false;
+    },
   },
   {
     key: "cachedGroupPolicyConfigurations",
@@ -327,6 +367,9 @@ async function executeTask(
       case "windowsUpdates":
         result = await executeWindowsUpdateTask(task, context);
         break;
+      case "cloudPki":
+        result = await executeCloudPkiTask(task, context);
+        break;
       default:
         result = {
           task,
@@ -520,12 +563,29 @@ async function runTasks(
   const batchConfig = getBatchConfig();
   const hasBaselineTasks = taskCategories.has("baseline");
 
+  // Cloud PKI creates fail closed on licensing because a CA cannot be deleted without revocation.
+  // When the caller did not supply a license verdict, verify subscribed SKUs before prefetching.
+  if (
+    taskCategories.has("cloudPki") &&
+    context.operationMode === "create" &&
+    context.hasCloudPkiLicense === undefined
+  ) {
+    try {
+      const licenses = await checkLicenses(context.client);
+      context.hasCloudPkiLicense = licenses.hasCloudPkiLicense;
+    } catch (error) {
+      if (isRunCancelledError(error) && (await stopForExecutionControl())) return results;
+      context.hasCloudPkiLicense = false;
+      context.cloudPkiLicenseError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   for (const prefetch of TENANT_CACHE_PREFETCHES) {
     if (await stopForExecutionControl()) return results;
     if (
       context[prefetch.key] ||
       !prefetch.categories.some((category) => taskCategories.has(category)) ||
-      prefetch.isUnlicensed?.(context)
+      prefetch.isUnlicensed?.(context, taskCategories, tasks)
     ) {
       continue;
     }
@@ -545,13 +605,27 @@ async function runTasks(
       if (errorStatus !== undefined) {
         context.prefetchErrorStatuses = { ...context.prefetchErrorStatuses, [prefetch.key]: errorStatus };
       }
-      emitStatus(
-        context,
-        `Failed to query existing ${label}: ${reason}. Tasks that need this list will fail and will not create objects.`,
-        "error",
-        "prefetch"
-      );
-      console.error(`[Execute Tasks] Failed to pre-fetch ${label}:`, error);
+      const isExpectedUnlicensedCloudPkiDelete =
+        prefetch.key === "cachedCloudCertificationAuthorities" &&
+        context.operationMode === "delete" &&
+        context.hasCloudPkiLicense === false &&
+        !context.cloudPkiLicenseError;
+      if (isExpectedUnlicensedCloudPkiDelete) {
+        emitStatus(
+          context,
+          "Cloud PKI license is missing; Cloud PKI CA deletion will be skipped.",
+          "info",
+          "prefetch"
+        );
+      } else {
+        emitStatus(
+          context,
+          `Failed to query existing ${label}: ${reason}. Tasks that need this list will fail and will not create objects.`,
+          "error",
+          "prefetch"
+        );
+        console.error(`[Execute Tasks] Failed to pre-fetch ${label}:`, error);
+      }
     }
   }
 

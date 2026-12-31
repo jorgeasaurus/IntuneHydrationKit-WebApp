@@ -86,6 +86,8 @@ describe("graph/prerequisites", () => {
       "SPE_E3",
       "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
     ]);
+    expect(result.hasCloudPkiLicense).toBe(false);
+    expect(result.cloudPkiServicePlans).toEqual([]);
     expect(getCollection).toHaveBeenCalledWith(
       "/subscribedSkus?$select=skuId,skuPartNumber,capabilityStatus,servicePlans",
       "beta"
@@ -106,6 +108,22 @@ describe("graph/prerequisites", () => {
     // Entra ID P1 and Intune Plan 1 do not include Windows Enterprise rights.
     expect(result.hasWindowsRemediationLicense).toBe(false);
     expect(result.hasWindowsAutopatchLicense).toBe(false);
+    expect(result.hasCloudPkiLicense).toBe(false);
+  });
+
+  it("detects Microsoft Cloud PKI license from CLOUD_PKI service plan only", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const licensed = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["INTUNE_A", "CLOUD_PKI"])]),
+    } as unknown as GraphClient);
+    expect(licensed.hasCloudPkiLicense).toBe(true);
+    expect(licensed.cloudPkiServicePlans).toEqual(["CLOUD_PKI"]);
+
+    const unlicensed = await checkLicenses({
+      getCollection: vi.fn().mockResolvedValue([makeSku(["INTUNE_A", "AAD_PREMIUM"])]),
+    } as unknown as GraphClient);
+    expect(unlicensed.hasCloudPkiLicense).toBe(false);
+    expect(unlicensed.cloudPkiServicePlans).toEqual([]);
   });
 
   it("treats Microsoft 365 Business Premium as a Windows Autopatch license but not Intune Plan 1 alone", async () => {
@@ -211,6 +229,7 @@ describe("graph/prerequisites", () => {
       "No Windows Driver Update compatible license found (Windows E3/E5, Microsoft 365 E3/E5, etc.). Windows Driver Update profiles will be skipped during creation.",
       "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
       "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation.",
+      "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation.",
     ]);
   });
 
@@ -232,6 +251,7 @@ describe("graph/prerequisites", () => {
       "No Windows Driver Update compatible license found (Windows E3/E5, Microsoft 365 E3/E5, etc.). Windows Driver Update profiles will be skipped during creation.",
       "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation.",
       "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation.",
+      "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation.",
     ]);
   });
 

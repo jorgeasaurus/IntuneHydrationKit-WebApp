@@ -141,6 +141,25 @@ vi.mock('@/lib/templates/loader', () => ({
       _windowsUpdateFilePath: 'WindowsUpdates/Windows-Quality-Update-Hotpatch.json',
     },
   ]),
+  fetchCloudPkiTemplates: vi.fn().mockResolvedValue([
+    {
+      '@odata.type': '#microsoft.graph.cloudCertificationAuthority',
+      displayName: '[IHD] Cloud PKI Root CA',
+      description: 'Cloud PKI root CA. Imported by Intune Hydration Kit',
+      cloudCertificationAuthorityType: 'rootCertificationAuthority',
+      _cloudPkiFilePath: 'Certificates/CloudPKI/Cloud-PKI-Root-CA.json',
+      _cloudPkiFolder: 'CloudPKI',
+      _cloudPkiKind: 'RootCA',
+    },
+    {
+      '@odata.type': '#microsoft.graph.windows81SCEPCertificateProfile',
+      displayName: '[IHD] Windows - Cloud PKI SCEP User Certificate',
+      description: 'Windows SCEP user cert. Imported by Intune Hydration Kit',
+      _cloudPkiFilePath: 'Certificates/Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json',
+      _cloudPkiFolder: 'Windows',
+      _cloudPkiKind: 'Scep',
+    },
+  ]),
   fetchAppleUpdatePolicies: vi.fn().mockResolvedValue([
     {
       name: '[IHD] iOS - Software Update - DDM Enforce Latest Version',
@@ -202,8 +221,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 16 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(36)
+    // 18 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(38)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -272,6 +291,20 @@ describe('template catalog', () => {
       sourcePath: 'WindowsUpdates/Windows-Quality-Update-Hotpatch.json',
     })
     expect(catalog.categories.find((category) => category.id === 'windowsUpdates')?.count).toBe(2)
+
+    expect(catalog.items.find((item) => item.itemType === 'Cloud PKI Root CA')).toMatchObject({
+      category: 'cloudPki',
+      displayName: '[IHD] Cloud PKI Root CA',
+      platform: undefined,
+      sourcePath: 'Certificates/CloudPKI/Cloud-PKI-Root-CA.json',
+    })
+    expect(catalog.items.find((item) => item.itemType === 'SCEP Certificate Profile')).toMatchObject({
+      category: 'cloudPki',
+      displayName: '[IHD] Windows - Cloud PKI SCEP User Certificate',
+      platform: 'Windows',
+      sourcePath: 'Certificates/Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'cloudPki')?.count).toBe(2)
 
     const allWin32Items = catalog.items.filter((item) => item.category === 'win32Apps')
     const catalogApps = allWin32Items.filter((item) => item.subcategory === 'WinGet catalog app')

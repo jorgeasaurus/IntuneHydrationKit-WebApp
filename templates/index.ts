@@ -108,6 +108,13 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.windowsUpdates.length,
     icon: "RefreshCw",
   },
+  cloudPki: {
+    displayName: "Cloud PKI Certificates",
+    description:
+      "Microsoft Cloud PKI root and issuing CA with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android (requires Cloud PKI license)",
+    count: templateCatalog.cloudPki.length,
+    icon: "ShieldCheck",
+  },
 } as const;
 
 interface CISCategoryMetadata {

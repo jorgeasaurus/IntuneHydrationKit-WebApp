@@ -144,6 +144,9 @@ describe("local report comparison", () => {
       ["WindowsFeatureUpdateProfile", "windowsUpdates"],
       ["WindowsQualityUpdatePolicy", "windowsUpdates"],
       ["WindowsUpdatePolicy", "windowsUpdates"],
+      ["CloudPkiCertificationAuthority", "cloudPki"],
+      ["TrustedCertificateProfile", "cloudPki"],
+      ["ScepCertificateProfile", "cloudPki"],
     ];
     const tasks: HydrationTask[] = categories.map(([type, category], index) => ({
       id: String(index), category, operation: "create", status: "success", itemName: `Example ${type}`,

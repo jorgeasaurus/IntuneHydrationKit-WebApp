@@ -74,6 +74,7 @@ function buildCategorySelections({
       case "remediations":
       case "maintenanceWindows":
       case "windowsUpdates":
+      case "cloudPki":
         selections[target] = {
           selectedItems: Array.from(selectedItems[target] || []),
         };

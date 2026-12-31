@@ -15,6 +15,7 @@ export const TASK_CATEGORY_LABELS: Record<TaskCategory, string> = {
   remediations: "Windows Remediations",
   maintenanceWindows: "Windows Maintenance Windows",
   windowsUpdates: "Windows Updates",
+  cloudPki: "Cloud PKI Certificates",
 };
 
 export function getTaskCategoryLabel(category: string): string {

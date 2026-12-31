@@ -46,7 +46,7 @@ export function assertActiveAccountMatches(
  * gesture (for example the execution engine) gets an InteractionRequiredError. The caller must
  * stop sending requests and ask the user to sign in again.
  */
-export async function getAccessToken(): Promise<string> {
+export async function getAccessToken(extraScopes?: readonly string[]): Promise<string> {
   const account = getActiveAccount();
 
   if (!account) {
@@ -54,10 +54,13 @@ export async function getAccessToken(): Promise<string> {
   }
 
   const authority = getAuthorityUrl(account.tenantId);
+  const tokenRequest = extraScopes?.length
+    ? { ...loginRequest, scopes: [...new Set([...loginRequest.scopes, ...extraScopes])] }
+    : loginRequest;
 
   try {
     const response = await msalInstance.acquireTokenSilent({
-      ...loginRequest,
+      ...tokenRequest,
       account,
       authority,
     });
@@ -66,7 +69,7 @@ export async function getAccessToken(): Promise<string> {
     if (error instanceof InteractionRequiredAuthError || error instanceof BrowserAuthError) {
       try {
         const response = await msalInstance.acquireTokenPopup({
-          ...loginRequest,
+          ...tokenRequest,
           account,
           loginHint: account.username,
           authority,

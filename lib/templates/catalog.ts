@@ -15,6 +15,7 @@ import {
   fetchOIBManifest,
   fetchRemediationTemplates,
   fetchWindowsUpdatePolicies,
+  fetchCloudPkiTemplates,
   fetchStaticGroups,
   CISBaselineManifestFile,
   OIBManifestFile,
@@ -155,6 +156,13 @@ const CATEGORY_METADATA: Record<
       "Hotpatch needs Windows 11 Enterprise 24H2 or later with virtualization-based security (VBS) running. " +
       "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3).",
   },
+  cloudPki: {
+    label: "Cloud PKI Certificates",
+    description:
+      "Microsoft Cloud PKI root and issuing certification authorities with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android Enterprise fully managed. " +
+      "CA and trusted certificate references are resolved at runtime with no stored private keys or secrets. " +
+      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on or Microsoft 365 E5).",
+  },
 };
 
 /**
@@ -196,6 +204,21 @@ const OIB_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
 const APPLE_UPDATE_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
   macOS: "macOS",
   iOS: "iOS/iPadOS",
+};
+
+/** Platform folder names of the Cloud PKI templates mapped to canonical labels. */
+const CLOUD_PKI_FOLDER_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
+  Windows: "Windows",
+  macOS: "macOS",
+  iOS: "iOS/iPadOS",
+  Android: "Android",
+};
+
+const CLOUD_PKI_KIND_LABELS: Record<string, string> = {
+  RootCA: "Cloud PKI Root CA",
+  IssuingCA: "Cloud PKI Issuing CA",
+  TrustedRoot: "Trusted Certificate Profile",
+  Scep: "SCEP Certificate Profile",
 };
 
 function inlinePayloadSource(payload: unknown): InlinePayloadSource {
@@ -357,6 +380,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     remediationTemplates,
     maintenanceWindowPolicies,
     windowsUpdatePolicies,
+    cloudPkiTemplates,
   ] = await Promise.all([
     fetchDynamicGroups(),
     fetchStaticGroups(),
@@ -372,6 +396,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchRemediationTemplates(),
     fetchMaintenanceWindowPolicies(),
     fetchWindowsUpdatePolicies(),
+    fetchCloudPkiTemplates(),
   ]);
 
   const oibSourceLabels: Record<string, string> = Object.fromEntries(
@@ -622,6 +647,21 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: inlinePayloadSource(policy),
   }));
 
+  const cloudPkiItems: TemplateDocumentationItemDraft[] = cloudPkiTemplates.map((template) => ({
+    id: createItemId("cloudPki", template._cloudPkiFilePath),
+    category: "cloudPki",
+    categoryLabel: CATEGORY_METADATA.cloudPki.label,
+    displayName: template.displayName,
+    description: normalizeDescription(
+      template.description,
+      "Cloud PKI certificate template imported by Intune Hydration Kit."
+    ),
+    platform: CLOUD_PKI_FOLDER_PLATFORM_LABELS[template._cloudPkiFolder],
+    itemType: CLOUD_PKI_KIND_LABELS[template._cloudPkiKind] ?? "Cloud PKI Certificate",
+    sourcePath: template._cloudPkiFilePath,
+    payloadSource: inlinePayloadSource(template),
+  }));
+
   const items = assignTemplateSlugs(sortItems([
     ...groupItems,
     ...filterItems,
@@ -637,6 +677,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...remediationItems,
     ...maintenanceWindowItems,
     ...windowsUpdateItems,
+    ...cloudPkiItems,
   ]));
 
   const categories = TEMPLATE_DOCUMENTATION_CATEGORY_ORDER.map((category) =>

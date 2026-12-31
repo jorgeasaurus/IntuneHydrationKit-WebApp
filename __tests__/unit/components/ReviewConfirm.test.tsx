@@ -315,4 +315,21 @@ describe('ReviewConfirm', () => {
     await user.click(startButton)
     expect(setUpdateExisting).toHaveBeenCalledWith(true)
   })
+
+  it('shows the Cloud PKI revocation notice on create runs when cloudPki is selected', () => {
+    useWizardState.mockReturnValue({
+      state: createState({
+        operationMode: 'create',
+        selectedTargets: ['cloudPki'],
+      }),
+      setConfirmed,
+      setUpdateExisting,
+      previousStep
+    })
+
+    renderReviewConfirm()
+
+    expect(screen.getByText('Cloud PKI certification authority notice')).toBeInTheDocument()
+    expect(screen.getByText(/Delete mode never pauses or revokes CAs/i)).toBeInTheDocument()
+  })
 })

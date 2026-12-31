@@ -2,6 +2,7 @@ import { assertActiveAccountMatches, getAccessToken as getMsalAccessToken } from
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
 import { hasHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 import { GraphResponse } from "@/types/graph";
+import { CLOUD_PKI_GRAPH_SCOPES } from "@/types/prerequisites";
 import {
   MAX_RETRIES,
   RetryWait,
@@ -231,11 +232,25 @@ export class GraphClient {
    * Get the access token that the client sends: from the token provider, or from MSAL
    * after the active account is checked against the expected account.
    */
-  async getAccessToken(): Promise<string> {
+  async getAccessToken(extraScopes?: readonly string[]): Promise<string> {
     const options = this.options;
     if (options && "getToken" in options) return options.getToken();
     if (options) assertActiveAccountMatches(options.tenantId, options.homeAccountId);
-    return getMsalAccessToken();
+    return extraScopes?.length ? getMsalAccessToken(extraScopes) : getMsalAccessToken();
+  }
+
+  /**
+   * Additional Graph scopes required only for specific workload endpoints.
+   * Cloud PKI certification authority endpoints require DeviceManagementCloudCA.ReadWrite.All.
+   */
+  private extraScopesForUrl(url: string): readonly string[] | undefined {
+    const base = `${this.baseUrl}/`;
+    if (!url.startsWith(base)) return undefined;
+    const pathname = url.slice(base.length).split(/[?#]/, 1)[0];
+    if (/^(?:v1\.0|beta)\/deviceManagement\/cloudCertificationAuthority(?:\/|$)/i.test(pathname)) {
+      return CLOUD_PKI_GRAPH_SCOPES;
+    }
+    return undefined;
   }
 
   /**
@@ -243,10 +258,10 @@ export class GraphClient {
    * When the token cannot be acquired during a run, the run decides what to do.
    * No request was sent at that point, so the same request can be sent after recovery.
    */
-  private async getHeaders(): Promise<HeadersInit> {
+  private async getHeaders(extraScopes?: readonly string[]): Promise<HeadersInit> {
     for (;;) {
       try {
-        const token = await this.getAccessToken();
+        const token = await this.getAccessToken(extraScopes);
         return {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -339,7 +354,7 @@ export class GraphClient {
   }
 
   private async fetchJsonOnce<T>(url: string, init: RequestInit): Promise<T> {
-    const headers = await this.getHeaders();
+    const headers = await this.getHeaders(this.extraScopesForUrl(url));
     const response = await fetch(url, {
       ...init,
       signal: init.signal ?? AbortSignal.timeout(GRAPH_REQUEST_TIMEOUT_MS),
@@ -588,7 +603,7 @@ export class GraphClient {
     try {
       return await retryWithBackoff(
         async () => {
-          const headers = await this.getHeaders();
+          const headers = await this.getHeaders(this.extraScopesForUrl(url));
           const response = await fetch(url, {
             method: "DELETE",
             headers: { ...headers, Prefer: "return=minimal" },

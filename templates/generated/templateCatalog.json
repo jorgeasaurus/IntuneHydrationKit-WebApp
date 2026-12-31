@@ -159,6 +159,22 @@
     "WindowsUpdates/Windows-Quality-Update-Hotpatch.json",
     "WindowsUpdates/Windows-Quality-Update-Standard.json"
   ],
+  "cloudPki": [
+    "Certificates/Android/Android-Enterprise-Fully-Managed-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/Android/Android-Enterprise-Fully-Managed-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/Android/Android-Enterprise-Fully-Managed-Cloud-PKI-Trusted-Root.json",
+    "Certificates/CloudPKI/Cloud-PKI-Issuing-CA.json",
+    "Certificates/CloudPKI/Cloud-PKI-Root-CA.json",
+    "Certificates/Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/Windows/Windows-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/Windows/Windows-Cloud-PKI-Trusted-Root.json",
+    "Certificates/iOS/iOS-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/iOS/iOS-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/iOS/iOS-Cloud-PKI-Trusted-Root.json",
+    "Certificates/macOS/macOS-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/macOS/macOS-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/macOS/macOS-Cloud-PKI-Trusted-Root.json"
+  ],
   "cisBaseline": {
     "totalFiles": 724,
     "categories": [

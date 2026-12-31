@@ -17,6 +17,7 @@ import {
   WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
   WINDOWS_REMEDIATION_SERVICE_PLANS,
   WINDOWS_AUTOPATCH_SERVICE_PLANS,
+  CLOUD_PKI_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
@@ -122,6 +123,12 @@ export async function checkLicenses(
   );
   const hasWindowsAutopatchLicense = windowsAutopatchServicePlans.length > 0;
 
+  // Check for Microsoft Cloud PKI licenses (Cloud PKI add-on or Microsoft 365 E5)
+  const cloudPkiServicePlans = [...allServicePlanNames].filter((name) =>
+    CLOUD_PKI_SERVICE_PLANS.includes(name as never)
+  );
+  const hasCloudPkiLicense = cloudPkiServicePlans.length > 0;
+
   console.log(
     `[Prerequisites] Intune license: ${hasIntuneLicense ? "✓" : "✗"} (${intuneServicePlans.length} plans)`
   );
@@ -140,6 +147,9 @@ export async function checkLicenses(
   console.log(
     `[Prerequisites] Windows Autopatch license: ${hasWindowsAutopatchLicense ? "found" : "not found"} (${windowsAutopatchServicePlans.length} plans)`
   );
+  console.log(
+    `[Prerequisites] Microsoft Cloud PKI license: ${hasCloudPkiLicense ? "found" : "not found"} (${cloudPkiServicePlans.length} plans)`
+  );
 
   return {
     hasIntuneLicense,
@@ -148,12 +158,14 @@ export async function checkLicenses(
     hasWindowsDriverUpdateLicense,
     hasWindowsRemediationLicense,
     hasWindowsAutopatchLicense,
+    hasCloudPkiLicense,
     intuneServicePlans,
     conditionalAccessServicePlans,
     premiumP2ServicePlans,
     windowsDriverUpdateServicePlans,
     windowsRemediationServicePlans,
     windowsAutopatchServicePlans,
+    cloudPkiServicePlans,
     allSkus: skus,
   };
 }
@@ -317,6 +329,12 @@ export async function validatePrerequisites(
       if (!result.licenses.hasWindowsAutopatchLicense) {
         result.warnings.push(
           "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasCloudPkiLicense) {
+        result.warnings.push(
+          "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation."
         );
       }
     } catch (error) {

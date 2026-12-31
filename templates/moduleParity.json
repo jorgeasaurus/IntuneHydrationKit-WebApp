@@ -13,7 +13,8 @@
     "appleUpdates": ["appleUpdates"],
     "remediations": ["remediations"],
     "maintenanceWindows": ["maintenanceWindows"],
-    "windowsUpdates": ["windowsUpdates"]
+    "windowsUpdates": ["windowsUpdates"],
+    "cloudPki": ["cloudPki"]
   },
   "intentionalDifferences": {
     "moduleOnlyImportKeys": [],

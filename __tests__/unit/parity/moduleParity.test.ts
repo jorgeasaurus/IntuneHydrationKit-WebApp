@@ -8,11 +8,13 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { REQUIRED_SCOPES } from "@/lib/auth/msalConfig";
+import { CLOUD_PKI_SCOPES, REQUIRED_SCOPES } from "@/lib/auth/msalConfig";
 import moduleContract from "@/templates/generated/moduleContract.json";
 import moduleParity from "@/templates/moduleParity.json";
 import { TASK_CATEGORIES } from "@/types/hydration";
 import {
+  CLOUD_PKI_GRAPH_SCOPES,
+  CLOUD_PKI_SERVICE_PLANS,
   CONDITIONAL_ACCESS_SERVICE_PLANS,
   INTUNE_SERVICE_PLANS,
   PREMIUM_P2_SERVICE_PLANS,
@@ -84,6 +86,12 @@ describe("Graph scopes", () => {
       sorted(scopes),
       `${name} differs from the module (Get-HydrationGraphScopes at the pinned commit). ${FIX}`
     ).toEqual(expected);
+  });
+
+  it("keeps DeviceManagementCloudCA.ReadWrite.All as a Cloud PKI workload-only scope", () => {
+    expect(CLOUD_PKI_SCOPES).toEqual(["DeviceManagementCloudCA.ReadWrite.All"]);
+    expect(CLOUD_PKI_GRAPH_SCOPES).toEqual(["DeviceManagementCloudCA.ReadWrite.All"]);
+    expect(REQUIRED_SCOPES).not.toContain("DeviceManagementCloudCA.ReadWrite.All");
   });
 });
 
@@ -253,5 +261,11 @@ describe("license service plan parity with the PowerShell module", () => {
   it("keeps Entra ID P1 and P2 in Conditional Access service plans", () => {
     expect(CONDITIONAL_ACCESS_SERVICE_PLANS).toContain("AAD_PREMIUM");
     expect(CONDITIONAL_ACCESS_SERVICE_PLANS).toContain("AAD_PREMIUM_P2");
+  });
+
+  it("matches Test-HydrationCloudPkiLicense.ps1 Cloud PKI service plans", () => {
+    expect(sorted(CLOUD_PKI_SERVICE_PLANS)).toEqual(["CLOUD_PKI"]);
+    expect(CLOUD_PKI_SERVICE_PLANS).not.toContain("INTUNE_A");
+    expect(CLOUD_PKI_SERVICE_PLANS).not.toContain("AAD_PREMIUM");
   });
 });
