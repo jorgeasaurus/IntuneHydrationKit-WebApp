@@ -8,14 +8,18 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createGraphClient } from "@/lib/graph/client";
 import { createCompliancePolicy } from "@/lib/graph/compliance";
 import { executeTasks } from "@/lib/hydration/engine";
 import { buildTaskQueueAsync } from "@/lib/hydration/taskQueue";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import { clearCategoryCache, fetchCompliancePolicies } from "@/lib/templates/loader";
-import { IMPORT_PREFIX, configureImportPrefix } from "@/lib/utils/hydrationMarker";
+import { installPublicFileFetch } from "@/lib/templates/serverCatalog";
+import { HYDRATION_MARKER, IMPORT_PREFIX, configureImportPrefix } from "@/lib/utils/hydrationMarker";
+import { createFakeGraphTenant } from "@/scripts/smoke/fakeGraph";
 import templateCatalog from "@/templates/generated/templateCatalog.json";
 import type { CompliancePolicy } from "@/types/graph";
+import type { HydrationTask, OperationMode } from "@/types/hydration";
 
 const FILE = "Compliance/macOS-Custom-Compliance.json";
 const SCRIPTS = "/deviceManagement/deviceComplianceScripts";
@@ -152,5 +156,68 @@ describe("macOS Custom Compliance template", () => {
 
     expect(names).toContain(`[smokeweb] ${SCRIPT_NAME}`);
     expect(names.indexOf(`[smokeweb] ${SCRIPT_NAME}`)).toBeGreaterThan(names.indexOf(`[smokeweb] ${POLICY_NAME}`));
+  });
+
+  describe("strict prefix run against a fake tenant", () => {
+    const SMOKE = "[smokeweb] ";
+
+    async function run(operationMode: OperationMode): Promise<HydrationTask[]> {
+      const tasks = await buildTaskQueueAsync(["compliance"], operationMode, {
+        categorySelections: { compliance: { selectedItems: [`${SMOKE}${POLICY_NAME}`] } },
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        let done: { error: unknown } | undefined;
+        executeTasks(tasks, {
+          client: createGraphClient({ getToken: async () => "app-only-token" }),
+          operationMode,
+          isPreview: false,
+          stopOnFirstError: false,
+        }).then(
+          () => (done = { error: undefined }),
+          (error: unknown) => (done = { error })
+        );
+        while (!done) await vi.advanceTimersByTimeAsync(1000);
+        if (done.error) throw done.error;
+      } finally {
+        vi.useRealTimers();
+      }
+      return tasks;
+    }
+
+    it("creates the macOS script and policy, then deletes the policy before its script and leaves a look-alike", async () => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      resets.push(configureImportPrefix({ prefix: SMOKE, strict: true }));
+      const fake = createFakeGraphTenant();
+      const [lookAlike] = fake.seed(SCRIPTS, [{ displayName: `${SMOKE}${SCRIPT_NAME}`, description: "Made by hand" }]);
+      vi.stubGlobal("fetch", fake.fetch);
+      resets.push(installPublicFileFetch());
+      clearCategoryCache("compliance");
+
+      const created = await run("create");
+
+      for (const task of created) expect(task, `${task.itemName}: ${task.error}`).toMatchObject({ status: "success" });
+      const posts = fake.requests.filter((request) => request.method === "POST");
+      expect(posts.map((request) => request.path)).toEqual([SCRIPTS, POLICIES]);
+      expect(posts[0].body).toMatchObject({ displayName: `${SMOKE}${SCRIPT_NAME}`, platform: "macOS" });
+      expect((posts[0].body as { description: string }).description).toContain(HYDRATION_MARKER);
+      const script = fake.objects[SCRIPTS].find((object) => object.id !== lookAlike.id);
+      expect(posts[1].body).toMatchObject({
+        displayName: `${SMOKE}${POLICY_NAME}`,
+        deviceCompliancePolicyScript: { deviceComplianceScriptId: script?.id },
+      });
+      const policyId = fake.objects[POLICIES].find((object) => object.displayName === `${SMOKE}${POLICY_NAME}`)?.id;
+      const requestCount = fake.requests.length;
+
+      const deleted = await run("delete");
+
+      for (const task of deleted) expect(task, `${task.itemName}: ${task.error}`).toMatchObject({ status: "success" });
+      const deletes = fake.requests.slice(requestCount).filter((request) => request.method === "DELETE");
+      expect(deletes.map((request) => request.path.split("/").pop())).toEqual([policyId, script?.id]);
+      expect(fake.objects[SCRIPTS].map((object) => object.id)).toEqual([lookAlike.id]);
+      expect(fake.unhandled).toEqual([]);
+    });
   });
 });

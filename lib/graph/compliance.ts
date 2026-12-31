@@ -117,7 +117,8 @@ async function createDeviceComplianceScript(
     detectionScriptContent: definition.detectionScriptContentBase64,
   };
   // A macOS policy needs a macOS (Bash) script. Windows scripts keep the API default.
-  const platform = definition.platform?.trim() || (policyODataType === MACOS_COMPLIANCE_POLICY_TYPE ? "macOS" : "");
+  const definedPlatform = typeof definition.platform === "string" ? definition.platform.trim() : "";
+  const platform = definedPlatform || (policyODataType === MACOS_COMPLIANCE_POLICY_TYPE ? "macOS" : "");
   if (platform) scriptBody.platform = platform;
 
   // After a lost response, the lookup takes only a script that the create can use as its own.
@@ -223,12 +224,12 @@ export async function createCompliancePolicy(
 
       // Step 3: Update the policy body with resolved values
       const runInterval = policyBody.deviceCompliancePolicyScript.runIntervalInMinutes;
+      const runIntervalMinutes =
+        runInterval === undefined || runInterval === null || String(runInterval).trim() === "" ? NaN : Number(runInterval);
       policyBody.deviceCompliancePolicyScript = {
         deviceComplianceScriptId: scriptId,
         rulesContent: rulesBase64,
-        ...(runInterval !== undefined && runInterval !== null && String(runInterval).trim() !== ""
-          ? { runIntervalInMinutes: Math.round(Number(runInterval)) }
-          : {}),
+        ...(Number.isFinite(runIntervalMinutes) ? { runIntervalInMinutes: Math.round(runIntervalMinutes) } : {}),
       };
 
       // Remove the script definition (internal helper, not part of API)

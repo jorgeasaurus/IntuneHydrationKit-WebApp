@@ -109,6 +109,28 @@ describe("graph/compliance", () => {
     );
   });
 
+  it("omits a non-string platform and a non-numeric run interval", async () => {
+    const getCollection = vi.fn().mockResolvedValue([]);
+    const post = vi.fn().mockResolvedValueOnce({ id: "script-win" }).mockResolvedValueOnce(makePolicy({ id: "created" }));
+    const client = { getCollection, post } as unknown as GraphClient;
+
+    await createCompliancePolicy(
+      client,
+      makePolicy({
+        deviceCompliancePolicyScript: { runIntervalInMinutes: "hourly" },
+        deviceCompliancePolicyScriptDefinition: { platform: 7, detectionScriptContentBase64: "ZGV0ZWN0", rules: { Rules: [] } },
+      })
+    );
+
+    expect(post.mock.calls[0]?.[1]).not.toHaveProperty("platform");
+    expect(post.mock.calls[1]?.[1]).toMatchObject({
+      deviceCompliancePolicyScript: { deviceComplianceScriptId: "script-win", rulesContent: expect.any(String) },
+    });
+    expect((post.mock.calls[1]?.[1] as { deviceCompliancePolicyScript: object }).deviceCompliancePolicyScript).not.toHaveProperty(
+      "runIntervalInMinutes"
+    );
+  });
+
   it("creates a compliance policy without mutating the original payload and cleans invalid script references", async () => {
     const post = vi.fn().mockResolvedValue(makePolicy({ id: "created" }));
     const client = { post } as unknown as GraphClient;
