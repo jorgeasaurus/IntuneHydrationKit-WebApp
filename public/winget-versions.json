@@ -11,9 +11,59 @@
       "manifestPath": "manifests/7/7zip/7zip",
       "versions": [
         {
-          "version": "26.06",
+          "version": "26.07",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-30",
+          "installers": [
+            {
+              "architecture": "arm",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607-arm.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607-arm64.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607-x64.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "wix",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607-x64.msi"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "exe",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607.exe"
+            },
+            {
+              "architecture": "x86",
+              "installerType": "wix",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607.msi"
+            }
+          ]
+        },
+        {
+          "version": "26.06",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-11-07",
           "installers": [
             {
@@ -209,56 +259,6 @@
               "url": "https://www.7-zip.org/a/7z2603.msi"
             }
           ]
-        },
-        {
-          "version": "26.02",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-06-26",
-          "installers": [
-            {
-              "architecture": "arm",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://github.com/ip7z/7zip/releases/download/26.02/7z2602-arm.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://github.com/ip7z/7zip/releases/download/26.02/7z2602-arm64.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://github.com/ip7z/7zip/releases/download/26.02/7z2602-x64.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "wix",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://github.com/ip7z/7zip/releases/download/26.02/7z2602-x64.msi"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "exe",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://github.com/ip7z/7zip/releases/download/26.02/7z2602.exe"
-            },
-            {
-              "architecture": "x86",
-              "installerType": "wix",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://github.com/ip7z/7zip/releases/download/26.02/7z2602.msi"
-            }
-          ]
         }
       ]
     },
@@ -270,9 +270,81 @@
       "manifestPath": "manifests/a/Anysphere/Cursor",
       "versions": [
         {
-          "version": "3.36.19",
+          "version": "3.37.9",
           "latest": true,
           "bestEffort": false,
+          "releaseDate": "2026-12-30",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/7dd8d6c50e5b31703f6680c0f888041fe403ee92/win32/arm64/system-setup/CursorSetup-arm64-3.37.9.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/7dd8d6c50e5b31703f6680c0f888041fe403ee92/win32/arm64/user-setup/CursorUserSetup-arm64-3.37.9.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/7dd8d6c50e5b31703f6680c0f888041fe403ee92/win32/x64/system-setup/CursorSetup-x64-3.37.9.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/7dd8d6c50e5b31703f6680c0f888041fe403ee92/win32/x64/user-setup/CursorUserSetup-x64-3.37.9.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.37.7",
+          "latest": false,
+          "bestEffort": true,
+          "releaseDate": "2026-12-30",
+          "installers": [
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/be9b735cfbfa6dbd3e7a13d4dc8ec8b7f98e3d6e/win32/arm64/system-setup/CursorSetup-arm64-3.37.7.exe"
+            },
+            {
+              "architecture": "arm64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/be9b735cfbfa6dbd3e7a13d4dc8ec8b7f98e3d6e/win32/arm64/user-setup/CursorUserSetup-arm64-3.37.7.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "machine",
+              "url": "https://downloads.cursor.com/production/be9b735cfbfa6dbd3e7a13d4dc8ec8b7f98e3d6e/win32/x64/system-setup/CursorSetup-x64-3.37.7.exe"
+            },
+            {
+              "architecture": "x64",
+              "installerType": "inno",
+              "nestedInstallerType": null,
+              "scope": "user",
+              "url": "https://downloads.cursor.com/production/be9b735cfbfa6dbd3e7a13d4dc8ec8b7f98e3d6e/win32/x64/user-setup/CursorUserSetup-x64-3.37.7.exe"
+            }
+          ]
+        },
+        {
+          "version": "3.36.19",
+          "latest": false,
+          "bestEffort": true,
           "releaseDate": "2026-12-29",
           "installers": [
             {
@@ -374,78 +446,6 @@
               "nestedInstallerType": null,
               "scope": "user",
               "url": "https://downloads.cursor.com/production/8e1f540a5e4b70ab51906d5d002d36fe642e5d47/win32/x64/user-setup/CursorUserSetup-x64-3.36.16.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.36.4",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-23",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/5bc9968f8fd296fb222e9752a5194c9ae05aa76c/win32/arm64/system-setup/CursorSetup-arm64-3.36.4.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/5bc9968f8fd296fb222e9752a5194c9ae05aa76c/win32/arm64/user-setup/CursorUserSetup-arm64-3.36.4.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/5bc9968f8fd296fb222e9752a5194c9ae05aa76c/win32/x64/system-setup/CursorSetup-x64-3.36.4.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/5bc9968f8fd296fb222e9752a5194c9ae05aa76c/win32/x64/user-setup/CursorUserSetup-x64-3.36.4.exe"
-            }
-          ]
-        },
-        {
-          "version": "3.35.19",
-          "latest": false,
-          "bestEffort": true,
-          "releaseDate": "2026-12-21",
-          "installers": [
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/ce2cef4f36f84f4b6763c85bedfaa51fca51ce9c/win32/arm64/system-setup/CursorSetup-arm64-3.35.19.exe"
-            },
-            {
-              "architecture": "arm64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/ce2cef4f36f84f4b6763c85bedfaa51fca51ce9c/win32/arm64/user-setup/CursorUserSetup-arm64-3.35.19.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "machine",
-              "url": "https://downloads.cursor.com/production/ce2cef4f36f84f4b6763c85bedfaa51fca51ce9c/win32/x64/system-setup/CursorSetup-x64-3.35.19.exe"
-            },
-            {
-              "architecture": "x64",
-              "installerType": "inno",
-              "nestedInstallerType": null,
-              "scope": "user",
-              "url": "https://downloads.cursor.com/production/ce2cef4f36f84f4b6763c85bedfaa51fca51ce9c/win32/x64/user-setup/CursorUserSetup-x64-3.35.19.exe"
             }
           ]
         }
