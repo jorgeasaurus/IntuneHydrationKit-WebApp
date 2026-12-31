@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, and Windows maintenance windows | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, and Windows feature updates | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -85,6 +85,12 @@ The app creates every Conditional Access policy in the `disabled` state, includi
 The app imports two Windows remediation script packages (device health scripts): `[IHD] Windows - Disk Cleanup` and `[IHD] Windows - Time Synchronization`. Each package bundles a detection script and a remediation script that run as System in 64-bit PowerShell. The app creates them unassigned, so you can review the scripts and set a schedule under **Devices > Manage devices > Scripts and remediations** before they run on devices (see [Use Remediations](https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations)).
 
 Remediations require Windows Enterprise E3/E5, Windows Education A3/A5, or Windows VDA licensing, standalone or in Microsoft 365. When the pre-flight check finds none of these licenses, or the tenant returns HTTP 403 or 404 for the remediations list, the run skips the templates with a clear reason and creates nothing.
+
+#### Windows feature updates
+
+The app imports two Windows feature update policies: `[IHD] Windows 11 25H2 Feature Update` and `[IHD] Windows 11 26H2 Feature Update`. Each one holds the devices it targets on that Windows 11 version until an administrator changes the policy, unlike an update ring pause, which ends after 35 days. The app creates them unassigned, so you can choose which policy to assign under **Devices > Windows > Windows updates > Feature updates** (see [Configure feature update policies](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy)).
+
+Feature update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5 (including Microsoft 365 E3/E5 and F3), Windows Education A3/A5, Windows VDA E3/E5, or Microsoft 365 Business Premium. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles list.
 
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 

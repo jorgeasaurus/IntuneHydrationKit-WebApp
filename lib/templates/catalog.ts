@@ -14,6 +14,7 @@ import {
   fetchNotificationTemplates,
   fetchOIBManifest,
   fetchRemediationTemplates,
+  fetchWindowsUpdatePolicies,
   fetchStaticGroups,
   CISBaselineManifestFile,
   OIBManifestFile,
@@ -145,6 +146,12 @@ const CATEGORY_METADATA: Record<
     description:
       "Settings Catalog maintenance windows for Windows OS and driver updates. " +
       "Requires Intune Plan 1 and Windows 11, version 24H2 with KB5077181 (build 26100.7840) or later.",
+  },
+  windowsUpdates: {
+    label: "Windows Updates",
+    description:
+      "Windows feature update policies that hold devices on a Windows 11 version until an administrator changes them, created unassigned. " +
+      "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3).",
   },
 };
 
@@ -347,6 +354,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     appleUpdatePolicies,
     remediationTemplates,
     maintenanceWindowPolicies,
+    windowsUpdatePolicies,
   ] = await Promise.all([
     fetchDynamicGroups(),
     fetchStaticGroups(),
@@ -361,6 +369,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchAppleUpdatePolicies(),
     fetchRemediationTemplates(),
     fetchMaintenanceWindowPolicies(),
+    fetchWindowsUpdatePolicies(),
   ]);
 
   const oibSourceLabels: Record<string, string> = Object.fromEntries(
@@ -594,6 +603,21 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: inlinePayloadSource(policy),
   }));
 
+  const windowsUpdateItems: TemplateDocumentationItemDraft[] = windowsUpdatePolicies.map((policy) => ({
+    id: createItemId("windowsUpdates", policy._windowsUpdateFilePath),
+    category: "windowsUpdates",
+    categoryLabel: CATEGORY_METADATA.windowsUpdates.label,
+    displayName: policy.displayName,
+    description: normalizeDescription(
+      policy.description,
+      "Windows feature update policy imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: "Feature Update",
+    sourcePath: policy._windowsUpdateFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
   const items = assignTemplateSlugs(sortItems([
     ...groupItems,
     ...filterItems,
@@ -608,6 +632,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...appleUpdateItems,
     ...remediationItems,
     ...maintenanceWindowItems,
+    ...windowsUpdateItems,
   ]));
 
   const categories = TEMPLATE_DOCUMENTATION_CATEGORY_ORDER.map((category) =>

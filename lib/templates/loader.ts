@@ -664,6 +664,40 @@ export async function fetchRemediationTemplates(report?: TemplateLoadReport): Pr
 }
 
 /**
+ * A Windows update policy template, such as a Windows feature update profile
+ * (/deviceManagement/windowsFeatureUpdateProfiles).
+ */
+export interface WindowsUpdateTemplate {
+  "@odata.type": string;
+  displayName: string;
+  description: string;
+  _windowsUpdateFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Windows update policy templates from local templates. As in
+ * Import-IntuneWindowsUpdatePolicy, a template needs a displayName and an @odata.type.
+ */
+export async function fetchWindowsUpdatePolicies(report?: TemplateLoadReport): Promise<WindowsUpdateTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.windowsUpdates, (data, file) => {
+    const odataType = data["@odata.type"];
+    if (typeof data.displayName !== "string" || !data.displayName.trim() || typeof odataType !== "string" || !odataType) {
+      return [];
+    }
+    return [
+      {
+        ...data,
+        "@odata.type": odataType,
+        displayName: addImportPrefix(data.displayName),
+        description: addHydrationMarker(data.description as string | undefined),
+        _windowsUpdateFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
+/**
  * Fetch the OpenIntuneBaseline manifest
  */
 export async function fetchOIBManifest(): Promise<OIBManifest | null> {

@@ -14,6 +14,7 @@ export const TASK_CATEGORY_LABELS: Record<TaskCategory, string> = {
   appleUpdates: "Apple Software Updates",
   remediations: "Windows Remediations",
   maintenanceWindows: "Windows Maintenance Windows",
+  windowsUpdates: "Windows Updates",
 };
 
 export function getTaskCategoryLabel(category: string): string {

@@ -27,6 +27,7 @@ import {
   fetchAppleUpdatePolicies,
   fetchRemediationTemplates,
   fetchMaintenanceWindowPolicies,
+  fetchWindowsUpdatePolicies,
   fetchBaselinePolicies,
   getCachedTemplates,
   cacheTemplates,
@@ -173,6 +174,8 @@ function getTemplateSource(
       return { cacheKey: category, load: asItems(fetchRemediationTemplates) };
     case "maintenanceWindows":
       return { cacheKey: category, load: asItems(fetchMaintenanceWindowPolicies) };
+    case "windowsUpdates":
+      return { cacheKey: category, load: asItems(fetchWindowsUpdatePolicies) };
     case "cisBaseline": {
       // A policy path selection needs every CIS policy. Without one, load only the selected sub-categories.
       const cisCategories = options?.selectedCISCategories?.length ? options.selectedCISCategories : undefined;

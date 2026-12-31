@@ -114,6 +114,16 @@ test.describe("Template files", () => {
     }
   });
 
+  test("serves Windows feature update JSON files", async ({ page }) => {
+    for (const version of ["25H2", "26H2"]) {
+      const resp = await page.request.get(`/IntuneTemplates/WindowsUpdates/Windows-Feature-Update-${version}.json`);
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty(["@odata.type"], "#microsoft.graph.windowsFeatureUpdateProfile");
+      expect(data).toHaveProperty("featureUpdateVersion", `Windows 11, version ${version}`);
+    }
+  });
+
   test("serves StaticGroups JSON files", async ({ page }) => {
     const resp = await page.request.get(
       "/IntuneTemplates/StaticGroups/Static-Groups.json"

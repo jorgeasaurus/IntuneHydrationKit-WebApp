@@ -141,6 +141,8 @@ describe("local report comparison", () => {
       ["Remediation", "remediations"],
       ["MaintenanceWindowsPolicy", "maintenanceWindows"],
       ["MaintenanceWindows/WINDOWS/IntuneManagement", "maintenanceWindows"],
+      ["WindowsFeatureUpdateProfile", "windowsUpdates"],
+      ["WindowsUpdatePolicy", "windowsUpdates"],
     ];
     const tasks: HydrationTask[] = categories.map(([type, category], index) => ({
       id: String(index), category, operation: "create", status: "success", itemName: `Example ${type}`,

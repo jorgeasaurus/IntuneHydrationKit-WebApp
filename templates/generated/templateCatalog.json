@@ -153,6 +153,10 @@
     "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Monthly Fourth Saturday.json",
     "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json"
   ],
+  "windowsUpdates": [
+    "WindowsUpdates/Windows-Feature-Update-25H2.json",
+    "WindowsUpdates/Windows-Feature-Update-26H2.json"
+  ],
   "cisBaseline": {
     "totalFiles": 724,
     "categories": [

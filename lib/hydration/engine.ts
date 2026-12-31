@@ -51,6 +51,7 @@ import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
 import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
 import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
 import { executeMaintenanceWindowTask } from "./taskExecutors/maintenanceWindowTask";
+import { WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT, executeWindowsUpdateTask } from "./taskExecutors/windowsUpdateTask";
 import { getExistingSkipReason } from "./updateResolver";
 
 const TASK_DELAY_MS = 2000;
@@ -62,6 +63,8 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   key: TenantCacheKey;
   categories: TaskCategory[];
   load: (client: GraphClient) => Promise<unknown[]>;
+  /** A license-gated list that Graph rejects without the license: it is not read at all. */
+  isUnlicensed?: (context: ExecutionContext) => boolean;
 }> = [
   { key: "cachedIntuneGroups", categories: ["groups"], load: getIntuneGroups },
   { key: "cachedFilters", categories: ["filters"], load: getAllFilters },
@@ -112,6 +115,15 @@ export const TENANT_CACHE_PREFETCHES: Array<{
     key: "cachedDeviceHealthScripts",
     categories: ["remediations"],
     load: (client) => client.getCollection(`${DEVICE_HEALTH_SCRIPTS_ENDPOINT}?$select=id,displayName,description`),
+  },
+  {
+    key: "cachedFeatureUpdateProfiles",
+    categories: ["windowsUpdates"],
+    load: (client) =>
+      client.getCollection(`${WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT}?$select=id,displayName,description`),
+    // Graph answers 400, 403, or 404 without a Windows Autopatch entitlement. The tasks skip
+    // with the license reason instead (create) or as a no-op (delete), as in the module.
+    isUnlicensed: (context) => context.hasWindowsAutopatchLicense === false,
   },
 ];
 
@@ -299,6 +311,9 @@ async function executeTask(
         break;
       case "maintenanceWindows":
         result = await executeMaintenanceWindowTask(task, context);
+        break;
+      case "windowsUpdates":
+        result = await executeWindowsUpdateTask(task, context);
         break;
       default:
         result = {
@@ -495,7 +510,11 @@ async function runTasks(
 
   for (const prefetch of TENANT_CACHE_PREFETCHES) {
     if (await stopForExecutionControl()) return results;
-    if (context[prefetch.key] || !prefetch.categories.some((category) => taskCategories.has(category))) {
+    if (
+      context[prefetch.key] ||
+      !prefetch.categories.some((category) => taskCategories.has(category)) ||
+      prefetch.isUnlicensed?.(context)
+    ) {
       continue;
     }
 
