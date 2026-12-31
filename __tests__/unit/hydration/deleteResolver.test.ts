@@ -411,3 +411,89 @@ describe("policy type narrows the caches for baseline deletes", () => {
     expect(resolution).toEqual({ action: "skip", skipKind: "noOp", reason: "Not found in tenant" });
   });
 });
+
+describe("template type narrows the caches for Windows update deletes", () => {
+  const FEATURE_TYPE = "#microsoft.graph.windowsFeatureUpdateProfile";
+  const QUALITY_TYPE = "#microsoft.graph.windowsQualityUpdatePolicy";
+  const NAME = "[IHD] Windows Update";
+
+  function cacheWindowsUpdateTemplate(odataType: string): void {
+    cacheTemplates("windowsUpdates", [
+      { "@odata.type": odataType, displayName: NAME, _windowsUpdateFilePath: "WindowsUpdates/Test.json" },
+    ]);
+  }
+
+  afterEach(() => {
+    clearCategoryCache("windowsUpdates");
+  });
+
+  it.each([
+    [FEATURE_TYPE, "fu-id", "/deviceManagement/windowsFeatureUpdateProfiles/fu-id"],
+    [QUALITY_TYPE, "qu-id", "/deviceManagement/windowsQualityUpdatePolicies/qu-id"],
+  ] as const)("resolves a %s task only to an object of that type", async (odataType, id, url) => {
+    cacheWindowsUpdateTemplate(odataType);
+    const context = createContext({
+      cachedFeatureUpdateProfiles: [{ id: "fu-id", displayName: NAME, description: MARKER }],
+      cachedQualityUpdatePolicies: [{ id: "qu-id", displayName: NAME, description: MARKER }],
+    });
+
+    const resolution = await resolveDeleteTarget(createTask("windowsUpdates", NAME), context);
+
+    expect(resolution).toMatchObject({ action: "delete", target: { id, url } });
+  });
+
+  it.each([
+    [FEATURE_TYPE, "cachedQualityUpdatePolicies"],
+    [QUALITY_TYPE, "cachedFeatureUpdateProfiles"],
+  ] as const)("does not delete a same-named object of the other type for a %s task", async (odataType, otherKey) => {
+    cacheWindowsUpdateTemplate(odataType);
+    const context = createContext({
+      cachedFeatureUpdateProfiles: [],
+      cachedQualityUpdatePolicies: [],
+      [otherKey]: [{ id: "other-id", displayName: NAME, description: MARKER }],
+    } as Partial<ExecutionContext>);
+
+    const resolution = await resolveDeleteTarget(createTask("windowsUpdates", NAME), context);
+
+    expect(resolution).toEqual({ action: "skip", skipKind: "noOp", reason: "Not found in tenant" });
+    expect(context.client.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [FEATURE_TYPE, "cachedFeatureUpdateProfiles", "cachedQualityUpdatePolicies"],
+    [QUALITY_TYPE, "cachedQualityUpdatePolicies", "cachedFeatureUpdateProfiles"],
+  ] as const)("reports a missing %s object as not found when only the other list failed", async (odataType, ownKey, otherKey) => {
+    cacheWindowsUpdateTemplate(odataType);
+    const context = createContext({
+      prefetchErrors: { [otherKey]: "[500] Internal" },
+      [ownKey]: [],
+    } as Partial<ExecutionContext>);
+
+    const resolution = await resolveDeleteTarget(createTask("windowsUpdates", NAME), context);
+
+    expect(resolution).toEqual({ action: "skip", skipKind: "noOp", reason: "Not found in tenant" });
+  });
+
+  it("still fails when the list of the task's own type failed", async () => {
+    cacheWindowsUpdateTemplate(QUALITY_TYPE);
+    const context = createContext({
+      prefetchErrors: { cachedQualityUpdatePolicies: "[500] Internal" },
+      cachedFeatureUpdateProfiles: [],
+    });
+
+    const resolution = await resolveDeleteTarget(createTask("windowsUpdates", NAME), context);
+
+    expect(resolution).toMatchObject({ action: "fail" });
+  });
+
+  it("searches both lists (fail closed) when the template is not known", async () => {
+    const context = createContext({
+      prefetchErrors: { cachedQualityUpdatePolicies: "[500] Internal" },
+      cachedFeatureUpdateProfiles: [],
+    });
+
+    const resolution = await resolveDeleteTarget(createTask("windowsUpdates", NAME), context);
+
+    expect(resolution).toMatchObject({ action: "fail" });
+  });
+});

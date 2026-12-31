@@ -39,6 +39,7 @@ import {
   type NotificationTemplate,
 } from "@/lib/graph/notifications";
 import { getCachedTemplates, type ComplianceTemplate } from "@/lib/templates/loader";
+import { WINDOWS_FEATURE_UPDATE_PROFILE_TYPE, WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { HydrationTask } from "@/types/hydration";
@@ -50,6 +51,7 @@ import {
   findBaselineTemplate,
   findCISBaselineTemplate,
   findExistingByName,
+  findWindowsUpdateTemplate,
   getOIBPolicyType,
   requireTenantCache,
 } from "./utils";
@@ -349,8 +351,18 @@ const POLICY_TYPE_SOURCES: Partial<Record<BaselinePolicyType, DeleteSource[]>> =
 };
 
 /**
- * Caches to search for a task. For a baseline task with a known policy type, only the
- * caches of that type. Otherwise every cache of the category (fail closed: a cache that
+ * Cache to search for each Windows update @odata.type, the one that the create path uses
+ * (windowsUpdateTask.ts). A same-named object of the other type is then not deleted, and a
+ * list of the other type that failed to load does not fail the task.
+ */
+const WINDOWS_UPDATE_TYPE_SOURCES: Record<string, DeleteSource[]> = {
+  [WINDOWS_FEATURE_UPDATE_PROFILE_TYPE]: [SOURCES.featureUpdateProfile],
+  [WINDOWS_QUALITY_UPDATE_POLICY_TYPE]: [SOURCES.qualityUpdatePolicy],
+};
+
+/**
+ * Caches to search for a task. For a baseline or Windows update task with a known policy
+ * type, only the caches of that type. Otherwise every cache of the category (fail closed: a cache that
  * did not load stops a "not found" result).
  */
 function getDeleteSources(task: HydrationTask, context: ExecutionContext): DeleteSource[] | undefined {
@@ -361,6 +373,9 @@ function getDeleteSources(task: HydrationTask, context: ExecutionContext): Delet
   } else if (task.category === "cisBaseline") {
     const template = findCISBaselineTemplate(task);
     policyType = template && detectCISPolicyType(template as Record<string, unknown>);
+  } else if (task.category === "windowsUpdates") {
+    const odataType = findWindowsUpdateTemplate(task)?.["@odata.type"];
+    if (odataType && Object.hasOwn(WINDOWS_UPDATE_TYPE_SOURCES, odataType)) return WINDOWS_UPDATE_TYPE_SOURCES[odataType];
   }
   return (policyType && POLICY_TYPE_SOURCES[policyType]) || CATEGORY_SOURCES[task.category];
 }

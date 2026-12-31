@@ -13,10 +13,10 @@ import { HydrationTask } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
 import { getGraphErrorInfo } from "../graphError";
-import { LICENSE_SKIP_REASONS, findExistingByName, requireTenantCache } from "../utils";
-import { getCachedTemplates, type WindowsUpdateTemplate } from "@/lib/templates/loader";
+import { LICENSE_SKIP_REASONS, findExistingByName, findWindowsUpdateTemplate, requireTenantCache } from "../utils";
+import type { WindowsUpdateTemplate } from "@/lib/templates/loader";
 import { WINDOWS_FEATURE_UPDATE_PROFILE_TYPE, WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
-import { IMPORT_PREFIX, hasHydrationMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
+import { IMPORT_PREFIX, hasHydrationMarker, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 
 export const WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT = "/deviceManagement/windowsFeatureUpdateProfiles";
@@ -59,18 +59,7 @@ function getWindowsUpdateRoute(odataType: string): WindowsUpdateRoute | undefine
   return Object.hasOwn(WINDOWS_UPDATE_ROUTES, odataType) ? WINDOWS_UPDATE_ROUTES[odataType] : undefined;
 }
 
-/**
- * Find the Windows update template of a task, by file path or by name.
- */
-export function findWindowsUpdateTemplate(task: HydrationTask): WindowsUpdateTemplate | undefined {
-  const templates = getCachedTemplates("windowsUpdates") as WindowsUpdateTemplate[] | null;
-  if (!Array.isArray(templates)) return undefined;
-  return templates.find(
-    (template) =>
-      (task.templatePath !== undefined && template._windowsUpdateFilePath === task.templatePath) ||
-      namesMatch(template.displayName, task.itemName)
-  );
-}
+export { findWindowsUpdateTemplate };
 
 /**
  * The create body of a Windows update template: the template without the file field and the

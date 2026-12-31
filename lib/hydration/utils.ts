@@ -11,7 +11,9 @@ import {
   getCachedTemplates,
   type BaselinePolicy,
   type CISBaselinePolicy,
+  type WindowsUpdateTemplate,
 } from "@/lib/templates/loader";
+import { namesMatch } from "@/lib/utils/hydrationMarker";
 import type { ActivityMessage, HydrationTask } from "@/types/hydration";
 import type { CISPolicyType, ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { markTaskSkipped } from "./taskTransitions";
@@ -88,6 +90,19 @@ export function findBaselineTemplate(task: HydrationTask, context: ExecutionCont
   const templates = context.cachedBaselineTemplates || getCachedTemplates("baseline");
   if (!Array.isArray(templates)) return undefined;
   return findBaselineTemplateForTask(templates as BaselinePolicy[], task);
+}
+
+/**
+ * Find the Windows update template of a task, by file path or by name.
+ */
+export function findWindowsUpdateTemplate(task: HydrationTask): WindowsUpdateTemplate | undefined {
+  const templates = getCachedTemplates("windowsUpdates") as WindowsUpdateTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._windowsUpdateFilePath === task.templatePath) ||
+      namesMatch(template.displayName, task.itemName)
+  );
 }
 
 /**
