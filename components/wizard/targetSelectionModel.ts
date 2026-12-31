@@ -106,8 +106,8 @@ export type OSPlatformFilterId = typeof OS_PLATFORM_FILTERS[number]["id"];
 
 export const PLATFORM_CATEGORIES: Record<OSPlatformFilterId, TaskCategory[]> = {
   windows: ["groups", "filters", "baseline", "compliance", "enrollment", "win32Apps", "conditionalAccess", "cisBaseline"],
-  macos: ["groups", "filters", "baseline", "compliance", "cisBaseline"],
-  ios: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline"],
+  macos: ["groups", "filters", "baseline", "compliance", "cisBaseline", "appleUpdates"],
+  ios: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline", "appleUpdates"],
   android: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline"],
   linux: ["groups", "filters", "compliance", "cisBaseline"],
 };

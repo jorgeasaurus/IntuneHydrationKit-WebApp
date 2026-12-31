@@ -2,6 +2,7 @@
   "moduleVersion": "1.6.2",
   "importKeys": [
     "appProtection",
+    "appleUpdates",
     "cisBaselines",
     "complianceTemplates",
     "conditionalAccess",

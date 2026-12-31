@@ -24,6 +24,7 @@ import {
   fetchNotificationTemplates,
   fetchCISBaselinePolicies,
   fetchCISBaselinePoliciesByCategories,
+  fetchAppleUpdatePolicies,
   fetchBaselinePolicies,
   getCachedTemplates,
   cacheTemplates,
@@ -164,6 +165,8 @@ function getTemplateSource(
       return { cacheKey: category, load: asItems(fetchNotificationTemplates) };
     case "baseline":
       return { cacheKey: category, load: asItems(fetchBaselinePolicies) };
+    case "appleUpdates":
+      return { cacheKey: category, load: asItems(fetchAppleUpdatePolicies) };
     case "cisBaseline": {
       // A policy path selection needs every CIS policy. Without one, load only the selected sub-categories.
       const cisCategories = options?.selectedCISCategories?.length ? options.selectedCISCategories : undefined;

@@ -54,6 +54,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   NotificationTemplateLocalizedMessage: "notification",
   BaselinePolicy: "baseline",
   CISBaselinePolicy: "cisBaseline",
+  AppleUpdatesPolicy: "appleUpdates",
 };
 
 function canonicalCategory(value: string): string {
@@ -61,6 +62,8 @@ function canonicalCategory(value: string): string {
     return TASK_CATEGORY_LABELS.baseline;
   }
   if (/^CISBaseline\/.+/i.test(value)) return TASK_CATEGORY_LABELS.cisBaseline;
+  // Import-IntuneBaseline -TemplateSetName AppleUpdates: "AppleUpdates/MACOS/IntuneManagement".
+  if (/^AppleUpdates\/.+/i.test(value)) return TASK_CATEGORY_LABELS.appleUpdates;
   if (Object.hasOwn(POWERSHELL_CATEGORY_KEYS, value)) {
     return TASK_CATEGORY_LABELS[POWERSHELL_CATEGORY_KEYS[value]];
   }

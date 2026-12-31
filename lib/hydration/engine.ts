@@ -48,6 +48,7 @@ import { executeNotificationTask } from "./taskExecutors/notificationTask";
 import { markTaskSkipped } from "./taskTransitions";
 import { executeBaselineTask } from "./taskExecutors/baselineTask";
 import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
+import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
 import { getExistingSkipReason } from "./updateResolver";
 
 const TASK_DELAY_MS = 2000;
@@ -77,7 +78,7 @@ export const TENANT_CACHE_PREFETCHES: Array<{
   },
   {
     key: "cachedSettingsCatalogPolicies",
-    categories: ["baseline", "cisBaseline"],
+    categories: ["baseline", "cisBaseline", "appleUpdates"],
     load: (client) => client.getCollection("/deviceManagement/configurationPolicies?$select=id,name,description"),
   },
   {
@@ -282,6 +283,9 @@ async function executeTask(
         break;
       case "notification":
         result = await executeNotificationTask(task, context);
+        break;
+      case "appleUpdates":
+        result = await executeAppleUpdateTask(task, context);
         break;
       default:
         result = {
