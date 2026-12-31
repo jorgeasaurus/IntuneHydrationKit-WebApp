@@ -90,6 +90,7 @@ export function getSelectedCISCategoryIds(
 export const PLATFORM_NAMES: Record<OIBPlatformId, string> = {
   WINDOWS: "Windows",
   MACOS: "macOS",
+  IOS: "iOS/iPadOS",
   BYOD: "BYOD (Bring Your Own Device)",
   WINDOWS365: "Windows 365 Cloud PC",
 };

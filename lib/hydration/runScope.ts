@@ -43,7 +43,7 @@ const CIS_CATEGORY_IDS = [
   "cis-windows-11",
   "cis-cloud-pc",
 ] as const satisfies readonly CISCategoryId[];
-const OIB_PLATFORM_IDS = ["WINDOWS", "MACOS", "BYOD", "WINDOWS365"] as const satisfies readonly OIBPlatformId[];
+const OIB_PLATFORM_IDS = ["WINDOWS", "MACOS", "IOS", "BYOD", "WINDOWS365"] as const satisfies readonly OIBPlatformId[];
 
 // Compile-time check: the lists above contain every ID of the union types.
 type MissingCISCategory = Exclude<CISCategoryId, (typeof CIS_CATEGORY_IDS)[number]>;

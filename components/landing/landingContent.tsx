@@ -70,7 +70,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   conditionalAccess: 20,
   enrollment: 4,
   notification: 3,
-  baseline: 102,
+  baseline: 111,
   cisBaseline: 724,
   appleUpdates: 4,
 } as const satisfies Record<TaskCategory, number>;
@@ -261,7 +261,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     answer: (
       <>
         OpenIntuneBaseline is an open-source policy baseline for Windows, macOS,
-        BYOD, and Windows 365.{" "}
+        iOS/iPadOS, BYOD, and Windows 365.{" "}
         <a
           href="https://github.com/skiptotheendpoint/OpenIntuneBaseline"
           target="_blank"

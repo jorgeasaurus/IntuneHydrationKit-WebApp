@@ -1,12 +1,17 @@
 {
-  "sourceSha": "10e28e98475aa348b6d2c905e24bec7f7625874f",
+  "sourceSha": "4b75cb96d93a334aea1a2efae5c056da78967dde",
   "windowsVersion": "4.0.1",
-  "totalFiles": 102,
+  "totalFiles": 111,
   "platforms": [
     {
       "id": "BYOD",
       "name": "BYOD (Bring Your Own Device)",
       "count": 2
+    },
+    {
+      "id": "IOS",
+      "name": "iOS/iPadOS",
+      "count": 9
     },
     {
       "id": "MACOS",
@@ -32,6 +37,42 @@
     {
       "path": "BYOD/IntuneManagement/AppProtection/iOS - OIB - App Protection - U - BYOD L2+ - v2.0.json",
       "displayName": "iOS - OIB - App Protection - U - BYOD L2+ - v2.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/CompliancePolicies/iOS - OIB - CP - Device Health - U - Block Jailbroken - v1.0.json",
+      "displayName": "iOS - OIB - CP - Device Health - U - Block Jailbroken - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Authentication - D - Enterprise SSO - v1.0.json",
+      "displayName": "iOS - OIB - SC - Authentication - D - Enterprise SSO - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - App Store - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - App Store - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Apple Intelligence - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Apple Intelligence - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Cloud and Storage - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Cloud and Storage - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Lock Screen - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Lock Screen - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Password - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Password - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Security Hardening - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Security Hardening - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Updates - D - Update Configuration - v1.0.json",
+      "displayName": "iOS - OIB - SC - Updates - D - Update Configuration - v1.0"
     },
     {
       "path": "MACOS/IntuneManagement/CompliancePolicies/MacOS - OIB - Compliance - U - Device Health - v1.0.json",

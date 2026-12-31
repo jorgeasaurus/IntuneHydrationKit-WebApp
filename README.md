@@ -327,7 +327,7 @@ commercial use require a separately purchased written license.
 ## Related projects
 
 - [IntuneHydrationKit PowerShell Module](https://github.com/jorgeasaurus/IntuneHydrationKit)
-- [OpenIntuneBaseline](https://github.com/jorgeasaurus/OpenIntuneBaseline)
+- [OpenIntuneBaseline](https://github.com/jorgeasaurus/OpenIntuneBaseline) - Based on [OpenIntuneBaseline](https://github.com/SkipToTheEndpoint/OpenIntuneBaseline) by SkipToTheEndpoint, licensed under GNU GPL v3. The bundled iOS/iPadOS v1.0 beta templates are pinned to upstream commit `1cca2509f5d50ae9fcaa651c0aaf27dd82b827cb` on `ios-v1.0-beta`; the upstream license and attribution are kept in the PowerShell module at `Templates/OpenIntuneBaseline/IOS/LICENSE.txt` and `Templates/OpenIntuneBaseline/IOS/PolicyManifest.json`.
 
 ## Support
 

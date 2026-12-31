@@ -26,6 +26,7 @@ const CATALOG_OUTPUT = "templates/generated/templateCatalog.json";
 const OIB_PLATFORM_NAMES = {
   WINDOWS: "Windows",
   MACOS: "macOS",
+  IOS: "iOS/iPadOS",
   BYOD: "BYOD (Bring Your Own Device)",
   WINDOWS365: "Windows 365 Cloud PC",
 };
