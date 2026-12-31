@@ -20,6 +20,7 @@ import {
   OIBManifestFile,
 } from "@/lib/templates/loader";
 import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
+import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import { getWin32AppTemplates, NOT_OFFERED_WINGET_APPS } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { TASK_CATEGORIES, type TaskCategory } from "@/types/hydration";
@@ -150,7 +151,8 @@ const CATEGORY_METADATA: Record<
   windowsUpdates: {
     label: "Windows Updates",
     description:
-      "Windows feature update policies that hold devices on a Windows 11 version until an administrator changes them, created unassigned. " +
+      "Windows feature update policies that hold devices on a Windows 11 version until an administrator changes them, and Windows quality update policies (standard and hotpatch), created unassigned. " +
+      "Hotpatch needs Windows 11 Enterprise 24H2 or later with virtualization-based security (VBS) running. " +
       "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3).",
   },
 };
@@ -610,10 +612,12 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     displayName: policy.displayName,
     description: normalizeDescription(
       policy.description,
-      "Windows feature update policy imported by Intune Hydration Kit."
+      policy["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE
+        ? "Windows quality update policy imported by Intune Hydration Kit."
+        : "Windows feature update policy imported by Intune Hydration Kit."
     ),
     platform: "Windows",
-    itemType: "Feature Update",
+    itemType: policy["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE ? "Quality Update" : "Feature Update",
     sourcePath: policy._windowsUpdateFilePath,
     payloadSource: inlinePayloadSource(policy),
   }));

@@ -133,6 +133,13 @@ vi.mock('@/lib/templates/loader', () => ({
       featureUpdateVersion: 'Windows 11, version 25H2',
       _windowsUpdateFilePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
     },
+    {
+      '@odata.type': '#microsoft.graph.windowsQualityUpdatePolicy',
+      displayName: '[IHD] Windows Quality Updates - Hotpatch',
+      description: 'Hotpatch on. Imported by Intune Hydration Kit',
+      hotpatchEnabled: true,
+      _windowsUpdateFilePath: 'WindowsUpdates/Windows-Quality-Update-Hotpatch.json',
+    },
   ]),
   fetchAppleUpdatePolicies: vi.fn().mockResolvedValue([
     {
@@ -195,8 +202,8 @@ describe('template catalog', () => {
   it('builds a catalog from loader-backed sources and manifests', async () => {
     const catalog = await loadTemplateDocumentationCatalog()
 
-    // 15 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
-    expect(catalog.totalCount).toBe(35)
+    // 16 mocked templates, 5 prebuilt Win32 apps, and 15 opt-in WinGet catalog apps.
+    expect(catalog.totalCount).toBe(36)
     expect(catalog.categories.find((category) => category.id === 'groups')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
@@ -251,14 +258,20 @@ describe('template catalog', () => {
       sourcePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
     })
     expect(catalog.categories.find((category) => category.id === 'maintenanceWindows')?.count).toBe(1)
-    const windowsUpdateItem = catalog.items.find((item) => item.category === 'windowsUpdates')
+    const windowsUpdateItem = catalog.items.find((item) => item.itemType === 'Feature Update')
     expect(windowsUpdateItem).toMatchObject({
       displayName: '[IHD] Windows 11 25H2 Feature Update',
       platform: 'Windows',
       itemType: 'Feature Update',
       sourcePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
     })
-    expect(catalog.categories.find((category) => category.id === 'windowsUpdates')?.count).toBe(1)
+    expect(catalog.items.find((item) => item.itemType === 'Quality Update')).toMatchObject({
+      category: 'windowsUpdates',
+      displayName: '[IHD] Windows Quality Updates - Hotpatch',
+      platform: 'Windows',
+      sourcePath: 'WindowsUpdates/Windows-Quality-Update-Hotpatch.json',
+    })
+    expect(catalog.categories.find((category) => category.id === 'windowsUpdates')?.count).toBe(2)
 
     const allWin32Items = catalog.items.filter((item) => item.category === 'win32Apps')
     const catalogApps = allWin32Items.filter((item) => item.subcategory === 'WinGet catalog app')

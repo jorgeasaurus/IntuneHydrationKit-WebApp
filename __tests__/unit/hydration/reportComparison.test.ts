@@ -142,6 +142,7 @@ describe("local report comparison", () => {
       ["MaintenanceWindowsPolicy", "maintenanceWindows"],
       ["MaintenanceWindows/WINDOWS/IntuneManagement", "maintenanceWindows"],
       ["WindowsFeatureUpdateProfile", "windowsUpdates"],
+      ["WindowsQualityUpdatePolicy", "windowsUpdates"],
       ["WindowsUpdatePolicy", "windowsUpdates"],
     ];
     const tasks: HydrationTask[] = categories.map(([type, category], index) => ({

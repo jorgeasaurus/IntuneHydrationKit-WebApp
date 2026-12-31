@@ -124,6 +124,16 @@ test.describe("Template files", () => {
     }
   });
 
+  test("serves Windows quality update JSON files", async ({ page }) => {
+    for (const [variant, hotpatchEnabled] of [["Hotpatch", true], ["Standard", false]] as const) {
+      const resp = await page.request.get(`/IntuneTemplates/WindowsUpdates/Windows-Quality-Update-${variant}.json`);
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty(["@odata.type"], "#microsoft.graph.windowsQualityUpdatePolicy");
+      expect(data).toHaveProperty("hotpatchEnabled", hotpatchEnabled);
+    }
+  });
+
   test("serves StaticGroups JSON files", async ({ page }) => {
     const resp = await page.request.get(
       "/IntuneTemplates/StaticGroups/Static-Groups.json"

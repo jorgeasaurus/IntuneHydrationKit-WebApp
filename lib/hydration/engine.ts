@@ -51,7 +51,11 @@ import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
 import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
 import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
 import { executeMaintenanceWindowTask } from "./taskExecutors/maintenanceWindowTask";
-import { WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT, executeWindowsUpdateTask } from "./taskExecutors/windowsUpdateTask";
+import {
+  WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT,
+  WINDOWS_QUALITY_UPDATE_POLICIES_ENDPOINT,
+  executeWindowsUpdateTask,
+} from "./taskExecutors/windowsUpdateTask";
 import { getExistingSkipReason } from "./updateResolver";
 
 const TASK_DELAY_MS = 2000;
@@ -123,6 +127,14 @@ export const TENANT_CACHE_PREFETCHES: Array<{
       client.getCollection(`${WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT}?$select=id,displayName,description`),
     // Graph answers 400, 403, or 404 without a Windows Autopatch entitlement. The tasks skip
     // with the license reason instead (create) or as a no-op (delete), as in the module.
+    isUnlicensed: (context) => context.hasWindowsAutopatchLicense === false,
+  },
+  {
+    key: "cachedQualityUpdatePolicies",
+    categories: ["windowsUpdates"],
+    load: (client) =>
+      client.getCollection(`${WINDOWS_QUALITY_UPDATE_POLICIES_ENDPOINT}?$select=id,displayName,description`),
+    // Same Windows Autopatch gate as the feature update profiles.
     isUnlicensed: (context) => context.hasWindowsAutopatchLicense === false,
   },
 ];

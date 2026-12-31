@@ -270,6 +270,14 @@ const SOURCES = {
     apiVersion: "beta",
     hasAssignments: true,
   },
+  qualityUpdatePolicy: {
+    label: "Windows quality update policy",
+    cacheKey: "cachedQualityUpdatePolicies",
+    getName: byDisplayName,
+    basePath: fixedPath("/deviceManagement/windowsQualityUpdatePolicies"),
+    apiVersion: "beta",
+    hasAssignments: true,
+  },
   notificationTemplate: {
     label: "notification template",
     cacheKey: "cachedNotificationTemplates",
@@ -301,7 +309,7 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   appleUpdates: [SOURCES.settingsCatalog],
   remediations: [SOURCES.deviceHealthScript],
   maintenanceWindows: [SOURCES.settingsCatalog],
-  windowsUpdates: [SOURCES.featureUpdateProfile],
+  windowsUpdates: [SOURCES.featureUpdateProfile, SOURCES.qualityUpdatePolicy],
   baseline: [
     SOURCES.settingsCatalog,
     SOURCES.v2Compliance,

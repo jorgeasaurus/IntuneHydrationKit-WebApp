@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, and Windows feature updates | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, and Windows feature and quality updates | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -86,11 +86,13 @@ The app imports two Windows remediation script packages (device health scripts):
 
 Remediations require Windows Enterprise E3/E5, Windows Education A3/A5, or Windows VDA licensing, standalone or in Microsoft 365. When the pre-flight check finds none of these licenses, or the tenant returns HTTP 403 or 404 for the remediations list, the run skips the templates with a clear reason and creates nothing.
 
-#### Windows feature updates
+#### Windows feature and quality updates
 
 The app imports two Windows feature update policies: `[IHD] Windows 11 25H2 Feature Update` and `[IHD] Windows 11 26H2 Feature Update`. Each one holds the devices it targets on that Windows 11 version until an administrator changes the policy, unlike an update ring pause, which ends after 35 days. The app creates them unassigned, so you can choose which policy to assign under **Devices > Windows > Windows updates > Feature updates** (see [Configure feature update policies](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy)).
 
-Feature update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5 (including Microsoft 365 E3/E5 and F3), Windows Education A3/A5, Windows VDA E3/E5, or Microsoft 365 Business Premium. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles list.
+The app also imports two Windows quality update policies: `[IHD] Windows Quality Updates - Standard` (hotpatch off: monthly and out-of-band updates install with a restart) and `[IHD] Windows Quality Updates - Hotpatch` (hotpatch on: eligible devices install monthly security updates without a restart, and take a baseline update with a restart each quarter). Both approve security updates right away and non-security updates after 7 days. The app creates them unassigned under **Devices > Windows > Windows updates > Quality updates** (see [Configure hotpatch updates](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-hotpatch)). Hotpatch needs Windows 11 Enterprise 24H2 or later, virtualization-based security (VBS) running, and on Arm64 devices CHPE turned off; devices that do not qualify get the standard cumulative update.
+
+Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5 (including Microsoft 365 E3/E5 and F3), Windows Education A3/A5, Windows VDA E3/E5, or Microsoft 365 Business Premium. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
 
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 

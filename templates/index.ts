@@ -104,7 +104,7 @@ export const TEMPLATE_METADATA = {
   },
   windowsUpdates: {
     displayName: "Windows Updates",
-    description: "Unassigned Windows feature update policies that pin Windows 11 25H2 or 26H2",
+    description: "Unassigned Windows feature update policies that pin Windows 11 25H2 or 26H2, and quality update policies (standard and hotpatch)",
     count: templateCatalog.windowsUpdates.length,
     icon: "RefreshCw",
   },

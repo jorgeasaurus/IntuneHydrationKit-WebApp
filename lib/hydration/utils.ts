@@ -150,6 +150,7 @@ export const TENANT_CACHE_LABELS: Record<TenantCacheKey, string> = {
   cachedSecurityIntents: "Endpoint Security profiles",
   cachedDeviceHealthScripts: "Windows Remediations",
   cachedFeatureUpdateProfiles: "Windows feature update profiles",
+  cachedQualityUpdatePolicies: "Windows quality update policies",
 };
 
 /**

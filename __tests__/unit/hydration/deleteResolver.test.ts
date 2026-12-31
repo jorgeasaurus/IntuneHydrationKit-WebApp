@@ -41,6 +41,7 @@ describe("resolveDeleteTarget", () => {
     ["remediations", "cachedDeviceHealthScripts", "displayName", "/deviceManagement/deviceHealthScripts/obj-id", "beta", "assignments"],
     ["maintenanceWindows", "cachedSettingsCatalogPolicies", "name", "/deviceManagement/configurationPolicies/obj-id", "beta", "assignments"],
     ["windowsUpdates", "cachedFeatureUpdateProfiles", "displayName", "/deviceManagement/windowsFeatureUpdateProfiles/obj-id", "beta", "assignments"],
+    ["windowsUpdates", "cachedQualityUpdatePolicies", "displayName", "/deviceManagement/windowsQualityUpdatePolicies/obj-id", "beta", "assignments"],
   ] as const)("resolves %s objects in %s", async (category, cacheKey, nameField, url, apiVersion, assignments) => {
     const task = createTask(category, "[IHD] Policy");
     const context = createContext({

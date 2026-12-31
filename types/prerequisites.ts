@@ -259,7 +259,7 @@ export const WINDOWS_REMEDIATION_SERVICE_PLANS = [
 
 /**
  * Windows Autopatch service plan names
- * Required for Windows feature update profiles: Windows Enterprise E3/E5/F3, Education A3/A5,
+ * Required for Windows feature update profiles and quality update policies: Windows Enterprise E3/E5/F3, Education A3/A5,
  * Windows VDA E3/E5, Microsoft 365 Business Premium, Microsoft 365 E3/E5/F3/A3/A5, or Windows 365 Enterprise.
  * Based on IntuneHydrationKit PowerShell module: Test-WindowsAutopatchLicense.ps1
  * Reference: https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy

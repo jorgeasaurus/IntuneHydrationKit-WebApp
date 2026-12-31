@@ -75,7 +75,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   appleUpdates: 4,
   remediations: 2,
   maintenanceWindows: 2,
-  windowsUpdates: 2,
+  windowsUpdates: 4,
 } as const satisfies Record<TaskCategory, number>;
 
 export const LANDING_TEMPLATE_TOTAL = Object.values(LANDING_TEMPLATE_COUNTS).reduce(
@@ -191,7 +191,7 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       { value: counts.notification, label: "Compliance notifications" },
       { value: counts.appleUpdates, label: "Apple software updates" },
       { value: counts.maintenanceWindows, label: "Windows maintenance windows" },
-      { value: counts.windowsUpdates, label: "Windows feature updates" },
+      { value: counts.windowsUpdates, label: "Windows feature and quality updates" },
     ],
   },
   {

@@ -664,8 +664,9 @@ export async function fetchRemediationTemplates(report?: TemplateLoadReport): Pr
 }
 
 /**
- * A Windows update policy template, such as a Windows feature update profile
- * (/deviceManagement/windowsFeatureUpdateProfiles).
+ * A Windows update policy template: a Windows feature update profile
+ * (/deviceManagement/windowsFeatureUpdateProfiles) or a Windows quality update policy
+ * (/deviceManagement/windowsQualityUpdatePolicies).
  */
 export interface WindowsUpdateTemplate {
   "@odata.type": string;

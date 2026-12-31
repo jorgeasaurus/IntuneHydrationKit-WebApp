@@ -116,7 +116,7 @@ export async function checkLicenses(
   );
   const hasWindowsRemediationLicense = windowsRemediationServicePlans.length > 0;
 
-  // Check for Windows Autopatch licenses (Windows feature update profiles)
+  // Check for Windows Autopatch licenses (Windows feature update profiles and quality update policies)
   const windowsAutopatchServicePlans = [...allServicePlanNames].filter((name) =>
     WINDOWS_AUTOPATCH_SERVICE_PLANS.includes(name as never)
   );
@@ -316,7 +316,7 @@ export async function validatePrerequisites(
 
       if (!result.licenses.hasWindowsAutopatchLicense) {
         result.warnings.push(
-          "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature update policies will be skipped during creation."
+          "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation."
         );
       }
     } catch (error) {

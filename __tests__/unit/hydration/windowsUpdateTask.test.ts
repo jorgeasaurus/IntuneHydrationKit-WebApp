@@ -18,9 +18,16 @@ import type { ExecutionContext } from "@/lib/hydration/types";
 import type { HydrationTask } from "@/types/hydration";
 
 const ENDPOINT = "/deviceManagement/windowsFeatureUpdateProfiles";
+const QU_ENDPOINT = "/deviceManagement/windowsQualityUpdatePolicies";
 const TEMPLATES_DIR = path.join(process.cwd(), "public/IntuneTemplates");
 const FU_25H2 = `${IMPORT_PREFIX}Windows 11 25H2 Feature Update`;
 const FU_26H2 = `${IMPORT_PREFIX}Windows 11 26H2 Feature Update`;
+const QU_HOTPATCH = `${IMPORT_PREFIX}Windows Quality Updates - Hotpatch`;
+const QU_STANDARD = `${IMPORT_PREFIX}Windows Quality Updates - Standard`;
+const QUALITY_FILES = {
+  hotpatch: "WindowsUpdates/Windows-Quality-Update-Hotpatch.json",
+  standard: "WindowsUpdates/Windows-Quality-Update-Standard.json",
+};
 
 function readShipped(relativePath: string): string {
   return readFileSync(path.join(TEMPLATES_DIR, relativePath), "utf8");
@@ -71,6 +78,7 @@ function createContext(client = createClient(), overrides: Partial<ExecutionCont
     isPreview: false,
     stopOnFirstError: false,
     cachedFeatureUpdateProfiles: [],
+    cachedQualityUpdatePolicies: [],
     ...overrides,
   };
 }
@@ -88,12 +96,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("shipped Windows feature update templates", () => {
-  it("pins Windows 11 25H2 and 26H2 with unassigned feature update profiles", () => {
+describe("shipped Windows update templates", () => {
+  it("ships the feature update and quality update templates", () => {
     expect(templateCatalog.windowsUpdates).toEqual([
       "WindowsUpdates/Windows-Feature-Update-25H2.json",
       "WindowsUpdates/Windows-Feature-Update-26H2.json",
+      QUALITY_FILES.hotpatch,
+      QUALITY_FILES.standard,
     ]);
+  });
+
+  it("pins Windows 11 25H2 and 26H2 with unassigned feature update profiles", () => {
     for (const [file, version] of [
       ["WindowsUpdates/Windows-Feature-Update-25H2.json", "25H2"],
       ["WindowsUpdates/Windows-Feature-Update-26H2.json", "26H2"],
@@ -109,16 +122,55 @@ describe("shipped Windows feature update templates", () => {
       expect(template).not.toHaveProperty("assignments");
     }
   });
+
+  it.each([
+    [QUALITY_FILES.hotpatch, "Windows Quality Updates - Hotpatch", true],
+    [QUALITY_FILES.standard, "Windows Quality Updates - Standard", false],
+  ])("ships %s as an unassigned quality update policy with hotpatchEnabled %s", (file, displayName, hotpatchEnabled) => {
+    const template = JSON.parse(readShipped(file));
+    expect(template).toMatchObject({
+      "@odata.type": "#microsoft.graph.windowsQualityUpdatePolicy",
+      displayName,
+      hotpatchEnabled,
+      roleScopeTagIds: ["0"],
+    });
+    expect(template).not.toHaveProperty("assignments");
+    // Security updates are approved right away and non-security updates after 7 days, monthly and out of band.
+    expect(template.approvalSettings).toEqual(
+      ["monthly", "outOfBand"].flatMap((cadence) => [
+        {
+          "@odata.type": "#microsoft.graph.windowsQualityUpdateApprovalSetting",
+          windowsQualityUpdateCadence: cadence,
+          windowsQualityUpdateCategory: "security",
+          approvalMethodType: "automatic",
+          deferredDeploymentInDay: 0,
+        },
+        {
+          "@odata.type": "#microsoft.graph.windowsQualityUpdateApprovalSetting",
+          windowsQualityUpdateCadence: cadence,
+          windowsQualityUpdateCategory: "nonSecurity",
+          approvalMethodType: "automatic",
+          deferredDeploymentInDay: 7,
+        },
+      ])
+    );
+  });
+
+  it("documents the hotpatch device requirements in the hotpatch template", () => {
+    const { description } = JSON.parse(readShipped(QUALITY_FILES.hotpatch));
+    expect(description).toContain("Windows 11 Enterprise 24H2 or later");
+    expect(description).toContain("virtualization-based security (VBS)");
+  });
 });
 
 describe("fetchWindowsUpdatePolicies", () => {
-  it("loads both templates with the kit name, the marker, and the file path", async () => {
+  it("loads every template with the kit name, the marker, and the file path", async () => {
     const templates = await loadTemplates();
 
-    expect(templates.map((template) => template.displayName)).toEqual([FU_25H2, FU_26H2]);
+    expect(templates.map((template) => template.displayName)).toEqual([FU_25H2, FU_26H2, QU_HOTPATCH, QU_STANDARD]);
     for (const template of templates) {
       expect(template.description).toContain(addHydrationMarker(""));
-      expect(template._windowsUpdateFilePath).toMatch(/^WindowsUpdates\/Windows-Feature-Update-\d{2}H2\.json$/);
+      expect(template._windowsUpdateFilePath).toMatch(/^WindowsUpdates\/Windows-(Feature|Quality)-Update-[\w-]+\.json$/);
     }
   });
 
@@ -126,6 +178,8 @@ describe("fetchWindowsUpdatePolicies", () => {
     serveTemplates({
       "WindowsUpdates/Windows-Feature-Update-25H2.json": JSON.stringify({ displayName: "No type" }),
       "WindowsUpdates/Windows-Feature-Update-26H2.json": JSON.stringify({ "@odata.type": "#microsoft.graph.windowsFeatureUpdateProfile" }),
+      [QUALITY_FILES.hotpatch]: JSON.stringify({ displayName: "No type" }),
+      [QUALITY_FILES.standard]: JSON.stringify({ "@odata.type": "#microsoft.graph.windowsQualityUpdatePolicy", displayName: " " }),
     });
 
     expect(await fetchWindowsUpdatePolicies()).toEqual([]);
@@ -159,6 +213,75 @@ describe("executeWindowsUpdateTask (create)", () => {
     ]);
   });
 
+  it.each([
+    [QU_HOTPATCH, true],
+    [QU_STANDARD, false],
+  ])("creates %s unassigned in the quality update policies endpoint", async (name, hotpatchEnabled) => {
+    const templates = await loadTemplates();
+    const template = findLoaded(templates, name);
+    const client = createClient();
+    const context = createContext(client);
+
+    const result = await executeWindowsUpdateTask(createTask(name), context);
+
+    expect(result).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
+    expect(client.post).toHaveBeenCalledTimes(1);
+    const [endpoint, body] = client.post.mock.calls[0];
+    expect(endpoint).toBe(QU_ENDPOINT);
+    expect(body).toEqual({
+      "@odata.type": "#microsoft.graph.windowsQualityUpdatePolicy",
+      displayName: name,
+      description: template.description,
+      hotpatchEnabled,
+      approvalSettings: template.approvalSettings,
+      roleScopeTagIds: ["0"],
+    });
+    expect(context.cachedQualityUpdatePolicies).toEqual([
+      { id: "new-id", displayName: name, description: template.description },
+    ]);
+    expect(context.cachedFeatureUpdateProfiles).toEqual([]);
+  });
+
+  it("checks a quality update policy only against the quality update policies list", async () => {
+    await loadTemplates();
+    const client = createClient();
+    const kitPolicy = { id: "old", displayName: QU_HOTPATCH, description: addHydrationMarker("") };
+
+    const existing = await executeWindowsUpdateTask(
+      createTask(QU_HOTPATCH),
+      createContext(client, { cachedQualityUpdatePolicies: [kitPolicy] })
+    );
+    expect(existing).toMatchObject({ success: true, skipped: true, skipKind: "noOp", error: "Already exists" });
+
+    // A same-name object in the feature update profiles list is not the quality update policy.
+    const created = await executeWindowsUpdateTask(
+      createTask(QU_HOTPATCH),
+      createContext(client, { cachedFeatureUpdateProfiles: [kitPolicy], cachedQualityUpdatePolicies: [] })
+    );
+    expect(created).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.post.mock.calls[0][0]).toBe(QU_ENDPOINT);
+  });
+
+  it("fails without a create when the quality update policies list was not read on a licensed tenant", async () => {
+    await loadTemplates();
+    const client = createClient();
+
+    const result = await executeWindowsUpdateTask(
+      createTask(QU_STANDARD),
+      createContext(client, {
+        hasWindowsAutopatchLicense: true,
+        cachedQualityUpdatePolicies: undefined,
+        prefetchErrors: { cachedQualityUpdatePolicies: "Forbidden" },
+        prefetchErrorStatuses: { cachedQualityUpdatePolicies: 403 },
+      })
+    );
+
+    expect(result).toMatchObject({ success: false, skipped: false });
+    expect(result.error).toMatch(/Could not read the existing Windows quality update policies/);
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
   it("removes read-only fields and always sends the Default scope tag", () => {
     const body = buildWindowsUpdateBody({
       "@odata.type": "#microsoft.graph.windowsFeatureUpdateProfile",
@@ -184,13 +307,37 @@ describe("executeWindowsUpdateTask (create)", () => {
     });
   });
 
+  it("removes the common read-only fields from a quality update body and keeps its settings", () => {
+    const body = buildWindowsUpdateBody({
+      "@odata.type": "#microsoft.graph.windowsQualityUpdatePolicy",
+      displayName: QU_HOTPATCH,
+      description: "d",
+      _windowsUpdateFilePath: "WindowsUpdates/x.json",
+      id: "id",
+      assignments: [{ id: "a" }],
+      hotpatchEnabled: true,
+      approvalSettings: [],
+      roleScopeTagIds: ["7"],
+    });
+
+    expect(body).toEqual({
+      "@odata.type": "#microsoft.graph.windowsQualityUpdatePolicy",
+      displayName: QU_HOTPATCH,
+      description: "d",
+      hotpatchEnabled: true,
+      approvalSettings: [],
+      roleScopeTagIds: ["0"],
+    });
+  });
+
   it("writes nothing in preview mode", async () => {
     await loadTemplates();
     const client = createClient();
 
-    const result = await executeWindowsUpdateTask(createTask(FU_26H2), createContext(client, { isPreview: true }));
-
-    expect(result).toEqual({ task: expect.anything(), success: true, skipped: false });
+    for (const name of [FU_26H2, QU_HOTPATCH]) {
+      const result = await executeWindowsUpdateTask(createTask(name), createContext(client, { isPreview: true }));
+      expect(result).toEqual({ task: expect.anything(), success: true, skipped: false });
+    }
     expect(client.post).not.toHaveBeenCalled();
   });
 
@@ -331,7 +478,7 @@ describe("Windows Autopatch license", () => {
       await loadTemplates();
       const client = createClient();
       client.getCollection.mockRejectedValue(Object.assign(new Error("Bad Request"), { status: 400 }));
-      const tasks = [createTask(FU_25H2), createTask(FU_26H2)];
+      const tasks = [createTask(FU_25H2), createTask(QU_HOTPATCH)];
       const statuses: string[] = [];
 
       const results = await executeTasks(
@@ -340,6 +487,7 @@ describe("Windows Autopatch license", () => {
           isPreview,
           hasWindowsAutopatchLicense: false,
           cachedFeatureUpdateProfiles: undefined,
+          cachedQualityUpdatePolicies: undefined,
           onStatusUpdate: (message) => {
             if (message.type === "error") statuses.push(message.message);
           },
@@ -352,33 +500,41 @@ describe("Windows Autopatch license", () => {
       ]);
       expect(tasks.map((task) => task.status)).toEqual(["skipped", "skipped"]);
       expect(client.getCollection).not.toHaveBeenCalledWith(expect.stringContaining(ENDPOINT));
+      expect(client.getCollection).not.toHaveBeenCalledWith(expect.stringContaining(QU_ENDPOINT));
       expect(statuses).toEqual([]);
       expect(client.post).not.toHaveBeenCalled();
     }
   );
 
-  it("makes delete a clean no-op without listing the profiles", async () => {
+  it("makes delete a clean no-op without listing the profiles or the quality update policies", async () => {
     await loadTemplates();
     const client = createClient();
     client.getCollection.mockRejectedValue(Object.assign(new Error("Bad Request"), { status: 400 }));
-    const task = createTask(FU_25H2, "delete");
+    const tasks = [createTask(FU_25H2, "delete"), createTask(QU_STANDARD, "delete")];
 
     const results = await executeTasks(
-      [task],
-      createContext(client, { operationMode: "delete", hasWindowsAutopatchLicense: false, cachedFeatureUpdateProfiles: undefined })
+      tasks,
+      createContext(client, {
+        operationMode: "delete",
+        hasWindowsAutopatchLicense: false,
+        cachedFeatureUpdateProfiles: undefined,
+        cachedQualityUpdatePolicies: undefined,
+      })
     );
 
     expect(results).toEqual([
       expect.objectContaining({ success: false, skipped: true, skipKind: "noOp", error: "Missing Windows Autopatch license" }),
+      expect.objectContaining({ success: false, skipped: true, skipKind: "noOp", error: "Missing Windows Autopatch license" }),
     ]);
     expect(client.getCollection).not.toHaveBeenCalledWith(expect.stringContaining(ENDPOINT));
+    expect(client.getCollection).not.toHaveBeenCalledWith(expect.stringContaining(QU_ENDPOINT));
     expect(client.get).not.toHaveBeenCalled();
     expect(client.delete).not.toHaveBeenCalled();
   });
 });
 
-describe("Windows feature updates in a run", () => {
-  it("queues both shipped policies and previews them without a write", async () => {
+describe("Windows updates in a run", () => {
+  it("queues every shipped policy and previews them without a write", async () => {
     serveTemplates();
     const client = createClient();
 
@@ -386,18 +542,23 @@ describe("Windows feature updates in a run", () => {
     expect(tasks.map((task) => [task.category, task.itemName])).toEqual([
       ["windowsUpdates", FU_25H2],
       ["windowsUpdates", FU_26H2],
+      ["windowsUpdates", QU_HOTPATCH],
+      ["windowsUpdates", QU_STANDARD],
     ]);
 
     const results = await executeTasks(
       tasks,
-      createContext(client, { isPreview: true, hasWindowsAutopatchLicense: true, cachedFeatureUpdateProfiles: undefined })
+      createContext(client, {
+        isPreview: true,
+        hasWindowsAutopatchLicense: true,
+        cachedFeatureUpdateProfiles: undefined,
+        cachedQualityUpdatePolicies: undefined,
+      })
     );
 
-    expect(results).toEqual([
-      expect.objectContaining({ success: true, skipped: false }),
-      expect.objectContaining({ success: true, skipped: false }),
-    ]);
+    expect(results).toEqual(tasks.map(() => expect.objectContaining({ success: true, skipped: false })));
     expect(client.getCollection).toHaveBeenCalledWith(`${ENDPOINT}?$select=id,displayName,description`);
+    expect(client.getCollection).toHaveBeenCalledWith(`${QU_ENDPOINT}?$select=id,displayName,description`);
     expect(client.post).not.toHaveBeenCalled();
     expect(client.delete).not.toHaveBeenCalled();
   }, 15000);
@@ -454,6 +615,50 @@ describe("executeWindowsUpdateTask (delete)", () => {
 
     expect(result).toMatchObject({ skipped: true });
     expect(client.delete).not.toHaveBeenCalled();
+  });
+
+  function qualityDeleteClient(tenantPolicy: Record<string, unknown>, assignments: unknown[] = []) {
+    const client = createClient();
+    client.get.mockImplementation(async (endpoint: string) => {
+      if (endpoint === `${QU_ENDPOINT}/${tenantPolicy.id}`) return tenantPolicy;
+      if (endpoint === `${QU_ENDPOINT}/${tenantPolicy.id}/assignments`) return { value: assignments };
+      throw new Error(`Unexpected read ${endpoint}`);
+    });
+    return client;
+  }
+
+  it("deletes an unassigned kit quality update policy from the quality update policies endpoint", async () => {
+    await loadTemplates();
+    const tenantPolicy = { id: "qu-1", displayName: QU_HOTPATCH, description: addHydrationMarker("") };
+    const client = qualityDeleteClient(tenantPolicy);
+
+    const result = await executeWindowsUpdateTask(
+      createTask(QU_HOTPATCH, "delete"),
+      createContext(client, { operationMode: "delete", cachedQualityUpdatePolicies: [tenantPolicy] })
+    );
+
+    expect(result).toMatchObject({ success: true, skipped: false });
+    expect(client.delete).toHaveBeenCalledWith(`${QU_ENDPOINT}/qu-1`, "beta");
+  });
+
+  it("does not delete a quality update policy without the marker or with assignments", async () => {
+    await loadTemplates();
+    const unmarked = { id: "qu-2", displayName: QU_STANDARD, description: "Created by an admin" };
+    const assigned = { id: "qu-3", displayName: QU_HOTPATCH, description: addHydrationMarker("") };
+
+    const unmarkedResult = await executeWindowsUpdateTask(
+      createTask(QU_STANDARD, "delete"),
+      createContext(qualityDeleteClient(unmarked), { operationMode: "delete", cachedQualityUpdatePolicies: [unmarked] })
+    );
+    const assignedClient = qualityDeleteClient(assigned, [{ id: "assignment" }]);
+    const assignedResult = await executeWindowsUpdateTask(
+      createTask(QU_HOTPATCH, "delete"),
+      createContext(assignedClient, { operationMode: "delete", cachedQualityUpdatePolicies: [assigned] })
+    );
+
+    expect(unmarkedResult).toMatchObject({ success: false, skipped: true });
+    expect(assignedResult).toMatchObject({ success: false, skipped: true });
+    expect(assignedClient.delete).not.toHaveBeenCalled();
   });
 
   it("does not delete an assigned policy", async () => {
