@@ -326,6 +326,16 @@ async function buildBaselineRequestBody(
     return { skip: true, reason: `${policyType} "${policyName}" already exists` };
   }
 
+  // Same rule as Import-IntuneBaseline: a template with an unfilled placeholder is not sent.
+  const unfilledPlaceholders = findTemplatePlaceholders(template);
+  if (unfilledPlaceholders.length > 0) {
+    return {
+      skip: true,
+      skipKind: "blocked",
+      reason: formatUnfilledPlaceholdersSkipReason(unfilledPlaceholders),
+    };
+  }
+
   // Build the appropriate request body
   let body: Record<string, unknown>;
   let endpoint: string;

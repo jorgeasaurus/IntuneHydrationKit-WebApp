@@ -12,7 +12,7 @@ import { createGraphClient } from "@/lib/graph/client";
 import { runDriftScan, type DriftReport } from "@/lib/hydration/drift/scan";
 
 const SCANNED = "Groups, device filters, compliance policies, Conditional Access policies, App Protection policies, and OpenIntuneBaseline policies";
-const NOT_SCANNED = "Enrollment profiles, Win32 apps, notification templates, CIS Baseline policies, and Apple software update policies";
+const NOT_SCANNED = "Enrollment profiles, Win32 apps, notification templates, and CIS Baseline policies";
 
 /** Read-only drift scan of the signed-in tenant. */
 export function DriftScanView(): React.JSX.Element {

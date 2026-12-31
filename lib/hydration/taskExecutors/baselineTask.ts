@@ -25,7 +25,11 @@ import {
   requireTenantCache,
 } from "../utils";
 import { findBaselineMatch, recordBaselineMatch } from "../baselineEvidence";
-import { resolveOIBOrganizationId } from "../templatePlaceholders";
+import {
+  findTemplatePlaceholders,
+  formatUnfilledPlaceholdersSkipReason,
+  resolveOIBOrganizationId,
+} from "../templatePlaceholders";
 import { createAppProtectionPolicy } from "@/lib/graph/appProtection";
 import { AppProtectionTemplate } from "@/lib/templates/loader";
 import { isRunCancelledError } from "@/lib/utils/retry";
@@ -59,6 +63,15 @@ export async function executeBaselineTask(
   console.log(`[Baseline Task] Processing "${policyName}" (type: ${policyType})`);
 
   if (mode === "create") {
+    // Same rule as Import-IntuneBaseline: a template with an unfilled placeholder is not sent.
+    const unfilledPlaceholders = findTemplatePlaceholders(template);
+    const placeholderSkipResult = (): ExecutionResult | undefined => {
+      if (unfilledPlaceholders.length === 0) return undefined;
+      const reason = formatUnfilledPlaceholdersSkipReason(unfilledPlaceholders);
+      console.warn(`[Baseline Task] Skipping "${policyName}" - ${reason}`);
+      return { task, success: false, skipped: true, skipKind: "blocked", error: reason };
+    };
+
     try {
       switch (policyType) {
         case "V1Compliance": {
@@ -71,6 +84,8 @@ export async function executeBaselineTask(
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
 
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -85,6 +100,8 @@ export async function executeBaselineTask(
           if (existingV2) {
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -110,6 +127,8 @@ export async function executeBaselineTask(
             console.log(`[Baseline Task] App Protection policy already exists, skipping: "${policyName}"`);
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -126,6 +145,8 @@ export async function executeBaselineTask(
             console.log(`[Baseline Task] Device Configuration policy already exists, skipping: "${policyName}"`);
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -142,6 +163,8 @@ export async function executeBaselineTask(
             console.log(`[Baseline Task] Driver Update Profile already exists, skipping: "${policyName}"`);
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -155,6 +178,8 @@ export async function executeBaselineTask(
           if (findExistingByName(gpoPolicies, policyName, (policy) => policy.displayName)) {
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -168,6 +193,8 @@ export async function executeBaselineTask(
           if (findExistingByName(intents, policyName, (policy) => policy.displayName)) {
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
@@ -187,6 +214,8 @@ export async function executeBaselineTask(
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }
 
+          const placeholderSkip = placeholderSkipResult();
+          if (placeholderSkip) return placeholderSkip;
           if (isPreview) {
             return { task, success: true, skipped: false };
           }
