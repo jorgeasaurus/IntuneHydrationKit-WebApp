@@ -11,6 +11,7 @@ import type {
   TenantAppProtectionPolicy,
 } from "@/types/graph";
 import type { BaselinePolicy } from "@/lib/templates/loader";
+import type { TenantCloudCertificationAuthority } from "@/lib/templates/cloudPkiTypes";
 import type { Win32LobApp } from "@/lib/graph/win32Apps";
 import type { TenantNotificationTemplate } from "@/lib/graph/notifications";
 
@@ -63,8 +64,10 @@ export interface ExecutionContext {
   cachedConditionalAccessPolicies?: Array<{ id: string; displayName?: string; state?: string }>;
   // Cached notification message templates. They have no description; the marker is in the display name.
   cachedNotificationTemplates?: TenantNotificationTemplate[];
-  // Cached device configurations for delete operations (Health Monitoring, etc.)
-  cachedDeviceConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached device configurations for delete operations (Health Monitoring, Cloud PKI profiles, etc.)
+  cachedDeviceConfigurations?: Array<{ id: string; displayName?: string; description?: string; "@odata.type"?: string }>;
+  // Cached Cloud PKI certification authorities (root and issuing CAs)
+  cachedCloudCertificationAuthorities?: TenantCloudCertificationAuthority[];
   // Cached group policy configurations for delete operations (Administrative Templates / ADMX)
   cachedGroupPolicyConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached device health scripts (Windows Remediations)
@@ -95,6 +98,10 @@ export interface ExecutionContext {
   hasWindowsDriverUpdateLicense?: boolean;
   hasWindowsRemediationLicense?: boolean;
   hasWindowsAutopatchLicense?: boolean;
+  /** Cloud PKI fails closed: only `true` permits creates; `undefined` is verified before create. */
+  hasCloudPkiLicense?: boolean;
+  /** Reason the Cloud PKI license check could not read tenant service plans (fail closed). */
+  cloudPkiLicenseError?: string;
 }
 
 /**
@@ -110,6 +117,7 @@ export type TenantCacheKey =
   | "cachedV2CompliancePolicies"
   | "cachedSettingsCatalogPolicies"
   | "cachedDeviceConfigurations"
+  | "cachedCloudCertificationAuthorities"
   | "cachedDriverUpdateProfiles"
   | "cachedGroupPolicyConfigurations"
   | "cachedDeviceHealthScripts"

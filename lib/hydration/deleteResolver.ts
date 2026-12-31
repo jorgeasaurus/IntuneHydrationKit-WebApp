@@ -39,6 +39,7 @@ import {
   type NotificationTemplate,
 } from "@/lib/graph/notifications";
 import { getCachedTemplates, type ComplianceTemplate } from "@/lib/templates/loader";
+import { CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT, isCloudPkiCaKind } from "@/lib/templates/cloudPkiTypes";
 import { WINDOWS_FEATURE_UPDATE_PROFILE_TYPE, WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
@@ -50,6 +51,7 @@ import {
   BaselinePolicyType,
   findBaselineTemplate,
   findCISBaselineTemplate,
+  findCloudPkiTemplate,
   findExistingByName,
   findWindowsUpdateTemplate,
   getOIBPolicyType,
@@ -121,6 +123,7 @@ type CachedObject = {
   description?: string;
   _platform?: string;
   "@odata.type"?: string;
+  cloudCertificationAuthorityType?: string;
 };
 
 interface DeleteSource {
@@ -280,6 +283,14 @@ const SOURCES = {
     apiVersion: "beta",
     hasAssignments: true,
   },
+  cloudCertificationAuthority: {
+    label: "Cloud PKI certification authority",
+    cacheKey: "cachedCloudCertificationAuthorities",
+    getName: byDisplayName,
+    basePath: fixedPath(CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT),
+    apiVersion: "beta",
+    hasAssignments: false,
+  },
   notificationTemplate: {
     label: "notification template",
     cacheKey: "cachedNotificationTemplates",
@@ -312,6 +323,7 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   remediations: [SOURCES.deviceHealthScript],
   maintenanceWindows: [SOURCES.settingsCatalog],
   windowsUpdates: [SOURCES.featureUpdateProfile, SOURCES.qualityUpdatePolicy],
+  cloudPki: [SOURCES.deviceConfiguration, SOURCES.cloudCertificationAuthority],
   baseline: [
     SOURCES.settingsCatalog,
     SOURCES.v2Compliance,
@@ -376,8 +388,27 @@ function getDeleteSources(task: HydrationTask, context: ExecutionContext): Delet
   } else if (task.category === "windowsUpdates") {
     const odataType = findWindowsUpdateTemplate(task)?.["@odata.type"];
     if (odataType && Object.hasOwn(WINDOWS_UPDATE_TYPE_SOURCES, odataType)) return WINDOWS_UPDATE_TYPE_SOURCES[odataType];
+  } else if (task.category === "cloudPki") {
+    const template = findCloudPkiTemplate(task);
+    if (template) {
+      return isCloudPkiCaKind(template._cloudPkiKind)
+        ? [SOURCES.cloudCertificationAuthority]
+        : [SOURCES.deviceConfiguration];
+    }
   }
   return (policyType && POLICY_TYPE_SOURCES[policyType]) || CATEGORY_SOURCES[task.category];
+}
+
+function getCloudPkiCandidateFilter(task: HydrationTask): ((item: CachedObject) => boolean) | undefined {
+  if (task.category !== "cloudPki") return undefined;
+  const template = findCloudPkiTemplate(task);
+  if (!template) return undefined;
+  if (isCloudPkiCaKind(template._cloudPkiKind)) {
+    return (item) =>
+      !item.cloudCertificationAuthorityType ||
+      item.cloudCertificationAuthorityType === template.cloudCertificationAuthorityType;
+  }
+  return (item) => !item["@odata.type"] || item["@odata.type"] === template["@odata.type"];
 }
 
 function stripImportPrefix(name: string): string {
@@ -450,7 +481,9 @@ function findInCaches(task: HydrationTask, context: ExecutionContext, sources: D
     // basePath can throw for an object it cannot place (an App Protection policy of an
     // unknown platform). Such an object cannot be claimed, so it stays a candidate and
     // only fails the task that actually matches it.
+    const candidateFilter = getCloudPkiCandidateFilter(task);
     const unclaimed = items.filter((item) => {
+      if (candidateFilter && !candidateFilter(item)) return false;
       if (!item.id) return true;
       try {
         return !isClaimedByOtherTask(context, objectUrl(item), task.id);
@@ -458,7 +491,14 @@ function findInCaches(task: HydrationTask, context: ExecutionContext, sources: D
         return true;
       }
     });
-    const match = findDeleteMatch(unclaimed, task.itemName, source.getName);
+    const match =
+      task.category === "cloudPki"
+        ? (findDeleteMatch(
+            unclaimed.filter((item) => hasHydrationMarker(item.description)),
+            task.itemName,
+            source.getName
+          ) ?? findDeleteMatch(unclaimed, task.itemName, source.getName))
+        : findDeleteMatch(unclaimed, task.itemName, source.getName);
     if (!match?.id) continue;
 
     const url = objectUrl(match);

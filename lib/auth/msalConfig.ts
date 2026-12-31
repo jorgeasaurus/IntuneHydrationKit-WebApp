@@ -1,4 +1,5 @@
 import { Configuration, LogLevel, PublicClientApplication } from "@azure/msal-browser";
+import { CLOUD_PKI_GRAPH_SCOPES } from "@/types/prerequisites";
 
 /**
  * Microsoft Graph API scopes required for Intune Hydration Kit
@@ -17,6 +18,13 @@ export const REQUIRED_SCOPES = [
   "LicenseAssignment.Read.All",
   "Organization.Read.All",
 ];
+
+/**
+ * Additional Microsoft Graph API scope required only for Cloud PKI certification authority operations.
+ * Kept outside REQUIRED_SCOPES so sessions that do not deploy Cloud PKI do not need its consent,
+ * matching Get-HydrationGraphScopes in the PowerShell module.
+ */
+export const CLOUD_PKI_SCOPES = CLOUD_PKI_GRAPH_SCOPES;
 
 /**
  * Get the authority URL for a tenant (global/commercial cloud only)

@@ -14,6 +14,7 @@ import {
   fetchRemediationTemplates,
   fetchMaintenanceWindowPolicies,
   fetchWindowsUpdatePolicies,
+  fetchCloudPkiTemplates,
   fetchCISBaselineManifest,
   type OIBManifest,
   type CISBaselineManifest,
@@ -111,6 +112,21 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: p.displayName,
         description: p.description,
         subtype: p["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE ? "Quality update" : "Feature update",
+      }));
+    }
+    case "cloudPki": {
+      const templates = await fetchCloudPkiTemplates();
+      return templates.map(t => ({
+        displayName: t.displayName,
+        description: t.description,
+        subtype:
+          t._cloudPkiKind === "RootCA"
+            ? "Root CA"
+            : t._cloudPkiKind === "IssuingCA"
+              ? "Issuing CA"
+              : t._cloudPkiKind === "TrustedRoot"
+                ? `${t._cloudPkiFolder} - Trusted certificate`
+                : `${t._cloudPkiFolder} - SCEP`,
       }));
     }
     case "win32Apps":

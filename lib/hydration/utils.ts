@@ -11,6 +11,7 @@ import {
   getCachedTemplates,
   type BaselinePolicy,
   type CISBaselinePolicy,
+  type CloudPkiTemplate,
   type WindowsUpdateTemplate,
 } from "@/lib/templates/loader";
 import { namesMatch } from "@/lib/utils/hydrationMarker";
@@ -27,7 +28,22 @@ export const LICENSE_SKIP_REASONS = {
   // The skip reason of Import-IntuneWindowsUpdatePolicy in the PowerShell module.
   windowsAutopatch:
     "Missing Windows Autopatch license (requires Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3)",
+  // The skip reason of Import-IntuneCloudPki in the PowerShell module.
+  cloudPki:
+    "Microsoft Cloud PKI license is missing (Cloud PKI add-on or Microsoft 365 E5 required)",
 } as const;
+
+/**
+ * Skip reason for Cloud PKI create tasks when the Cloud PKI license is missing or could not be verified.
+ * Fails closed: returns a reason unless `hasCloudPkiLicense` is explicitly `true`.
+ */
+export function getCloudPkiLicenseSkipReason(context: ExecutionContext): string | undefined {
+  if (context.hasCloudPkiLicense === true) return undefined;
+  if (context.cloudPkiLicenseError) {
+    return `The Microsoft Cloud PKI license could not be verified (${context.cloudPkiLicenseError}). Nothing was created`;
+  }
+  return LICENSE_SKIP_REASONS.cloudPki;
+}
 
 /**
  * Whether a task creates a driver update profile. The template's policy type decides,
@@ -74,6 +90,10 @@ export function getLicenseSkipReason(task: HydrationTask, context: ExecutionCont
   if (task.category === "windowsUpdates" && context.hasWindowsAutopatchLicense === false) {
     return LICENSE_SKIP_REASONS.windowsAutopatch;
   }
+
+  if (task.category === "cloudPki" && context.hasCloudPkiLicense === false) {
+    return getCloudPkiLicenseSkipReason(context);
+  }
   return undefined;
 }
 
@@ -101,6 +121,19 @@ export function findWindowsUpdateTemplate(task: HydrationTask): WindowsUpdateTem
   return templates.find(
     (template) =>
       (task.templatePath !== undefined && template._windowsUpdateFilePath === task.templatePath) ||
+      namesMatch(template.displayName, task.itemName)
+  );
+}
+
+/**
+ * Find the Cloud PKI template of a task, by file path or by name.
+ */
+export function findCloudPkiTemplate(task: HydrationTask): CloudPkiTemplate | undefined {
+  const templates = getCachedTemplates("cloudPki") as CloudPkiTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._cloudPkiFilePath === task.templatePath) ||
       namesMatch(template.displayName, task.itemName)
   );
 }
@@ -160,6 +193,7 @@ export const TENANT_CACHE_LABELS: Record<TenantCacheKey, string> = {
   cachedV2CompliancePolicies: "V2 Compliance policies",
   cachedSettingsCatalogPolicies: "Settings Catalog policies",
   cachedDeviceConfigurations: "Device Configurations",
+  cachedCloudCertificationAuthorities: "Cloud PKI certification authorities",
   cachedDriverUpdateProfiles: "Driver Update profiles",
   cachedGroupPolicyConfigurations: "Administrative Templates",
   cachedSecurityIntents: "Endpoint Security profiles",

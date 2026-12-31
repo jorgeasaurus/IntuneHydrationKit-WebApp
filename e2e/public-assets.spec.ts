@@ -159,4 +159,29 @@ test.describe("Template files", () => {
       expect(Array.isArray(data.settings)).toBe(true);
     }
   });
+
+  test("serves Cloud PKI certificate JSON files", async ({ page }) => {
+    for (const [file, expectedType] of [
+      ["CloudPKI/Cloud-PKI-Root-CA.json", "#microsoft.graph.cloudCertificationAuthority"],
+      ["CloudPKI/Cloud-PKI-Issuing-CA.json", "#microsoft.graph.cloudCertificationAuthority"],
+      ["Windows/Windows-Cloud-PKI-Trusted-Root.json", "#microsoft.graph.windows81TrustedRootCertificate"],
+      ["Windows/Windows-Cloud-PKI-Trusted-Issuing-CA.json", "#microsoft.graph.windows81TrustedRootCertificate"],
+      ["Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json", "#microsoft.graph.windows81SCEPCertificateProfile"],
+      ["macOS/macOS-Cloud-PKI-Trusted-Root.json", "#microsoft.graph.macOSTrustedRootCertificate"],
+      ["macOS/macOS-Cloud-PKI-Trusted-Issuing-CA.json", "#microsoft.graph.macOSTrustedRootCertificate"],
+      ["macOS/macOS-Cloud-PKI-SCEP-User-Certificate.json", "#microsoft.graph.macOSScepCertificateProfile"],
+      ["iOS/iOS-Cloud-PKI-Trusted-Root.json", "#microsoft.graph.iosTrustedRootCertificate"],
+      ["iOS/iOS-Cloud-PKI-Trusted-Issuing-CA.json", "#microsoft.graph.iosTrustedRootCertificate"],
+      ["iOS/iOS-Cloud-PKI-SCEP-User-Certificate.json", "#microsoft.graph.iosScepCertificateProfile"],
+      ["Android/Android-Enterprise-Fully-Managed-Cloud-PKI-Trusted-Root.json", "#microsoft.graph.androidDeviceOwnerTrustedRootCertificate"],
+      ["Android/Android-Enterprise-Fully-Managed-Cloud-PKI-Trusted-Issuing-CA.json", "#microsoft.graph.androidDeviceOwnerTrustedRootCertificate"],
+      ["Android/Android-Enterprise-Fully-Managed-Cloud-PKI-SCEP-User-Certificate.json", "#microsoft.graph.androidDeviceOwnerScepCertificateProfile"],
+    ] as const) {
+      const resp = await page.request.get(`/IntuneTemplates/Certificates/${file}`);
+      expect(resp.ok()).toBe(true);
+      const data = await resp.json();
+      expect(data).toHaveProperty(["@odata.type"], expectedType);
+      expect(data).toHaveProperty("displayName");
+    }
+  });
 });

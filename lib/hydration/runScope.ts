@@ -34,6 +34,8 @@ export interface RunLicenses {
   hasWindowsRemediationLicense?: boolean;
   /** Optional: a run stored before the Windows Autopatch check has no value (treated as licensed). */
   hasWindowsAutopatchLicense?: boolean;
+  /** Optional: a run stored before the Cloud PKI check has no value (verified before create; fails closed). */
+  hasCloudPkiLicense?: boolean;
 }
 
 const CIS_CATEGORY_IDS = [
@@ -90,6 +92,7 @@ const categorySelectionsShape = {
   remediations: categorySelectionSchema.optional(),
   maintenanceWindows: categorySelectionSchema.optional(),
   windowsUpdates: categorySelectionSchema.optional(),
+  cloudPki: categorySelectionSchema.optional(),
 } satisfies ShapeFor<CategorySelections>;
 
 /** Category selection keys that a stored scope can keep. Tests compare it with the wizard categories. */
@@ -122,6 +125,7 @@ export const runLicensesSchema = z.strictObject({
   hasWindowsDriverUpdateLicense: z.boolean(),
   hasWindowsRemediationLicense: z.boolean().optional(),
   hasWindowsAutopatchLicense: z.boolean().optional(),
+  hasCloudPkiLicense: z.boolean().optional(),
 });
 
 /**
@@ -147,5 +151,6 @@ export function getWizardRunLicenses(state: WizardState): RunLicenses | undefine
     hasWindowsDriverUpdateLicense: licenses.hasWindowsDriverUpdateLicense,
     hasWindowsRemediationLicense: licenses.hasWindowsRemediationLicense,
     hasWindowsAutopatchLicense: licenses.hasWindowsAutopatchLicense,
+    hasCloudPkiLicense: licenses.hasCloudPkiLicense,
   };
 }

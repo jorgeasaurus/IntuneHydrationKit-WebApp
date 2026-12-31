@@ -588,5 +588,19 @@ describe('GraphClient', () => {
       const client = createGraphClient()
       expect(client).toBeInstanceOf(GraphClient)
     })
+
+    it('requests DeviceManagementCloudCA.ReadWrite.All only for Cloud PKI CA endpoints', async () => {
+      const auth = await import('@/lib/auth/authUtils')
+      vi.mocked(auth.getAccessToken).mockClear()
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ value: [] }))
+
+      const client = new GraphClient()
+      await client.getCollection('/deviceManagement/cloudCertificationAuthority')
+      expect(auth.getAccessToken).toHaveBeenCalledWith(['DeviceManagementCloudCA.ReadWrite.All'])
+
+      vi.mocked(auth.getAccessToken).mockClear()
+      await client.getCollection('/deviceManagement/deviceConfigurations')
+      expect(auth.getAccessToken).toHaveBeenCalledWith()
+    })
   })
 })

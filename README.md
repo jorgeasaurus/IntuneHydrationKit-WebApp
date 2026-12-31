@@ -46,7 +46,7 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, and Windows feature and quality updates | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, Windows feature and quality updates, and Cloud PKI CAs and SCEP certificate profiles | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -94,6 +94,19 @@ The app also imports two Windows quality update policies: `[IHD] Windows Quality
 
 Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5 (including Microsoft 365 E3/E5 and F3), Windows Education A3/A5, Windows VDA E3/E5, or Microsoft 365 Business Premium. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
 
+#### Cloud PKI CAs and SCEP certificate profiles
+
+The Cloud PKI Certificates category (`cloudPki`) has 14 templates (see [Microsoft Cloud PKI](https://learn.microsoft.com/en-us/intune/cloud-pki/)):
+
+- **Certification authorities** (`beta/deviceManagement/cloudCertificationAuthority`) - `[IHD] Cloud PKI Root CA` and `[IHD] Cloud PKI Issuing CA` (anchored to the root CA at runtime via `certificationAuthorityIssuerId`).
+- **Platform certificate profiles** (`beta/deviceManagement/deviceConfigurations`) - Unassigned trusted root certificate, trusted issuing CA certificate, and SCEP client authentication user certificate profiles for Windows, macOS (all three on `userChannel`), iOS/iPadOS, and Android Enterprise fully managed.
+
+Templates hold no certificates, private keys, or secrets. At runtime, objects are created in dependency order: root CA, issuing CA, trusted certificate profiles (public X.509 certificate read from each CA's `certificateDownloadUrl`), and SCEP profiles (issuing CA `scepServerUrl` keeping `{{CloudPKIFQDN}}` and `rootCertificate@odata.bind` pointing to the platform's trusted root profile).
+
+Cloud PKI creates require the Microsoft Cloud PKI license (`CLOUD_PKI` service plan, included in the Cloud PKI add-on and Microsoft 365 E5). The license check fails closed: when the license is missing or cannot be verified, all 14 templates are skipped with a clear reason and nothing is written. Only CAs carrying the hydration marker and prefixed name are reused; paused or revoked kit CAs stop dependents immediately without polling.
+
+Delete mode removes SCEP profiles first, then trusted certificate profiles, then issuing CA, then root CA. If any SCEP or trusted profile cannot be removed (for example, due to active assignments), downstream deletes stop. The app never pauses or revokes a CA: an active or paused issuing CA is skipped with manual revocation steps in **Tenant administration > Cloud PKI**, and a root CA is deleted only after no issuing CA remains anchored to it. Selecting only platform profiles for delete leaves the shared CAs in place.
+
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 
 ## Built with
@@ -133,6 +146,10 @@ The web app supports the Global (commercial) cloud only. For sovereign clouds, s
 > - `Directory.ReadWrite.All`
 > - `LicenseAssignment.Read.All`
 > - `Organization.Read.All`
+>
+> **Additional workload-specific delegated permission (Cloud PKI only):**
+>
+> - `DeviceManagementCloudCA.ReadWrite.All` - Requested on demand when accessing `/deviceManagement/cloudCertificationAuthority` (Cloud PKI CA list, get, create, and delete). Sessions that do not use Cloud PKI do not require consent for this scope.
 >
 > **Important:** Admin consent is required for these permissions.
 

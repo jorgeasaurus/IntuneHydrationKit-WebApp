@@ -182,6 +182,7 @@ function getTemplateIndex(): Map<TaskCategory, Map<string, TemplateFile>> {
     ["notification", "notificationTemplates", templateCatalog.notification],
     ["maintenanceWindows", "maintenanceWindows", templateCatalog.maintenanceWindows],
     ["windowsUpdates", "windowsUpdates", templateCatalog.windowsUpdates],
+    ["cloudPki", "cloudPki", templateCatalog.cloudPki],
   ];
   templateIndex = new Map();
   for (const [category, importKey, files] of sources) {

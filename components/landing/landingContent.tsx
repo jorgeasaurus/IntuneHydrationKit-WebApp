@@ -76,6 +76,7 @@ export const LANDING_TEMPLATE_COUNTS = {
   remediations: 2,
   maintenanceWindows: 2,
   windowsUpdates: 4,
+  cloudPki: 14,
 } as const satisfies Record<TaskCategory, number>;
 
 export const LANDING_TEMPLATE_TOTAL = Object.values(LANDING_TEMPLATE_COUNTS).reduce(
@@ -182,7 +183,8 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       counts.notification +
       counts.appleUpdates +
       counts.maintenanceWindows +
-      counts.windowsUpdates,
+      counts.windowsUpdates +
+      counts.cloudPki,
     unit: "policies",
     items: [
       { value: counts.conditionalAccess, label: "Conditional Access" },
@@ -192,6 +194,7 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       { value: counts.appleUpdates, label: "Apple software updates" },
       { value: counts.maintenanceWindows, label: "Windows maintenance windows" },
       { value: counts.windowsUpdates, label: "Windows feature and quality updates" },
+      { value: counts.cloudPki, label: "Cloud PKI CAs and SCEP profiles" },
     ],
   },
   {

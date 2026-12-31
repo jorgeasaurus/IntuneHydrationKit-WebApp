@@ -31,6 +31,7 @@ const fetchAppleUpdatePoliciesMock = vi.fn()
 const fetchRemediationTemplatesMock = vi.fn()
 const fetchMaintenanceWindowPoliciesMock = vi.fn()
 const fetchWindowsUpdatePoliciesMock = vi.fn()
+const fetchCloudPkiTemplatesMock = vi.fn()
 
 vi.mock('@/hooks/useWizardState', () => ({
   useWizardState: () => useWizardStateMock(),
@@ -55,6 +56,7 @@ vi.mock('@/lib/templates/loader', async () => {
     fetchRemediationTemplates: (...args: unknown[]) => fetchRemediationTemplatesMock(...args),
     fetchMaintenanceWindowPolicies: (...args: unknown[]) => fetchMaintenanceWindowPoliciesMock(...args),
     fetchWindowsUpdatePolicies: (...args: unknown[]) => fetchWindowsUpdatePoliciesMock(...args),
+    fetchCloudPkiTemplates: (...args: unknown[]) => fetchCloudPkiTemplatesMock(...args),
   }
 })
 
@@ -268,6 +270,25 @@ describe('TargetSelection', () => {
         _windowsUpdateFilePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
       },
     ])
+    fetchCloudPkiTemplatesMock.mockResolvedValue([
+      {
+        '@odata.type': '#microsoft.graph.cloudCertificationAuthority',
+        displayName: `${IMPORT_PREFIX}Cloud PKI Root CA`,
+        description: 'Cloud PKI root CA',
+        cloudCertificationAuthorityType: 'rootCertificationAuthority',
+        _cloudPkiFilePath: 'Certificates/CloudPKI/Cloud-PKI-Root-CA.json',
+        _cloudPkiFolder: 'CloudPKI',
+        _cloudPkiKind: 'RootCA',
+      },
+      {
+        '@odata.type': '#microsoft.graph.windows81SCEPCertificateProfile',
+        displayName: `${IMPORT_PREFIX}Windows - Cloud PKI SCEP User Certificate`,
+        description: 'Windows SCEP certificate profile',
+        _cloudPkiFilePath: 'Certificates/Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json',
+        _cloudPkiFolder: 'Windows',
+        _cloudPkiKind: 'Scep',
+      },
+    ])
 
     useWizardStateMock.mockReturnValue({
       state: createState(),
@@ -346,9 +367,10 @@ describe('TargetSelection', () => {
     expect(screen.getByLabelText('Windows Remediations')).toBeChecked()
     expect(screen.getByLabelText('Windows Maintenance Windows')).toBeChecked()
     expect(screen.getByLabelText('Windows Updates')).toBeChecked()
+    expect(screen.getByLabelText('Cloud PKI Certificates')).toBeChecked()
     expect(screen.getByLabelText('App Protection')).not.toBeChecked()
 
-    expect(await screen.findByText('Total: 10 categories (14 items)')).toBeInTheDocument()
+    expect(await screen.findByText('Total: 11 categories (15 items)')).toBeInTheDocument()
 
     await user.click(within(getCategoryRegion('Select OpenIntuneBaseline Policies')).getByText('Windows'))
     expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
@@ -560,13 +582,13 @@ describe('TargetSelection', () => {
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
     })
 
-    expect(screen.getByText('Total: 14 categories (23 items)')).toBeInTheDocument()
+    expect(screen.getByText('Total: 15 categories (25 items)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review Selection' })).toBeEnabled()
 
     await user.click(screen.getByRole('button', { name: 'Deselect All' }))
 
     await waitFor(() => {
-      expect(screen.queryByText('Total: 14 categories (23 items)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Total: 15 categories (25 items)')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Review Selection' })).toBeDisabled()
     })
   })

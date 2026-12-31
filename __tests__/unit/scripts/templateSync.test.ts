@@ -55,6 +55,7 @@ describe("syncFromModule", () => {
     }
     expect(catalog.remediations).toEqual(["Remediations/Windows-Time-Sync/Windows-Time-Sync.json"]);
     expect(catalog.windowsUpdates).toEqual(["WindowsUpdates/Windows-Feature-Update-25H2.json"]);
+    expect(catalog.cloudPki).toEqual(["Certificates/CloudPKI/Cloud-PKI-Root-CA.json"]);
 
     expect(JSON.parse(readFileSync(path.join(repoRoot, "templates/generated/moduleContract.json"), "utf8"))).toEqual({
       moduleVersion: "9.9.9",

@@ -39,12 +39,14 @@ export interface LicenseCheckResult {
   hasWindowsDriverUpdateLicense: boolean;
   hasWindowsRemediationLicense: boolean;
   hasWindowsAutopatchLicense: boolean;
+  hasCloudPkiLicense: boolean;
   intuneServicePlans: string[];
   conditionalAccessServicePlans: string[];
   premiumP2ServicePlans: string[];
   windowsDriverUpdateServicePlans: string[];
   windowsRemediationServicePlans: string[];
   windowsAutopatchServicePlans: string[];
+  cloudPkiServicePlans: string[];
   allSkus: SubscribedSku[];
 }
 
@@ -317,6 +319,17 @@ export const WINDOWS_AUTOPATCH_SERVICE_PLANS = [
 ] as const;
 
 /**
+ * Microsoft Cloud PKI service plan names.
+ * Required for Microsoft Cloud PKI certification authorities and dependent SCEP certificate profiles:
+ * Microsoft Cloud PKI add-on or a suite that includes it (such as Microsoft 365 E5).
+ * Based on IntuneHydrationKit PowerShell module: Test-HydrationCloudPkiLicense.ps1
+ * Reference: https://learn.microsoft.com/en-us/intune/cloud-pki/
+ */
+export const CLOUD_PKI_SERVICE_PLANS = [
+  "CLOUD_PKI",
+] as const;
+
+/**
  * Required Microsoft Graph API permission scopes
  */
 export const REQUIRED_GRAPH_SCOPES = [
@@ -332,4 +345,13 @@ export const REQUIRED_GRAPH_SCOPES = [
   "Directory.ReadWrite.All",
   "LicenseAssignment.Read.All",
   "Organization.Read.All",
+] as const;
+
+/**
+ * Additional Microsoft Graph API scope required only for Cloud PKI certification authority operations.
+ * Kept outside REQUIRED_GRAPH_SCOPES so sessions that do not deploy Cloud PKI do not need its consent,
+ * matching Get-HydrationGraphScopes in the PowerShell module.
+ */
+export const CLOUD_PKI_GRAPH_SCOPES = [
+  "DeviceManagementCloudCA.ReadWrite.All",
 ] as const;

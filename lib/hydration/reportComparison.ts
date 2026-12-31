@@ -60,6 +60,9 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   WindowsFeatureUpdateProfile: "windowsUpdates",
   WindowsQualityUpdatePolicy: "windowsUpdates",
   WindowsUpdatePolicy: "windowsUpdates",
+  CloudPkiCertificationAuthority: "cloudPki",
+  TrustedCertificateProfile: "cloudPki",
+  ScepCertificateProfile: "cloudPki",
 };
 
 function canonicalCategory(value: string): string {

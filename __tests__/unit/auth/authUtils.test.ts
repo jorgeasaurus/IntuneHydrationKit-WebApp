@@ -136,6 +136,23 @@ describe("authUtils", () => {
     expect(mocks.msalInstance.acquireTokenSilent.mock.calls[0][0]).not.toHaveProperty("redirectUri");
   });
 
+  it("appends deduplicated extraScopes when requested for workload-specific endpoints", async () => {
+    mocks.msalInstance.getAllAccounts.mockReturnValue([account]);
+    mocks.msalInstance.acquireTokenSilent.mockResolvedValue({ accessToken: "cloud-pki-token" });
+
+    await expect(
+      getAccessToken(["DeviceManagementCloudCA.ReadWrite.All", "User.Read"])
+    ).resolves.toBe("cloud-pki-token");
+
+    expect(mocks.msalInstance.acquireTokenSilent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account,
+        authority: "https://authority.example/global/tenant-id",
+        scopes: ["User.Read", "DeviceManagementCloudCA.ReadWrite.All"],
+      })
+    );
+  });
+
   it("falls back to popup token acquisition after an interaction required error", async () => {
     mocks.msalInstance.getAllAccounts.mockReturnValue([account]);
     mocks.msalInstance.acquireTokenSilent.mockRejectedValue(

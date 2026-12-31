@@ -10,6 +10,18 @@ import templateCatalog from "@/templates/generated/templateCatalog.json";
 import { DYNAMIC_GROUP_TEMPLATE_PATHS, STATIC_GROUP_TEMPLATE_PATHS } from "@/templates/groupManifest";
 import type { DeviceFilter } from "@/types/graph";
 import type { NotificationTemplate } from "@/lib/graph/notifications";
+import {
+  CLOUD_PKI_CA_FOLDER,
+  classifyCloudPkiTemplate,
+  getCloudPkiFolder,
+  getFileBaseName,
+  isCloudPkiCaKind,
+  sortCloudPkiTemplates,
+  type CloudPkiCertSource,
+  type CloudPkiTemplate,
+} from "@/lib/templates/cloudPkiTypes";
+
+export type { CloudPkiTemplate };
 
 const TEMPLATES_BASE_PATH = "/IntuneTemplates";
 
@@ -696,6 +708,68 @@ export async function fetchWindowsUpdatePolicies(report?: TemplateLoadReport): P
       },
     ];
   }, { report });
+}
+
+/**
+ * Fetch the Cloud PKI CA, trusted certificate, and SCEP certificate templates from local templates.
+ * Classifies each template by folder and @odata.type, maps each trusted certificate template's
+ * certFileName to its CA template (RootCA or IssuingCA), and returns templates in create dependency order.
+ */
+export async function fetchCloudPkiTemplates(report?: TemplateLoadReport): Promise<CloudPkiTemplate[]> {
+  const loaded = await loadJsonTemplateFiles<CloudPkiTemplate>(templateCatalog.cloudPki, (data, file) => {
+    const odataType = data["@odata.type"];
+    const displayName = data.displayName;
+    const caType = typeof data.cloudCertificationAuthorityType === "string"
+      ? data.cloudCertificationAuthorityType
+      : undefined;
+    const kind = typeof odataType === "string" ? classifyCloudPkiTemplate(odataType, caType) : undefined;
+    const folder = getCloudPkiFolder(file);
+    if (!kind || typeof displayName !== "string" || !displayName.trim()) {
+      reportFailedFile(report, file);
+      return [];
+    }
+    if (isCloudPkiCaKind(kind) !== (folder === CLOUD_PKI_CA_FOLDER)) {
+      reportFailedFile(report, file);
+      return [];
+    }
+    return [
+      {
+        ...data,
+        "@odata.type": odataType as string,
+        displayName: addImportPrefix(displayName),
+        description: addHydrationMarker(data.description as string | undefined),
+        _cloudPkiFilePath: file,
+        _cloudPkiFolder: folder,
+        _cloudPkiKind: kind,
+      } satisfies CloudPkiTemplate,
+    ];
+  }, { report });
+
+  // A trusted certificate template names its CA through certFileName (for example Cloud-PKI-Root-CA.cer
+  // for CloudPKI/Cloud-PKI-Root-CA.json), matching Import-IntuneCloudPki in the module.
+  const caKindByBaseName = new Map<string, CloudPkiCertSource>();
+  for (const template of loaded) {
+    if (template._cloudPkiKind === "RootCA" || template._cloudPkiKind === "IssuingCA") {
+      caKindByBaseName.set(getFileBaseName(template._cloudPkiFilePath).toLowerCase(), template._cloudPkiKind);
+    }
+  }
+
+  const resolved: CloudPkiTemplate[] = [];
+  for (const template of loaded) {
+    if (template._cloudPkiKind === "TrustedRoot") {
+      const certFileName = typeof template.certFileName === "string" ? template.certFileName : "";
+      const certSource = certFileName ? caKindByBaseName.get(getFileBaseName(certFileName).toLowerCase()) : undefined;
+      if (!certSource) {
+        reportFailedFile(report, template._cloudPkiFilePath);
+        continue;
+      }
+      resolved.push({ ...template, _cloudPkiCertSource: certSource });
+    } else {
+      resolved.push(template);
+    }
+  }
+
+  return sortCloudPkiTemplates(resolved, "create");
 }
 
 /**
