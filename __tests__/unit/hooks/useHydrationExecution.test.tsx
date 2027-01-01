@@ -17,8 +17,7 @@ const {
   mockExecuteTasks,
   mockGetEstimatedTaskCount,
   mockCreateSummary,
-  mockGetBatchConfig,
-  mockIsBatchableCategory
+  mockGetBatchConfig
 } = vi.hoisted(() => ({
   mockUseWizardState: vi.fn(),
   mockUseSettings: vi.fn(),
@@ -27,8 +26,7 @@ const {
   mockExecuteTasks: vi.fn(),
   mockGetEstimatedTaskCount: vi.fn(),
   mockCreateSummary: vi.fn(),
-  mockGetBatchConfig: vi.fn(),
-  mockIsBatchableCategory: vi.fn()
+  mockGetBatchConfig: vi.fn()
 }))
 
 vi.mock('@/hooks/useWizardState', () => ({
@@ -59,10 +57,6 @@ vi.mock('@/lib/hydration/reporter', () => ({
 
 vi.mock('@/lib/config/batchConfig', () => ({
   getBatchConfig: mockGetBatchConfig
-}))
-
-vi.mock('@/lib/hydration/batchExecutor', () => ({
-  isBatchableCategory: mockIsBatchableCategory
 }))
 
 import { useHydrationExecution, resetExecutionControlForTests } from '@/hooks/useHydrationExecution'
@@ -211,7 +205,6 @@ describe('useHydrationExecution', () => {
       defaultBatchSize: 5,
       delayBetweenBatches: 0
     })
-    mockIsBatchableCategory.mockImplementation((category: string) => category === 'groups')
     mockCreateSummary.mockReturnValue(createSummary())
     mockGetEstimatedTaskCount.mockReturnValue(2)
   })

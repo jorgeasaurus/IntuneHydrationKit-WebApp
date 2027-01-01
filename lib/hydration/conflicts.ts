@@ -33,8 +33,9 @@ import {
   namesMatchIgnoringImportPrefix,
 } from "./existingObjects";
 import { resolveOIBOrganizationId } from "./templatePlaceholders";
+import { detectCISPolicyType } from "./policyDetection";
 import type { ExecutionContext, TenantCacheKey } from "./types";
-import { TENANT_CACHE_LABELS, findBaselineTemplate, findExistingByName } from "./utils";
+import { TENANT_CACHE_LABELS, findBaselineTemplate, findExistingByName, getOIBPolicyType } from "./utils";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -65,6 +66,9 @@ export const UNCHECKED_CATEGORY_REASONS: Partial<Record<TaskCategory, string>> =
   win32Apps: "Win32 apps are looked up during the run, so they are not checked here.",
   cisBaseline: "CIS Baseline policies are not checked here.",
   notification: "Notification templates are not checked here.",
+  remediations: "Windows Remediations are not checked here.",
+  windowsUpdates: "Windows Update policies are not checked here.",
+  cloudPki: "Cloud PKI certification authorities and certificate profiles are looked up during the run, so they are not checked here.",
 };
 
 /** Caches that the conflict check reads for each category (the same caches the run prefetches). */
@@ -86,6 +90,36 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
   endpointPrivilegeManagement: ["cachedSettingsCatalogPolicies"],
   maintenanceWindows: ["cachedSettingsCatalogPolicies"],
 };
+
+const OPTIONAL_BASELINE_CONFLICT_CACHES: Partial<Record<string, TenantCacheKey>> = {
+  V2Compliance: "cachedV2CompliancePolicies",
+  GroupPolicyConfiguration: "cachedGroupPolicyConfigurations",
+  SecurityIntent: "cachedSecurityIntents",
+};
+
+/**
+ * Resolve the tenant caches needed for a conflict check or drift scan.
+ * Standard baseline caches always load for `baseline`; optional caches (V2Compliance,
+ * GroupPolicyConfiguration, SecurityIntent) are only added when a queued baseline
+ * template actually routes to one of those policy types.
+ */
+export function getRequiredConflictCacheKeys(
+  categories: readonly TaskCategory[],
+  tasks: readonly HydrationTask[] = [],
+  context?: ExecutionContext,
+): Set<TenantCacheKey> {
+  const keys = new Set(categories.flatMap((category) => CONFLICT_CHECK_CACHES[category] ?? []));
+  for (const task of tasks) {
+    if (task.category !== "baseline") continue;
+    const template = findBaselineTemplate(task, context ?? ({} as ExecutionContext));
+    if (!template) continue;
+    const policyType =
+      getOIBPolicyType(template) ?? detectCISPolicyType(template as Record<string, unknown>);
+    const optionalKey = OPTIONAL_BASELINE_CONFLICT_CACHES[policyType];
+    if (optionalKey) keys.add(optionalKey);
+  }
+  return keys;
+}
 
 function cacheUnavailable(context: ExecutionContext, key: TenantCacheKey): ExistingResolution {
   const reason = context.prefetchErrors?.[key];
@@ -231,7 +265,7 @@ function resolveBaseline(task: HydrationTask, context: ExecutionContext): Existi
   if (!found) return { status: "unchecked", reason: "Template not found." };
   const template = resolveOIBOrganizationId(found, context.tenantId) as BaselinePolicy;
   const policyName = template.name || template.displayName || task.itemName;
-  const type = template._oibPolicyType;
+  const policyType = getOIBPolicyType(template) ?? detectCISPolicyType(template as Record<string, unknown>);
 
   const resolveIn = (
     key: TenantCacheKey,
@@ -256,12 +290,27 @@ function resolveBaseline(task: HydrationTask, context: ExecutionContext): Existi
     };
   };
 
-  switch (type) {
-    case "CompliancePolicies":
+  switch (policyType) {
+    case "V1Compliance":
       return resolveIn("cachedCompliancePolicies", "CompliancePolicies", context.cachedCompliancePolicies, {
         kind: "compliance",
         readType: "CompliancePolicies",
       });
+    case "V2Compliance": {
+      const v2Result = resolveIn(
+        "cachedV2CompliancePolicies",
+        "V2Compliance",
+        context.cachedV2CompliancePolicies,
+        { reason: "Settings Catalog compliance settings are not compared." }
+      );
+      if (v2Result.status !== "notFound") return v2Result;
+      return resolveIn(
+        "cachedSettingsCatalogPolicies",
+        "V2Compliance",
+        context.cachedSettingsCatalogPolicies,
+        { reason: "Settings Catalog compliance settings are not compared." }
+      );
+    }
     case "AppProtection": {
       const platformType =
         template["@odata.type"] === "#microsoft.graph.iosManagedAppProtection"
@@ -274,7 +323,6 @@ function resolveBaseline(task: HydrationTask, context: ExecutionContext): Existi
       return resolveIn("cachedAppProtectionPolicies", "AppProtection", policies, { reason: APP_PROTECTION_NOT_COMPARED });
     }
     case "DeviceConfiguration":
-    case "UpdatePolicies":
       return resolveIn("cachedDeviceConfigurations", "DeviceConfiguration", context.cachedDeviceConfigurations, {
         kind: "DeviceConfiguration",
         readType: "DeviceConfiguration",
@@ -284,7 +332,21 @@ function resolveBaseline(task: HydrationTask, context: ExecutionContext): Existi
         kind: "DriverUpdateProfiles",
         readType: "DriverUpdateProfiles",
       });
-    default:
+    case "GroupPolicyConfiguration":
+      return resolveIn(
+        "cachedGroupPolicyConfigurations",
+        "GroupPolicyConfiguration",
+        context.cachedGroupPolicyConfigurations,
+        { reason: "Administrative Template settings are not compared." }
+      );
+    case "SecurityIntent":
+      return resolveIn(
+        "cachedSecurityIntents",
+        "SecurityIntent",
+        context.cachedSecurityIntents,
+        { reason: "Endpoint Security intent settings are not compared." }
+      );
+    case "SettingsCatalog":
       return resolveIn("cachedSettingsCatalogPolicies", "SettingsCatalog", context.cachedSettingsCatalogPolicies, {
         kind: "SettingsCatalog",
         readType: "SettingsCatalog",

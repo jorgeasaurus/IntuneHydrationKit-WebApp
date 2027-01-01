@@ -10,15 +10,16 @@ import { hasConditionalAccessHydrationMarker, hasHydrationMarker } from "@/lib/u
 import { isRunCancelledError } from "@/lib/utils/retry";
 import type { BaselineSelection, CategorySelections, CISCategoryId, TaskCategory } from "@/types/hydration";
 import {
-  CONFLICT_CHECK_CACHES,
   CheckCancelledError,
   compareExistingObject,
   detectConflicts,
+  getRequiredConflictCacheKeys,
   resolveExistingForCreate,
   type ConflictReport,
   type ReadControls,
   type UncheckedItem,
 } from "../conflicts";
+import type { HydrationTask } from "@/types/hydration";
 import { TENANT_CACHE_PREFETCHES } from "../engine";
 import { buildTaskQueueAsync } from "../taskQueue";
 import type { ExecutionContext, TenantCacheKey } from "../types";
@@ -38,9 +39,10 @@ function createReadOnlyContext(client: GraphClient, tenantId: string, shouldCanc
 export async function loadTenantCaches(
   context: ExecutionContext,
   categories: TaskCategory[],
-  controls: ReadControls = {}
+  controls: ReadControls = {},
+  tasks: readonly HydrationTask[] = []
 ): Promise<void> {
-  const keys = new Set(categories.flatMap((category) => CONFLICT_CHECK_CACHES[category] ?? []));
+  const keys = getRequiredConflictCacheKeys(categories, tasks, context);
   for (const prefetch of TENANT_CACHE_PREFETCHES) {
     if (!keys.has(prefetch.key) || context[prefetch.key]) continue;
     if (controls.shouldCancel?.()) throw new CheckCancelledError();
@@ -79,7 +81,7 @@ export async function runConflictCheck(
     shouldCancel: controls.shouldCancel,
   });
   const context = createReadOnlyContext(client, tenantId, controls.shouldCancel);
-  await loadTenantCaches(context, selection.selectedTargets, controls);
+  await loadTenantCaches(context, selection.selectedTargets, controls, tasks);
   return detectConflicts(tasks, context, controls);
 }
 
@@ -165,7 +167,7 @@ export async function runDriftScan(
   controls.onProgress?.("Loading templates...");
   const tasks = await buildTaskQueueAsync(DRIFT_SCAN_CATEGORIES, "create", { shouldCancel: controls.shouldCancel });
   const context = createReadOnlyContext(client, tenantId, controls.shouldCancel);
-  await loadTenantCaches(context, DRIFT_SCAN_CATEGORIES, controls);
+  await loadTenantCaches(context, DRIFT_SCAN_CATEGORIES, controls, tasks);
 
   const report: DriftReport = {
     tenantId,

@@ -409,4 +409,73 @@ describe("executeCISBaselineTask", () => {
     });
     expect(mockCreateSettingsCatalogPolicy).not.toHaveBeenCalled();
   });
+
+  it("deduplicates duplicate CIS template names within the same sequential preview run", async () => {
+    const firstPath = "1.0 - Windows/a.json";
+    const secondPath = "1.0 - Windows/b.json";
+
+    mockGetCachedTemplates.mockReturnValue([
+      { displayName: "[IHD] CIS: Shared Policy", _cisFilePath: firstPath },
+      { displayName: "[IHD] CIS Shared Policy", _cisFilePath: secondPath },
+    ]);
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+
+    const context: ExecutionContext = {
+      client: createClient(),
+      operationMode: "create",
+      isPreview: true,
+      stopOnFirstError: false,
+      cachedSettingsCatalogPolicies: [],
+    };
+
+    const first = await executeCISBaselineTask(
+      { ...createTask("[IHD] CIS: Shared Policy"), id: "cis-1", templatePath: firstPath },
+      context
+    );
+    const second = await executeCISBaselineTask(
+      { ...createTask("[IHD] CIS Shared Policy"), id: "cis-2", templatePath: secondPath },
+      context
+    );
+
+    expect(first).toMatchObject({ success: true, skipped: false });
+    expect(second).toMatchObject({
+      success: true,
+      skipped: true,
+      skipKind: "noOp",
+      error: expect.stringContaining("duplicate template already queued in this run"),
+    });
+  });
+
+  it("deduplicates duplicate CIS template names in a live sequential run without creating twice", async () => {
+    const firstPath = "1.0 - Windows/live-a.json";
+    const secondPath = "1.0 - Windows/live-b.json";
+
+    mockGetCachedTemplates.mockReturnValue([
+      { displayName: "[IHD] CIS Live Policy", _cisFilePath: firstPath },
+      { displayName: "[IHD] CIS Live Policy", _cisFilePath: secondPath },
+    ]);
+    mockDetectCISPolicyType.mockReturnValue("SettingsCatalog");
+    mockCreateSettingsCatalogPolicy.mockResolvedValue({ id: "cis-live-1" });
+
+    const context: ExecutionContext = {
+      client: createClient(),
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: true,
+      cachedSettingsCatalogPolicies: [],
+    };
+
+    const first = await executeCISBaselineTask(
+      { ...createTask("[IHD] CIS Live Policy"), id: "cis-live-1", templatePath: firstPath },
+      context
+    );
+    const second = await executeCISBaselineTask(
+      { ...createTask("[IHD] CIS Live Policy"), id: "cis-live-2", templatePath: secondPath },
+      context
+    );
+
+    expect(first).toMatchObject({ success: true, skipped: false, createdId: "cis-live-1" });
+    expect(second).toMatchObject({ success: true, skipped: true, skipKind: "noOp" });
+    expect(mockCreateSettingsCatalogPolicy).toHaveBeenCalledTimes(1);
+  });
 });

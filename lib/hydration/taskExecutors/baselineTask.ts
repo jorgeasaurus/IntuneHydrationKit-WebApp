@@ -96,7 +96,14 @@ export async function executeBaselineTask(
 
         case "V2Compliance": {
           const v2Policies = requireTenantCache(context, "cachedV2CompliancePolicies");
-          const existingV2 = findExistingByName(v2Policies, policyName, (policy) => policy.name);
+          // V2 policies can also appear in the Settings Catalog list; fail closed if that cache did not load.
+          const existingV2 =
+            findExistingByName(v2Policies, policyName, (policy) => policy.name) ??
+            findExistingByName(
+              requireTenantCache(context, "cachedSettingsCatalogPolicies"),
+              policyName,
+              (policy) => policy.name
+            );
           if (existingV2) {
             return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
           }

@@ -64,20 +64,27 @@ interface DashboardRunViewProps {
   rerunActions?: ReactNode;
 }
 
-function getOperationText(
-  operationMode: OperationMode,
-  isPreview: boolean,
-  isCompleted: boolean,
-  isInterrupted: boolean,
-): string {
+type RunDisplayState = "interrupted" | "completed" | "active";
+
+interface OperationTextOptions {
+  operationMode: OperationMode;
+  mode: "preview" | "live";
+  state: RunDisplayState;
+}
+
+function getOperationText({
+  operationMode,
+  mode,
+  state,
+}: OperationTextOptions): string {
   const operation = operationMode === "delete" ? "Delete" : "Create";
-  if (isInterrupted) return `${operation} ${isPreview ? "preview" : "run"} interrupted`;
-  if (isPreview) {
-    return isCompleted
+  if (state === "interrupted") return `${operation} ${mode === "preview" ? "preview" : "run"} interrupted`;
+  if (mode === "preview") {
+    return state === "completed"
       ? `${operation} preview completed`
       : `Previewing ${operation.toLowerCase()} changes`;
   }
-  return isCompleted
+  return state === "completed"
     ? `${operation} run completed`
     : `${operationMode === "create" ? "Creating" : "Deleting"} configurations`;
 }
@@ -254,7 +261,12 @@ function RunNavigation({
       title="Hydration Dashboard"
       description={
         <>
-          {getOperationText(operationMode, isPreview, isCompleted, isInterrupted)} in{" "}
+          {getOperationText({
+            operationMode,
+            mode: isPreview ? "preview" : "live",
+            state: isInterrupted ? "interrupted" : isCompleted ? "completed" : "active",
+          })}{" "}
+          in{" "}
           <SensitiveData
             value={tenantName || tenantId}
             fallback="the selected tenant"

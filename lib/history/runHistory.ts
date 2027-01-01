@@ -9,7 +9,7 @@
  * remove the entries of any other owner.
  */
 import { z } from "@/lib/utils/zod";
-import { isQuotaError } from "@/lib/utils/errors";
+import { handleOptionalBrowserApiError, isQuotaError } from "@/lib/utils/errors";
 import { RUN_HISTORY_PENDING_STORAGE_KEY, RUN_HISTORY_STORAGE_KEY } from "@/lib/storageKeys";
 import { isUpdateTask } from "@/lib/hydration/executionOutcome";
 import {
@@ -370,8 +370,9 @@ export function deleteRunHistoryEntry(storage: Storage | null, owner: RunOwner, 
 export function clearRunHistoryEntries(storage: Storage | null): void {
   try {
     storage?.removeItem(RUN_HISTORY_STORAGE_KEY);
-  } catch {
+  } catch (error) {
     // Storage that the browser blocks holds no history.
+    handleOptionalBrowserApiError("sessionStorage.removeItem(runHistory)", error);
   }
 }
 
@@ -392,15 +393,17 @@ export function readPendingRunHistoryId(storage: Storage | null): string | null 
 export function markPendingRunHistoryId(storage: Storage | null, id: string): void {
   try {
     storage?.setItem(RUN_HISTORY_PENDING_STORAGE_KEY, id);
-  } catch {
+  } catch (error) {
     // Storage that is blocked or full cannot keep the mark. The run is then not retried.
+    handleOptionalBrowserApiError("sessionStorage.setItem(pendingRunHistoryId)", error);
   }
 }
 
 export function clearPendingRunHistoryId(storage: Storage | null): void {
   try {
     storage?.removeItem(RUN_HISTORY_PENDING_STORAGE_KEY);
-  } catch {
+  } catch (error) {
     // Nothing to clear in blocked storage.
+    handleOptionalBrowserApiError("sessionStorage.removeItem(pendingRunHistoryId)", error);
   }
 }

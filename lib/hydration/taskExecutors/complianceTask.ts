@@ -7,17 +7,13 @@ import { HydrationTask } from "@/types/hydration";
 import { CompliancePolicy } from "@/types/graph";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
-import {
-  createCompliancePolicy,
-  compliancePolicyExists,
-} from "@/lib/graph/compliance";
+import { createCompliancePolicy } from "@/lib/graph/compliance";
 import { createV2CompliancePolicy } from "../policyCreators";
-import { requireTenantCache, sleepWithExecutionControl } from "../utils";
-import { isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
+import { requireTenantCache } from "../utils";
+import { isRunCancelledError } from "@/lib/utils/retry";
 import { namesMatchIgnoringImportPrefix } from "../existingObjects";
 import { getGraphErrorInfo } from "../graphError";
 import { getCachedTemplates, ComplianceTemplate } from "@/lib/templates/loader";
-import { isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
 
 type V2ComplianceTemplate = ComplianceTemplate & {
   name?: string;
@@ -112,7 +108,7 @@ export async function executeComplianceTask(
       return { task, success: true, skipped: false };
     }
 
-    // Create the policy with 504 verification
+    // Create the policy; GraphClient.postCreate handles unknown-outcome (5xx/network) verification.
     try {
       const created = await createCompliancePolicy(client, template as CompliancePolicy);
       compliancePolicies.push({ id: created.id ?? "", displayName: template.displayName, description: template.description });
@@ -125,43 +121,6 @@ export async function executeComplianceTask(
     } catch (error) {
       if (isRunCancelledError(error)) throw error;
       const errorMessage = error instanceof Error ? error.message : String(error);
-
-      // Check if it's a 504 timeout error
-      if (errorMessage.includes("504") || errorMessage.includes("Gateway Timeout")) {
-        console.log(`[Engine:Compliance] Got 504 for "${template.displayName}", verifying if policy was created...`);
-
-        // Wait for async creation to complete while honoring pause/cancel controls
-        if ((await sleepWithExecutionControl(5000, context)) === "cancelled") {
-          throw new RunCancelledError();
-        }
-
-        // Check if policy was actually created despite 504
-        const wasCreated = await compliancePolicyExists(client, template.displayName);
-        if (wasCreated) {
-          console.log(`[Engine:Compliance] Policy "${template.displayName}" was created despite 504 - marking as success`);
-          const policies = await client.getCollection<{ id: string; displayName: string; description?: string }>(
-            "/deviceManagement/deviceCompliancePolicies"
-          );
-          const createdPolicy = policies.find(
-            p => isRunVisibleName(p.displayName) && namesMatch(p.displayName, template.displayName)
-          );
-          if (createdPolicy) {
-            compliancePolicies.push({
-              id: createdPolicy.id,
-              displayName: createdPolicy.displayName,
-              description: createdPolicy.description,
-            });
-          }
-          return {
-            task,
-            success: true,
-            skipped: false,
-            createdId: createdPolicy?.id,
-          };
-        }
-
-        console.log(`[Engine:Compliance] Policy "${template.displayName}" not found after 504 - creation failed`);
-      }
 
       return {
         task,

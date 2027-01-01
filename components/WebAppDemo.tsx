@@ -51,6 +51,13 @@ const DEPLOYMENT_TASKS = [
 const DEMO_TOTAL = CATEGORIES.reduce((total, category) => total + category.count, 0);
 const DEMO_SKIPPED = 39;
 
+const DEMO_INITIAL_SELECT_DELAY_MS = 800;
+const DEMO_CATEGORY_SELECT_STEP_MS = 600;
+const DEMO_DEPLOY_TRANSITION_DELAY_MS = 1000;
+const DEMO_PROGRESS_TICK_MS = 80;
+const DEMO_TASK_ROTATION_MS = 800;
+const DEMO_RESET_DELAY_MS = 4000;
+
 const FINAL_STATS = {
   total: DEMO_TOTAL,
   created: DEMO_TOTAL - DEMO_SKIPPED,
@@ -81,22 +88,22 @@ export function WebAppDemo() {
       const selectNext = (index: number) => {
         if (index < CATEGORIES.length) {
           setSelectedCategories((prev) => [...prev, CATEGORIES[index].id]);
-          timeout = setTimeout(() => selectNext(index + 1), 600);
+          timeout = setTimeout(() => selectNext(index + 1), DEMO_CATEGORY_SELECT_STEP_MS);
         } else {
           // All selected, move to deploying
-          timeout = setTimeout(() => setPhase("deploying"), 1000);
+          timeout = setTimeout(() => setPhase("deploying"), DEMO_DEPLOY_TRANSITION_DELAY_MS);
         }
       };
-      timeout = setTimeout(() => selectNext(0), 800);
+      timeout = setTimeout(() => selectNext(0), DEMO_INITIAL_SELECT_DELAY_MS);
     } else if (phase === "deploying") {
       // Simulate deployment progress
       const progressInterval = setInterval(() => {
         setProgress((prev) => Math.min(prev + 2, 100));
-      }, 80);
+      }, DEMO_PROGRESS_TICK_MS);
 
       const taskInterval = setInterval(() => {
         setCurrentTask((prev) => (prev + 1) % DEPLOYMENT_TASKS.length);
-      }, 800);
+      }, DEMO_TASK_ROTATION_MS);
 
       return () => {
         clearInterval(progressInterval);
@@ -109,7 +116,7 @@ export function WebAppDemo() {
         setSelectedCategories([]);
         setProgress(0);
         setCurrentTask(0);
-      }, 4000);
+      }, DEMO_RESET_DELAY_MS);
     }
 
     return () => clearTimeout(timeout);

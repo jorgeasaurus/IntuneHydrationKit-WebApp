@@ -12,7 +12,8 @@ const {
   mockGetBatchConfig,
   mockExecuteTasksInBatches,
   mockExecuteDeletesInParallel,
-  mockIsBatchableCategory,
+  mockSupportsBatchCreate,
+  mockSupportsParallelDelete,
   mockSleep,
   mockSleepWithExecutionControl,
   mockWaitWhilePaused,
@@ -32,7 +33,8 @@ const {
   mockGetBatchConfig: vi.fn(),
   mockExecuteTasksInBatches: vi.fn(),
   mockExecuteDeletesInParallel: vi.fn(),
-  mockIsBatchableCategory: vi.fn(),
+  mockSupportsBatchCreate: vi.fn(),
+  mockSupportsParallelDelete: vi.fn(),
   mockSleep: vi.fn(),
   mockSleepWithExecutionControl: vi.fn(),
   mockWaitWhilePaused: vi.fn(),
@@ -68,7 +70,8 @@ vi.mock("@/lib/config/batchConfig", () => ({
 
 vi.mock("@/lib/hydration/batchExecutor", () => ({
   executeTasksInBatches: mockExecuteTasksInBatches,
-  isBatchableCategory: mockIsBatchableCategory,
+  supportsBatchCreate: mockSupportsBatchCreate,
+  supportsParallelDelete: mockSupportsParallelDelete,
 }));
 
 vi.mock("@/lib/hydration/parallelDelete", () => ({
@@ -160,8 +163,11 @@ describe("executeTasks", () => {
       defaultBatchSize: 20,
       delayBetweenBatches: 0,
     });
-    mockIsBatchableCategory.mockImplementation((category: string) =>
-      ["groups", "filters", "compliance", "conditionalAccess", "baseline", "cisBaseline"].includes(category)
+    mockSupportsBatchCreate.mockImplementation((category: string) =>
+      ["groups", "filters", "conditionalAccess", "baseline", "cisBaseline"].includes(category)
+    );
+    mockSupportsParallelDelete.mockImplementation((category: string) =>
+      ["groups", "filters", "compliance", "baseline", "cisBaseline"].includes(category)
     );
 
     mockSleep.mockResolvedValue(undefined);
@@ -240,7 +246,6 @@ describe("executeTasks", () => {
     mockExecuteTasksInBatches.mockResolvedValue([
       { task: batchFallbackTask, success: false, skipped: false, error: "NEEDS_SEQUENTIAL_EXECUTION" },
       expectSuccess(filterTask),
-      expectSuccess(complianceTask),
       expectSuccess(conditionalAccessTask),
       expectSuccess(baselineTask),
     ]);
@@ -293,12 +298,13 @@ describe("executeTasks", () => {
     expect(client.getCollection).toHaveBeenCalledWith("/deviceManagement/windowsDriverUpdateProfiles?$select=id,displayName,description");
     expect(context.cachedBaselineTemplates).toEqual(baselineTemplates);
     expect(mockExecuteTasksInBatches).toHaveBeenCalledWith(
-      [batchFallbackTask, filterTask, complianceTask, conditionalAccessTask, baselineTask],
+      [batchFallbackTask, filterTask, conditionalAccessTask, baselineTask],
       context
     );
+    expect(mockExecuteComplianceTask).toHaveBeenCalledWith(complianceTask, context);
     expect(mockExecuteEnrollmentTask).toHaveBeenCalledWith(enrollmentTask, context);
     expect(mockExecuteGroupTask).toHaveBeenCalledWith(batchFallbackTask, context);
-    expect(mockSleepWithExecutionControl).toHaveBeenCalledTimes(1);
+    expect(mockSleepWithExecutionControl).toHaveBeenCalledTimes(2);
     // The queue order: the group exists before the enrollment policy that needs it.
     expect(mockExecuteGroupTask.mock.invocationCallOrder[0]).toBeLessThan(mockExecuteEnrollmentTask.mock.invocationCallOrder[0]);
     expect(statusUpdates.map(({ message }) => message)).toEqual(

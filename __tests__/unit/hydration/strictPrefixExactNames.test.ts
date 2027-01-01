@@ -138,16 +138,34 @@ describe("strict prefix: only an exact name is the run's own", () => {
     });
 
     it("is not taken as a recovered App Protection policy", async () => {
-      const postError = new Error("[503] Service unavailable");
-      const client = {
-        post: vi.fn().mockRejectedValue(postError),
-        getCollection: vi.fn().mockImplementation(async (endpoint: string) =>
-          endpoint.includes("/ios") ? [{ id: "look-alike", displayName: lookAlike, description: HYDRATION_MARKER }] : []
-        ),
-      } as unknown as GraphClient;
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          init?.method === "POST"
+            ? new Response(JSON.stringify({ error: { code: "InternalServerError", message: "Failed" } }), { status: 500 })
+            : new Response(
+                JSON.stringify({
+                  value: url.includes("/ios")
+                    ? [{ id: "look-alike", displayName: lookAlike, description: HYDRATION_MARKER }]
+                    : [],
+                }),
+                { status: 200 }
+              )
+        )
+      );
+      const client = createGraphClient({ getToken: async () => "app-only-token" });
       const template = { "@odata.type": "#microsoft.graph.iosManagedAppProtection", displayName: NAME, description: HYDRATION_MARKER };
 
-      await expect(createAppProtectionPolicy(client, template as AppProtectionPolicy)).rejects.toBe(postError);
+      const result = createAppProtectionPolicy(client, template as AppProtectionPolicy).then(
+        (value) => ({ value }),
+        (error: Error) => ({ error })
+      );
+      await vi.runAllTimersAsync();
+
+      await expect(result).resolves.toMatchObject({
+        error: { message: expect.stringContaining(OUTCOME_UNKNOWN_NOT_FOUND) },
+      });
     });
 
     it("does not make a compliance policy count as created", async () => {

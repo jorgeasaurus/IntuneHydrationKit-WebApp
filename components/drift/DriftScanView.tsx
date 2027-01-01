@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { useActiveAccount } from "@/hooks/useActiveAccount";
+import { useDriftScan } from "@/hooks/useDriftScan";
 import { RefreshCw, ScanSearch } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SensitiveData } from "@/components/SensitiveData";
 import { DriftResult } from "@/components/drift/DriftResult";
-import { createGraphClient } from "@/lib/graph/client";
-import { runDriftScan, type DriftReport } from "@/lib/hydration/drift/scan";
 
 const SCANNED = "Groups, device filters, compliance policies, Conditional Access policies, App Protection policies, and OpenIntuneBaseline policies";
 const NOT_SCANNED = "Enrollment profiles, Win32 apps, notification templates, and CIS Baseline policies";
@@ -17,48 +15,8 @@ const NOT_SCANNED = "Enrollment profiles, Win32 apps, notification templates, an
 /** Read-only drift scan of the signed-in tenant. */
 export function DriftScanView(): React.JSX.Element {
   const account = useActiveAccount();
-  const [report, setReport] = useState<DriftReport>();
-  const [progress, setProgress] = useState<string>();
-  const [error, setError] = useState<string>();
-  const cancelled = useRef(false);
-  const active = useRef(true);
+  const { report, progress, error, running, scan, cancel } = useDriftScan(account);
 
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-      cancelled.current = true;
-    };
-  }, []);
-
-  async function scan(): Promise<void> {
-    if (!account) return;
-    cancelled.current = false;
-    setError(undefined);
-    setReport(undefined);
-    setProgress("Starting the scan...");
-    try {
-      const client = createGraphClient({ tenantId: account.tenantId, homeAccountId: account.homeAccountId });
-      const result = await runDriftScan(client, account.tenantId, {
-        shouldCancel: () => cancelled.current,
-        onProgress: (message) => {
-          if (active.current) setProgress(message);
-        },
-      });
-      if (active.current) setReport(result);
-    } catch {
-      if (!active.current) return;
-      setError(
-        cancelled.current
-          ? "The scan was cancelled. No result is shown."
-          : "The tenant could not be read. Check your connection and sign-in, then try again."
-      );
-    } finally {
-      if (active.current) setProgress(undefined);
-    }
-  }
-
-  const running = progress !== undefined;
   return (
     <div className="space-y-5">
       <Card className="overflow-hidden">
@@ -83,7 +41,7 @@ export function DriftScanView(): React.JSX.Element {
                 {running ? "Scanning…" : report ? "Scan again" : "Start drift scan"}
               </Button>
               {running && (
-                <Button variant="outline" onClick={() => { cancelled.current = true; }}>
+                <Button variant="outline" onClick={cancel}>
                   Cancel scan
                 </Button>
               )}

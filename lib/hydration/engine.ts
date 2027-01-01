@@ -35,7 +35,7 @@ import { getCachedTemplates, BaselinePolicy } from "@/lib/templates/loader";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { recordCreatedObject } from "./createdObject";
 import { getGraphErrorInfo, setTaskGraphError } from "./graphError";
-import { executeTasksInBatches, isBatchableCategory } from "./batchExecutor";
+import { executeTasksInBatches, supportsBatchCreate, supportsParallelDelete } from "./batchExecutor";
 import { executeDeletesInParallel } from "./parallelDelete";
 import { isComplianceScriptTask } from "./deleteResolver";
 import { emitStatus, findCloudPkiTemplate, getLicenseSkipReason, sleep, sleepWithExecutionControl, waitWhilePaused, TENANT_CACHE_LABELS } from "./utils";
@@ -674,8 +674,8 @@ async function runTasks(
     console.log(`[Execute Tasks] Batch CREATE execution enabled (batch size: ${batchConfig.defaultBatchSize})`);
 
     // Separate batchable from non-batchable tasks
-    const batchableTasks = tasks.filter((task) => isBatchableCategory(task.category));
-    const nonBatchableTasks = tasks.filter((task) => !isBatchableCategory(task.category));
+    const batchableTasks = tasks.filter((task) => supportsBatchCreate(task.category));
+    const nonBatchableTasks = tasks.filter((task) => !supportsBatchCreate(task.category));
 
     console.log(`[Execute Tasks] ${batchableTasks.length} batchable tasks, ${nonBatchableTasks.length} require sequential execution`);
 
@@ -710,7 +710,7 @@ async function runTasks(
     // Separate batchable from non-batchable tasks. A compliance script is deleted after
     // the parallel deletes, because the compliance policies use it.
     const needsSequentialDelete = (task: HydrationTask) =>
-      task.category === "conditionalAccess" || isComplianceScriptTask(task) || !isBatchableCategory(task.category);
+      isComplianceScriptTask(task) || !supportsParallelDelete(task.category);
     const batchableTasks = tasks.filter((task) => !needsSequentialDelete(task));
     const nonBatchableTasks = tasks.filter(needsSequentialDelete);
 

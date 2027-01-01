@@ -20,6 +20,7 @@
  */
 
 import { HydrationTask } from "@/types/hydration";
+import { isNotFoundError } from "@/lib/graph/client";
 import { getGraphEndpoint } from "@/lib/graph/endpoints";
 import { checkLicenses } from "@/lib/graph/prerequisites";
 import {
@@ -120,11 +121,6 @@ function getRunState(context: ExecutionContext): CloudPkiRunState {
 
 function withoutImportPrefix(name: string): string {
   return name.toLowerCase().startsWith(IMPORT_PREFIX.toLowerCase()) ? name.slice(IMPORT_PREFIX.length) : name;
-}
-
-function isNotFoundError(error: unknown): boolean {
-  const { status, message } = (error ?? {}) as { status?: number; message?: string };
-  return status === 404 || /\[404\]|ResourceNotFound/i.test(message ?? "");
 }
 
 function isNoMarkerSkip(error: string | undefined): boolean {

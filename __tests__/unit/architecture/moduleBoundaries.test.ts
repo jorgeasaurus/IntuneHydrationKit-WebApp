@@ -357,7 +357,6 @@ describe("architecture module boundaries", () => {
     // Explicitly documented non-lookup helpers whose catch clauses intentionally do not end with throw
     const ALLOWLISTED_SWALLOW_FUNCTIONS = new Set([
       "lib/graph/client.ts:getHeaders",
-      "lib/graph/prerequisites.ts:checkPermissions",
       "lib/graph/groups.ts:getProvisioningClientServicePrincipalId",
     ]);
 

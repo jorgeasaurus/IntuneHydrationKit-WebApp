@@ -25,7 +25,7 @@ import {
   isRunCancelledError,
 } from "@/lib/utils/retry";
 import { getBatchConfig } from "@/lib/config/batchConfig";
-import { HydrationTask, BatchProgress } from "@/types/hydration";
+import { HydrationTask, BatchProgress, TaskCategory } from "@/types/hydration";
 import { ExecutionContext, ExecutionResult, CISPolicyType, TenantCacheKey } from "./types";
 import { detectCISPolicyType } from "./policyDetection";
 import { findBaselineMatch, recordBaselineMatch } from "./baselineEvidence";
@@ -34,7 +34,7 @@ import {
   formatUnfilledPlaceholdersSkipReason,
   resolveOIBOrganizationId,
 } from "./templatePlaceholders";
-import { findExistingFilter, findExistingGroup } from "./existingObjects";
+import { buildGroupCreateBody, findExistingFilter, findExistingGroup } from "./existingObjects";
 import { getExistingSkipReason } from "./updateResolver";
 import {
   emitStatus,
@@ -91,6 +91,7 @@ interface PreparedBatchTask {
   task: HydrationTask;
   request: BatchRequest;
   apiVersion: ApiVersion;
+  warning?: string;
 }
 
 /**
@@ -163,42 +164,14 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
     return { type: "error", reason: "The group needs a service principal owner" };
   }
 
-  console.log(`[BatchExecutor:groups] ✓ Will create group: "${task.itemName}"`)
+  console.log(`[BatchExecutor:groups] ✓ Will create group: "${task.itemName}"`);
 
-  // Build full group template
-  if (!("@odata.type" in template)) {
-    const simpleTemplate = template as GroupTemplate;
-    const isStaticGroup = simpleTemplate.isStaticGroup === true || !simpleTemplate.membershipRule;
-    const body: Record<string, unknown> = isStaticGroup
-      ? {
-          "@odata.type": "#microsoft.graph.group",
-          displayName: simpleTemplate.displayName,
-          description: normalizeHydrationMarkerSeparator(simpleTemplate.description),
-          groupTypes: [],
-          mailEnabled: false,
-          mailNickname: simpleTemplate.displayName.replace(/[^a-zA-Z0-9]/g, ""),
-          securityEnabled: true,
-        }
-      : {
-          "@odata.type": "#microsoft.graph.group",
-          displayName: simpleTemplate.displayName,
-          description: normalizeHydrationMarkerSeparator(simpleTemplate.description),
-          groupTypes: ["DynamicMembership"],
-          mailEnabled: false,
-          mailNickname: simpleTemplate.displayName.replace(/[^a-zA-Z0-9]/g, ""),
-          securityEnabled: true,
-          membershipRule: simpleTemplate.membershipRule,
-          membershipRuleProcessingState: "On",
-        };
-    return { type: "body", body };
-  }
-
-  const fullTemplate = template as DeviceGroup;
+  const groupBody = buildGroupCreateBody(template);
   return {
     type: "body",
     body: {
-      ...fullTemplate,
-      description: normalizeHydrationMarkerSeparator(fullTemplate.description),
+      ...groupBody,
+      description: normalizeHydrationMarkerSeparator(groupBody.description),
     },
   };
 }
@@ -278,6 +251,7 @@ interface BaselineRequestResult {
   body: Record<string, unknown>;
   endpoint: string;
   policyType: CISPolicyType;
+  warning?: string;
 }
 
 /** Returned when a policy should be skipped (already exists or requires customization) */
@@ -339,12 +313,16 @@ async function buildBaselineRequestBody(
   // Build the appropriate request body
   let body: Record<string, unknown>;
   let endpoint: string;
+  let warning: string | undefined;
 
   switch (policyType) {
-    case "SettingsCatalog":
-      body = buildSettingsCatalogPayload(template as Record<string, unknown>).body;
+    case "SettingsCatalog": {
+      const built = buildSettingsCatalogPayload(template as Record<string, unknown>);
+      body = built.body;
+      warning = built.warning;
       endpoint = CATEGORY_ENDPOINTS.settingsCatalog;
       break;
+    }
 
     case "DeviceConfiguration":
       body = buildDeviceConfigurationPayload(template as Record<string, unknown>);
@@ -376,7 +354,7 @@ async function buildBaselineRequestBody(
       return null;
   }
 
-  return { body, endpoint, policyType };
+  return { body, endpoint, policyType, ...(warning ? { warning } : {}) };
 }
 
 /**
@@ -425,12 +403,16 @@ async function buildCISBaselineRequestBody(
   // Build the appropriate request body
   let body: Record<string, unknown>;
   let endpoint: string;
+  let warning: string | undefined;
 
   switch (policyType) {
-    case "SettingsCatalog":
-      body = buildSettingsCatalogPayload(template as Record<string, unknown>).body;
+    case "SettingsCatalog": {
+      const built = buildSettingsCatalogPayload(template as Record<string, unknown>);
+      body = built.body;
+      warning = built.warning;
       endpoint = CATEGORY_ENDPOINTS.settingsCatalog;
       break;
+    }
 
     case "DeviceConfiguration":
       body = buildCISDeviceConfigurationPayload(template as Record<string, unknown>);
@@ -467,7 +449,7 @@ async function buildCISBaselineRequestBody(
   }
   seenCisBatchKeys?.add(dedupKey);
 
-  return { body, endpoint, policyType };
+  return { body, endpoint, policyType, ...(warning ? { warning } : {}) };
 }
 
 /**
@@ -483,6 +465,7 @@ async function prepareTaskForBatch(
   let body: Record<string, unknown> | null = null;
   let endpoint = "";
   let apiVersion: ApiVersion = "beta";
+  let warning: string | undefined;
 
   const licenseSkipReason = getLicenseSkipReason(task, context);
   if (licenseSkipReason) {
@@ -543,6 +526,7 @@ async function prepareTaskForBatch(
       if ("skip" in baselineResult) return { type: "skip", reason: baselineResult.reason, skipKind: baselineResult.skipKind ?? "noOp" };
       body = baselineResult.body;
       endpoint = baselineResult.endpoint;
+      warning = baselineResult.warning;
       break;
     }
 
@@ -557,6 +541,7 @@ async function prepareTaskForBatch(
       console.log(`[BatchExecutor] CIS task "${task.itemName}" prepared with endpoint: ${cisResult.endpoint}`);
       body = cisResult.body;
       endpoint = cisResult.endpoint;
+      warning = cisResult.warning;
       break;
     }
 
@@ -573,6 +558,7 @@ async function prepareTaskForBatch(
     data: {
       task,
       apiVersion,
+      ...(warning ? { warning } : {}),
       request: {
         id: requestId,
         method: "POST",
@@ -919,9 +905,16 @@ async function executeBatchGroup(
         if (isBatchResponseSuccess(response.status)) {
           const createdId = (response.body as Record<string, unknown>)?.id as string | undefined;
           task.status = "success";
+          if (item.warning) task.warning = item.warning;
           task.endTime = new Date();
           recordCreatedObject(task, createdId, context);
-          results.push({ task, success: true, skipped: false, createdId });
+          results.push({
+            task,
+            success: true,
+            skipped: false,
+            createdId,
+            ...(item.warning ? { warning: item.warning } : {}),
+          });
           context.onTaskComplete?.(task);
 
           // Update caches
@@ -1196,9 +1189,16 @@ async function resolveUnknownCreateOutcomes(
         const { object } = decision;
         console.log(`[BatchExecutor] "${item.task.itemName}" was created despite the error (ID: ${object.id})`);
         item.task.status = "success";
+        if (item.warning) item.task.warning = item.warning;
         item.task.endTime = new Date();
         recordCreatedObject(item.task, object.id, context);
-        results.push({ task: item.task, success: true, skipped: false, createdId: object.id });
+        results.push({
+          task: item.task,
+          success: true,
+          skipped: false,
+          createdId: object.id,
+          ...(item.warning ? { warning: item.warning } : {}),
+        });
         context.onTaskComplete?.(item.task);
         updateCacheAfterCreate(item, { id: item.request.id, status: 201, body: object }, context);
         return;
@@ -1278,13 +1278,32 @@ function updateCacheAfterCreate(
   }
 }
 
+const CATEGORY_EXECUTION_CAPABILITIES: Partial<
+  Record<TaskCategory, { batchCreate: boolean; parallelDelete: boolean }>
+> = {
+  groups: { batchCreate: true, parallelDelete: true },
+  filters: { batchCreate: true, parallelDelete: true },
+  // Compliance creates stay sequential because Graph $batch is unreliable for compliance POSTs,
+  // while compliance policy deletes (excluding compliance scripts) safely run in parallel.
+  compliance: { batchCreate: false, parallelDelete: true },
+  // Conditional Access creates batch cleanly, while deletes stay sequential for state re-checks.
+  conditionalAccess: { batchCreate: true, parallelDelete: false },
+  baseline: { batchCreate: true, parallelDelete: true },
+  cisBaseline: { batchCreate: true, parallelDelete: true },
+};
+
 /**
- * Check if a task category supports batch execution
+ * Check if a task category supports Graph $batch create execution.
  */
-export function isBatchableCategory(category: string): boolean {
-  // Compliance re-enabled for batch - using smaller batch size and proper retry handling
-  // PowerShell reference implementation uses batch successfully
-  return ["groups", "filters", "compliance", "conditionalAccess", "baseline", "cisBaseline"].includes(category);
+export function supportsBatchCreate(category: string): boolean {
+  return CATEGORY_EXECUTION_CAPABILITIES[category as TaskCategory]?.batchCreate === true;
+}
+
+/**
+ * Check if a task category supports parallel delete execution.
+ */
+export function supportsParallelDelete(category: string): boolean {
+  return CATEGORY_EXECUTION_CAPABILITIES[category as TaskCategory]?.parallelDelete === true;
 }
 
 type PolicyExistsPolicyType =
@@ -1339,10 +1358,15 @@ async function policyExistsInCache(
         : byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
       break;
     case "V2Compliance":
-      // V2 policies sometimes appear in the Settings Catalog cache too
-      existing =
-        byName(context.cachedV2CompliancePolicies, (p) => p.name) ??
-        byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
+      // V2 policies sometimes appear in the Settings Catalog cache too; fail closed if that cache did not load.
+      existing = byName(context.cachedV2CompliancePolicies, (p) => p.name);
+      if (!existing) {
+        if (!context.cachedSettingsCatalogPolicies) {
+          console.warn(`${logPrefix} SettingsCatalog cache is not loaded - "${policyName}" goes to sequential execution`);
+          return undefined;
+        }
+        existing = byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
+      }
       break;
     case "DeviceConfiguration":
       existing = evidence

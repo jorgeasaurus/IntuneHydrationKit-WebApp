@@ -31,22 +31,43 @@ describe("strict prefix: name lookups after a create", () => {
   });
 
   it("recovers an App Protection create only with a policy that has the run prefix", async () => {
+    vi.useFakeTimers();
     const template = {
       "@odata.type": "#microsoft.graph.iosManagedAppProtection",
       displayName: "[smokeweb] iOS App Protection",
       description: HYDRATION_MARKER,
     } as AppProtectionPolicy;
-    const postError = new Error("[503] Service unavailable");
     const lookAlike = { id: "pre-existing", displayName: "[SMOKEWEB] iOS App Protection", description: HYDRATION_MARKER };
     const own = { id: "created", displayName: "[smokeweb] iOS App Protection", description: HYDRATION_MARKER };
-    const client = (ios: unknown[]) =>
-      ({
-        post: vi.fn().mockRejectedValue(postError),
-        getCollection: vi.fn().mockImplementation(async (endpoint: string) => (endpoint.includes("/ios") ? ios : [])),
-      }) as unknown as GraphClient;
 
-    await expect(createAppProtectionPolicy(client([lookAlike]), template)).rejects.toBe(postError);
-    await expect(createAppProtectionPolicy(client([lookAlike, own]), template)).resolves.toMatchObject({ id: "created" });
+    const createWithIosList = async (ios: unknown[]) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          init?.method === "POST"
+            ? new Response(JSON.stringify({ error: { code: "InternalServerError", message: "Failed" } }), { status: 500 })
+            : new Response(JSON.stringify({ value: url.includes("/ios") ? ios : [] }), { status: 200 })
+        )
+      );
+      const client = createGraphClient({ getToken: async () => "app-only-token" });
+      const result = createAppProtectionPolicy(client, template).then(
+        (value) => ({ value }),
+        (error: Error) => ({ error })
+      );
+      await vi.runAllTimersAsync();
+      return result;
+    };
+
+    try {
+      await expect(createWithIosList([lookAlike])).resolves.toMatchObject({
+        error: { message: expect.stringContaining(OUTCOME_UNKNOWN_NOT_FOUND) },
+      });
+      await expect(createWithIosList([lookAlike, own])).resolves.toMatchObject({
+        value: { id: "created", "@odata.type": "#microsoft.graph.iosManagedAppProtection" },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("verifies a create with an unknown outcome only with an object that has the run prefix", async () => {
@@ -105,21 +126,29 @@ describe("strict prefix: name lookups after a create", () => {
       { "@odata.type": "#microsoft.graph.windows10CompliancePolicy", displayName: name, description: HYDRATION_MARKER },
     ]);
     const list = [
-      { id: "pre-existing", displayName: "[SMOKEWEB] Windows Compliance Policy" },
-      { id: "created", displayName: name },
+      { id: "pre-existing", displayName: "[SMOKEWEB] Windows Compliance Policy", description: HYDRATION_MARKER },
+      { id: "created", displayName: name, description: HYDRATION_MARKER },
     ];
-    const client = {
-      post: vi.fn().mockRejectedValue(new Error("[504] Gateway Timeout")),
-      getCollection: vi.fn().mockResolvedValue(list),
-      get: vi.fn().mockResolvedValue({ value: list }),
-    } as unknown as GraphClient;
-
-    const result = executeComplianceTask(
-      { id: "task-1", category: "compliance", operation: "create", itemName: name, status: "pending" },
-      { client, operationMode: "create", isPreview: false, stopOnFirstError: false, cachedCompliancePolicies: [] }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? new Response(JSON.stringify({ error: { code: "GatewayTimeout", message: "Gateway Timeout" } }), { status: 504 })
+          : new Response(JSON.stringify({ value: list }), { status: 200 })
+      )
     );
-    await vi.runAllTimersAsync();
+    const client = createGraphClient({ getToken: async () => "app-only-token" });
 
-    await expect(result).resolves.toMatchObject({ success: true, createdId: "created" });
+    try {
+      const result = executeComplianceTask(
+        { id: "task-1", category: "compliance", operation: "create", itemName: name, status: "pending" },
+        { client, operationMode: "create", isPreview: false, stopOnFirstError: false, cachedCompliancePolicies: [] }
+      );
+      await vi.runAllTimersAsync();
+
+      await expect(result).resolves.toMatchObject({ success: true, createdId: "created" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

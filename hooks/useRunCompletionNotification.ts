@@ -7,6 +7,7 @@ import {
   type ExecutionState,
 } from "@/lib/hydration/executionStateStore";
 import type { ExecutionOutcome } from "@/types/hydration";
+import { handleOptionalBrowserApiError } from "@/lib/utils/errors";
 
 /** Notification permission, or "unsupported" when the browser has no Notification API. */
 export type NotificationAvailability = "unsupported" | NotificationPermission;
@@ -93,8 +94,9 @@ export function useRunCompletionNotification(enabled: boolean): void {
     try {
       // The notification shows on creation. No reference is necessary.
       new Notification(content.title, { body: content.body, tag: NOTIFICATION_TAG });
-    } catch {
+    } catch (error) {
       // Some mobile browsers allow notifications only from a service worker.
+      handleOptionalBrowserApiError("Notification", error);
     }
   }, [enabled, state]);
 }

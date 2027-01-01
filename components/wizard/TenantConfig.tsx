@@ -1,8 +1,12 @@
 /* oxlint-disable react-doctor/no-giant-component -- tenant readiness UI keeps auth, prerequisite status, and the fixed cloud statement in one step. */
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useActiveAccount } from "@/hooks/useActiveAccount";
+import {
+  useTenantPrerequisites,
+  type ValidationTraceState,
+} from "@/hooks/useTenantPrerequisites";
 import { Button } from "@/components/ui/button";
 import { SensitiveData } from "@/components/SensitiveData";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +14,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   PrerequisiteCheckResult,
   PrerequisiteCheckStatus,
-  PrerequisiteValidationStep,
 } from "@/types/prerequisites";
 import { useWizardState } from "@/hooks/useWizardState";
 import {
@@ -22,9 +25,6 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
-import { createGraphClient } from "@/lib/graph/client";
-import { validatePrerequisites } from "@/lib/graph/prerequisites";
-import { AuthSessionExpiredError } from "@/lib/auth/authUtils";
 import {
   PrerequisiteTrace,
   type PrerequisiteTraceItem,
@@ -36,62 +36,6 @@ const POWERSHELL_MODULE_URL = "https://github.com/jorgeasaurus/IntuneHydrationKi
 const subscribeToUserLocale = () => () => {};
 const getUserLocale = () => navigator.language;
 const getServerLocale = () => null;
-
-function getStatusFromResult(result: PrerequisiteCheckResult): PrerequisiteCheckStatus {
-  if (result.errors.length > 0) return "error";
-  if (result.warnings.length > 0) return "warning";
-  return "success";
-}
-
-function createErrorResult(error: unknown): PrerequisiteCheckResult {
-  const isSessionExpired =
-    error instanceof Error && error.message.includes("sign in");
-  const message = error instanceof AuthSessionExpiredError
-    ? error.message
-    : isSessionExpired
-      ? "Your session has expired. Please sign out and sign in again."
-    : error instanceof Error
-      ? error.message
-      : "Unknown error";
-
-  return {
-    organization: null,
-    licenses: null,
-    permissions: null,
-    isValid: false,
-    warnings: [],
-    errors: [message],
-    timestamp: new Date(),
-  };
-}
-
-type ValidationTraceState = Record<PrerequisiteValidationStep, PrerequisiteCheckStatus>;
-
-function createPendingTrace(): ValidationTraceState {
-  return {
-    organization: "pending",
-    intuneLicense: "pending",
-    conditionalAccess: "pending",
-    driverUpdates: "pending",
-  };
-}
-
-function createTraceFromResult(result: PrerequisiteCheckResult): ValidationTraceState {
-  return {
-    organization: result.organization ? "success" : "error",
-    intuneLicense: result.licenses?.hasIntuneLicense ? "success" : "error",
-    conditionalAccess: !result.licenses
-      ? "error"
-      : result.licenses.hasPremiumP2License
-        ? "success"
-        : "warning",
-    driverUpdates: !result.licenses
-      ? "error"
-      : result.licenses.hasWindowsDriverUpdateLicense
-        ? "success"
-        : "warning",
-  };
-}
 
 type HealthCheckContext = {
   prerequisiteResult: PrerequisiteCheckResult | null;
@@ -329,16 +273,6 @@ export function TenantConfig(): React.JSX.Element {
     nextStep,
   } = useWizardState();
   const activeAccount = useActiveAccount();
-  const [isLoading, setIsLoading] = useState(false);
-  const [prerequisiteStatus, setPrerequisiteStatus] =
-    useState<PrerequisiteCheckStatus>(
-      state.prerequisiteResult ? getStatusFromResult(state.prerequisiteResult) : "pending"
-    );
-  const [validationTrace, setValidationTrace] = useState<ValidationTraceState>(() =>
-    state.prerequisiteResult
-      ? createTraceFromResult(state.prerequisiteResult)
-      : createPendingTrace()
-  );
   const userLocale = useSyncExternalStore(subscribeToUserLocale, getUserLocale, getServerLocale);
 
   const prerequisiteResult = state.prerequisiteResult ?? null;
@@ -347,62 +281,16 @@ export function TenantConfig(): React.JSX.Element {
   const operatorUsername = activeAccount?.username;
   const tenantName = prerequisiteResult?.organization?.displayName || "";
 
-  const runPrerequisiteValidation = useCallback(async (showLoadingState: boolean): Promise<void> => {
-    try {
-      if (showLoadingState) {
-        setIsLoading(true);
-      }
-      setPrerequisiteStatus("checking");
-      setValidationTrace(createPendingTrace());
-
-      if (!tenantId || !homeAccountId) {
-        throw new AuthSessionExpiredError();
-      }
-
-      const graphClient = createGraphClient({
-        tenantId,
-        homeAccountId,
-      });
-      const result = await validatePrerequisites(graphClient, (progress) => {
-        setValidationTrace((current) => ({
-          ...current,
-          [progress.step]: progress.status,
-        }));
-      });
-      setWizardPrerequisiteResult(result);
-      setPrerequisiteStatus(getStatusFromResult(result));
-      setValidationTrace(createTraceFromResult(result));
-    } catch (error) {
-      const errorResult = createErrorResult(error);
-      console.error("Failed to validate prerequisites:", error);
-      setPrerequisiteStatus("error");
-      setWizardPrerequisiteResult(errorResult);
-      setValidationTrace(createTraceFromResult(errorResult));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [homeAccountId, setWizardPrerequisiteResult, tenantId]);
-
-  useEffect(() => {
-    if (!tenantId || !homeAccountId) {
-      return;
-    }
-    // Re-run validation when there is no cached result, OR when the cached
-    // result belongs to a DIFFERENT tenant (user signed out and into another
-    // tenant in the same session) - stale results from tenant A must never
-    // gate execution against tenant B.
-    const cachedOrgId = state.prerequisiteResult?.organization?.id;
-    // Single source of truth: `tenantId` derives from the active account this
-    // effect depends on, so the staleness check can never read an untracked value.
-    const isStale = Boolean(cachedOrgId && tenantId && cachedOrgId !== tenantId);
-    if (!state.prerequisiteResult || isStale) {
-      void runPrerequisiteValidation(true);
-    }
-  }, [homeAccountId, tenantId, runPrerequisiteValidation, state.prerequisiteResult]);
+  const { isLoading, prerequisiteStatus, validationTrace, recheck } = useTenantPrerequisites({
+    tenantId,
+    homeAccountId,
+    cachedResult: state.prerequisiteResult,
+    onResult: setWizardPrerequisiteResult,
+  });
 
   async function handleRecheck(): Promise<void> {
     if (!activeAccount) return;
-    await runPrerequisiteValidation(false);
+    await recheck();
   }
 
   function handleContinue(): void {

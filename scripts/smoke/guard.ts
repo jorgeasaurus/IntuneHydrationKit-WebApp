@@ -8,7 +8,7 @@ const GRAPH_ORIGIN = "https://graph.microsoft.com";
 
 /** The guard refused the token or the tenant. The runner exits with code 2. */
 export class TenantGuardError extends Error {
-  readonly name = "TenantGuardError";
+  override readonly name = "TenantGuardError";
 }
 
 export interface TenantIdentity {

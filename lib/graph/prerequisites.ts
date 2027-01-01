@@ -8,7 +8,6 @@ import {
   OrganizationInfo,
   SubscribedSku,
   LicenseCheckResult,
-  PermissionCheckResult,
   PrerequisiteCheckResult,
   PrerequisiteValidationProgress,
   INTUNE_SERVICE_PLANS,
@@ -21,7 +20,6 @@ import {
   ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS,
   ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS,
   DEFENDER_FOR_ENDPOINT_SERVICE_PLANS,
-  REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
 /**
@@ -250,83 +248,6 @@ export async function checkLicenses(
     defenderForEndpointServicePlans,
     allSkus: skus,
   };
-}
-
-/**
- * Validate required Graph API permissions
- * Note: In delegated permissions (SPA), we check what scopes were consented,
- * not what the app has been granted in the portal.
- */
-export async function checkPermissions(
-  client: GraphClient
-): Promise<PermissionCheckResult> {
-  console.log("[Prerequisites] Checking permissions...");
-
-  try {
-    // Try to get the current user's consent info
-    // This is a best-effort check - in delegated auth, we rely on consent at runtime
-    interface OAuthPermissionGrant {
-      scope: string;
-      clientId: string;
-      consentType: string;
-    }
-
-    // Get OAuth2PermissionGrants for the current user
-    // Note: This may not work in all scenarios (requires additional permissions)
-    let grantedScopes: string[] = [];
-
-    try {
-      const grants = await client.getCollection<OAuthPermissionGrant>(
-        "/me/oauth2PermissionGrants?$select=scope,clientId,consentType",
-        "beta"
-      );
-
-      if (grants && grants.length > 0) {
-        // Combine all scopes from grants
-        const allScopes = grants.flatMap((grant) =>
-          grant.scope ? grant.scope.split(" ") : []
-        );
-        grantedScopes = [...new Set(allScopes)];
-      }
-    } catch (error) {
-      console.warn(
-        "[Prerequisites] Unable to check OAuth grants, will rely on runtime consent:",
-        error
-      );
-      // In SPA with delegated permissions, we can't always check this ahead of time
-      // Return partial result
-      return {
-        hasRequiredPermissions: true, // Assume true, will fail at runtime if not consented
-        missingPermissions: [],
-        grantedPermissions: [],
-      };
-    }
-
-    // Check which required scopes are missing
-    const missingPermissions = REQUIRED_GRAPH_SCOPES.filter(
-      (scope) => !grantedScopes.includes(scope)
-    );
-
-    const hasRequiredPermissions = missingPermissions.length === 0;
-
-    console.log(
-      `[Prerequisites] Permissions: ${hasRequiredPermissions ? "✓" : "⚠"} (${grantedScopes.length} granted, ${missingPermissions.length} missing)`
-    );
-
-    return {
-      hasRequiredPermissions,
-      missingPermissions,
-      grantedPermissions: grantedScopes,
-    };
-  } catch (error) {
-    console.error("[Prerequisites] Error checking permissions:", error);
-    // Return default result - permissions will be checked at runtime
-    return {
-      hasRequiredPermissions: true, // Assume true for SPA
-      missingPermissions: [],
-      grantedPermissions: [],
-    };
-  }
 }
 
 /**

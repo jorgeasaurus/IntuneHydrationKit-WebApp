@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "thresholds": {
+    "maxCognitiveComplexity": 15,
+    "maxNestingDepth": 4,
+    "tsMaxFunctionLines": 80,
+    "tsxMaxFunctionLines": 150
+  },
+  "totals": {
+    "unsafeTypeCasts": 17,
+    "nonNullAssertions": 17,
+    "unionDefaultSwitches": 10,
+    "maxDepthGt4": 4,
+    "cognitiveComplexityGt15": 59,
+    "functionLinesOverLimit": 39
+  },
+  "files": {
+    "app/api/win32-upload/route.ts": {
+      "cognitiveComplexityGt15": 2
+    },
+    "app/wizard/page.tsx": {
+      "functionLinesOverLimit": 1
+    },
+    "components/dashboard/ResultsSummary.tsx": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "components/dashboard/TaskList.tsx": {
+      "functionLinesOverLimit": 1
+    },
+    "components/templates/TemplateCatalogPage.tsx": {
+      "functionLinesOverLimit": 1
+    },
+    "components/WebAppDemo.tsx": {
+      "functionLinesOverLimit": 1
+    },
+    "components/wizard/ReviewConfirm.tsx": {
+      "functionLinesOverLimit": 1
+    },
+    "components/wizard/TargetSelectionCategoryView.tsx": {
+      "unionDefaultSwitches": 1
+    },
+    "components/wizard/TenantConfig.tsx": {
+      "maxDepthGt4": 1,
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "components/wizard/useScopeProfileSelection.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "components/wizard/useTargetSelectionBulkActions.ts": {
+      "cognitiveComplexityGt15": 2,
+      "functionLinesOverLimit": 3
+    },
+    "components/wizard/useTargetSelectionController.ts": {
+      "functionLinesOverLimit": 1
+    },
+    "components/wizard/useTargetSelectionData.ts": {
+      "unionDefaultSwitches": 1,
+      "functionLinesOverLimit": 2
+    },
+    "components/wizard/useTargetSelectionState.ts": {
+      "functionLinesOverLimit": 1
+    },
+    "hooks/useDashboardRun.ts": {
+      "functionLinesOverLimit": 1
+    },
+    "hooks/useHydrationExecution.tsx": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 2
+    },
+    "lib/auth/msalConfig.ts": {
+      "unionDefaultSwitches": 1
+    },
+    "lib/graph/appProtection.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/graph/client.ts": {
+      "unsafeTypeCasts": 1,
+      "cognitiveComplexityGt15": 2
+    },
+    "lib/graph/compliance.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/graph/conditionalAccessP2.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/graph/enrollment.ts": {
+      "unsafeTypeCasts": 2
+    },
+    "lib/graph/graphError.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/graph/groups.ts": {
+      "nonNullAssertions": 2
+    },
+    "lib/graph/prerequisites.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 2
+    },
+    "lib/graph/win32Apps.ts": {
+      "unsafeTypeCasts": 1,
+      "cognitiveComplexityGt15": 2
+    },
+    "lib/hydration/baselineEvidence.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/hydration/batchExecutor.ts": {
+      "unsafeTypeCasts": 2,
+      "unionDefaultSwitches": 2,
+      "maxDepthGt4": 1,
+      "cognitiveComplexityGt15": 4,
+      "functionLinesOverLimit": 3
+    },
+    "lib/hydration/cleaners.ts": {
+      "cognitiveComplexityGt15": 2
+    },
+    "lib/hydration/cloudPkiCertificate.ts": {
+      "cognitiveComplexityGt15": 2
+    },
+    "lib/hydration/conflicts.ts": {
+      "unionDefaultSwitches": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/deleteResolver.ts": {
+      "cognitiveComplexityGt15": 2
+    },
+    "lib/hydration/drift/compare.ts": {
+      "unsafeTypeCasts": 4,
+      "unionDefaultSwitches": 1
+    },
+    "lib/hydration/drift/scan.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/hydration/engine.ts": {
+      "nonNullAssertions": 2,
+      "cognitiveComplexityGt15": 3,
+      "functionLinesOverLimit": 2
+    },
+    "lib/hydration/executionRecord.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/parallelDelete.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/reportComparison.ts": {
+      "nonNullAssertions": 4
+    },
+    "lib/hydration/reporter.ts": {
+      "cognitiveComplexityGt15": 4
+    },
+    "lib/hydration/taskExecutors/baselineTask.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/taskExecutors/cisBaselineTask.ts": {
+      "unionDefaultSwitches": 1,
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/taskExecutors/cloudPkiTask.ts": {
+      "cognitiveComplexityGt15": 5,
+      "functionLinesOverLimit": 3
+    },
+    "lib/hydration/taskExecutors/complianceTask.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/taskExecutors/conditionalAccessTask.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/hydration/taskExecutors/enrollmentTask.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/hydration/taskExecutors/win32AppTask.ts": {
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/taskExecutors/windowsUpdateTask.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/hydration/taskQueue.ts": {
+      "unsafeTypeCasts": 5,
+      "nonNullAssertions": 9,
+      "maxDepthGt4": 1,
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/templatePlaceholders.ts": {
+      "maxDepthGt4": 1,
+      "cognitiveComplexityGt15": 2,
+      "functionLinesOverLimit": 1
+    },
+    "lib/hydration/updateResolver.ts": {
+      "unsafeTypeCasts": 2,
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/hydration/utils.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/templates/catalog.ts": {
+      "unionDefaultSwitches": 2,
+      "cognitiveComplexityGt15": 1,
+      "functionLinesOverLimit": 1
+    },
+    "lib/templates/loader.ts": {
+      "cognitiveComplexityGt15": 2
+    },
+    "lib/utils/retry.ts": {
+      "cognitiveComplexityGt15": 1
+    },
+    "lib/win32/wingetScripts.ts": {
+      "functionLinesOverLimit": 1
+    }
+  }
+}

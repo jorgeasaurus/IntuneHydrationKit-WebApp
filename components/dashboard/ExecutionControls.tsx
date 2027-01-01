@@ -17,6 +17,8 @@ import {
 } from "@/types/hydration";
 import { formatDateTime, formatDuration } from "@/lib/utils/dateFormat";
 
+const ELAPSED_TIMER_TICK_MS = 1000;
+
 interface ExecutionControlsProps {
   tasks: HydrationTask[];
   isPaused: boolean;
@@ -62,7 +64,7 @@ function useActiveElapsedTime(
 
     const tick = () => setClock({ now: Date.now(), pausedMs });
     const firstTick = setTimeout(tick, 0);
-    const interval = setInterval(tick, 1000);
+    const interval = setInterval(tick, ELAPSED_TIMER_TICK_MS);
     return () => {
       clearTimeout(firstTick);
       clearInterval(interval);

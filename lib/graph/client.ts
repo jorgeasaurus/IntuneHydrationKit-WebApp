@@ -300,8 +300,9 @@ export class GraphClient {
           // Log full error for debugging
           console.error("[GraphClient] Full error response:", responseText);
         }
-      } catch {
-        // Failed to parse error response
+      } catch (parseError) {
+        // Non-JSON error bodies (such as HTML gateway pages) keep the HTTP status message.
+        console.debug("[GraphClient] Could not parse error response JSON:", parseError);
       }
 
       // Always include status code in error message for proper error handling

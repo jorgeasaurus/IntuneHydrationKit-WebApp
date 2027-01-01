@@ -1,3 +1,5 @@
+import { handleOptionalBrowserApiError } from "@/lib/utils/errors";
+
 /**
  * MSAL opens the Microsoft sign-in window with `popupWindowParent.open(...)`.
  * `popupWindowParent` defaults to `window`, so sign-in fails with
@@ -51,7 +53,8 @@ export function ensureNativeWindowOpen(): void {
       writable: true,
       value: nativeOpen,
     });
-  } catch {
+  } catch (error) {
     // Leave an unrepairable window.open alone rather than throwing during sign-in.
+    handleOptionalBrowserApiError("Object.defineProperty(window, 'open')", error);
   }
 }

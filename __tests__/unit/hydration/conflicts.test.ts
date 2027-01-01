@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphClient } from "@/lib/graph/client";
 import { cacheTemplates, clearCategoryCache } from "@/lib/templates/loader";
-import { CheckCancelledError, detectConflicts } from "@/lib/hydration/conflicts";
+import { CheckCancelledError, detectConflicts, getRequiredConflictCacheKeys } from "@/lib/hydration/conflicts";
 import { loadTenantCaches } from "@/lib/hydration/drift/scan";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import type { HydrationTask, TaskCategory } from "@/types/hydration";
@@ -393,9 +393,131 @@ describe("detectConflicts", () => {
 
   it("reports categories that are not checked before the run", async () => {
     const client = createClient(async () => ({}));
-    const report = await detectConflicts([task("enrollment", "Autopilot"), task("win32Apps", "7-Zip")], context(client));
-    expect(report.unchecked.map((item) => item.category)).toEqual(["enrollment", "win32Apps"]);
+    const report = await detectConflicts(
+      [
+        task("enrollment", "Autopilot"),
+        task("win32Apps", "7-Zip"),
+        task("remediations", "Remediation"),
+        task("windowsUpdates", "Feature Update"),
+        task("cloudPki", "Root CA"),
+      ],
+      context(client)
+    );
+    expect(report.unchecked.map((item) => item.category)).toEqual([
+      "enrollment",
+      "win32Apps",
+      "remediations",
+      "windowsUpdates",
+      "cloudPki",
+    ]);
+    expect(report.unchecked.every((item) => !item.reason.includes("This category is not checked here."))).toBe(true);
     expect(client.get).not.toHaveBeenCalled();
+  });
+
+  it("resolves V2Compliance, GroupPolicyConfiguration, and SecurityIntent baseline policies in conflict checks", async () => {
+    const v2Name = "[IHD] Baseline V2 Compliance";
+    const gpoName = "[IHD] Baseline ADMX Policy";
+    const intentName = "[IHD] Baseline Security Intent";
+    cacheTemplates("baseline", [
+      { name: v2Name, _oibPolicyType: "V2Compliance", _oibFilePath: "WINDOWS/v2.json" },
+      {
+        displayName: gpoName,
+        "@odata.type": "#microsoft.graph.groupPolicyConfiguration",
+        _oibFilePath: "WINDOWS/gpo.json",
+      },
+      {
+        displayName: intentName,
+        "@odata.type": "#microsoft.graph.deviceManagementIntent",
+        templateId: "intent-template-1",
+        _oibFilePath: "WINDOWS/intent.json",
+      },
+    ]);
+    const client = createClient(async () => ({}));
+    try {
+      const report = await detectConflicts(
+        [
+          { ...task("baseline", v2Name), templatePath: "WINDOWS/v2.json" },
+          { ...task("baseline", gpoName), templatePath: "WINDOWS/gpo.json" },
+          { ...task("baseline", intentName), templatePath: "WINDOWS/intent.json" },
+        ],
+        context(client, {
+          cachedV2CompliancePolicies: [{ id: "v2-1", name: v2Name, description: MARKER }],
+          cachedGroupPolicyConfigurations: [{ id: "gpo-1", displayName: gpoName, description: MARKER }],
+          cachedSecurityIntents: [{ id: "intent-1", displayName: intentName, description: MARKER }],
+        })
+      );
+
+      expect(report.checked).toBe(3);
+      expect(report.unchecked).toEqual([]);
+      expect(report.conflicts).toHaveLength(3);
+      expect(report.conflicts.map((item) => item.existingId)).toEqual(["v2-1", "gpo-1", "intent-1"]);
+      expect(report.conflicts.every((item) => item.marker === "present")).toBe(true);
+      expectNoWrites(client);
+
+      const keys = getRequiredConflictCacheKeys(
+        ["baseline"],
+        [
+          { ...task("baseline", v2Name), templatePath: "WINDOWS/v2.json" },
+          { ...task("baseline", gpoName), templatePath: "WINDOWS/gpo.json" },
+          { ...task("baseline", intentName), templatePath: "WINDOWS/intent.json" },
+        ]
+      );
+      expect(keys.has("cachedV2CompliancePolicies")).toBe(true);
+      expect(keys.has("cachedGroupPolicyConfigurations")).toBe(true);
+      expect(keys.has("cachedSecurityIntents")).toBe(true);
+    } finally {
+      clearCategoryCache("baseline");
+    }
+  });
+
+  it("does not request GroupPolicyConfigurations or SecurityIntents caches when baseline templates do not route there", () => {
+    const scName = "[IHD] Baseline Settings Catalog";
+    cacheTemplates("baseline", [
+      { name: scName, _oibPolicyType: "SettingsCatalog", _oibFilePath: "WINDOWS/sc.json" },
+    ]);
+    try {
+      const keys = getRequiredConflictCacheKeys(
+        ["baseline"],
+        [{ ...task("baseline", scName), templatePath: "WINDOWS/sc.json" }]
+      );
+      expect(keys.has("cachedSettingsCatalogPolicies")).toBe(true);
+      expect(keys.has("cachedV2CompliancePolicies")).toBe(false);
+      expect(keys.has("cachedGroupPolicyConfigurations")).toBe(false);
+      expect(keys.has("cachedSecurityIntents")).toBe(false);
+    } finally {
+      clearCategoryCache("baseline");
+    }
+  });
+
+  it("marks V2Compliance baseline policies as unchecked when absent from V2 cache and Settings Catalog cache failed to load", async () => {
+    const v2Name = "[IHD] Baseline V2 Compliance";
+    cacheTemplates("baseline", [
+      { name: v2Name, _oibPolicyType: "V2Compliance", _oibFilePath: "WINDOWS/v2-missing-sc.json" },
+    ]);
+    const client = createClient(async () => ({}));
+    try {
+      const report = await detectConflicts(
+        [{ ...task("baseline", v2Name), templatePath: "WINDOWS/v2-missing-sc.json" }],
+        context(client, {
+          cachedV2CompliancePolicies: [],
+          prefetchErrors: { cachedSettingsCatalogPolicies: "[503] Service Unavailable" },
+        })
+      );
+
+      expect(report.checked).toBe(0);
+      expect(report.conflicts).toEqual([]);
+      expect(report.unchecked).toEqual([
+        {
+          category: "baseline",
+          itemName: v2Name,
+          reason:
+            "Could not read the existing Settings Catalog policies from the tenant ([503] Service Unavailable).",
+        },
+      ]);
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("baseline");
+    }
   });
 
   it("reports cannot compare when the object read fails", async () => {

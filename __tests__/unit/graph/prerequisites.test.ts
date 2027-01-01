@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphClient } from "@/lib/graph/client";
 import {
   checkLicenses,
-  checkPermissions,
   getOrganizationInfo,
   validatePrerequisites,
 } from "@/lib/graph/prerequisites";
@@ -258,53 +257,6 @@ describe("graph/prerequisites", () => {
     expect(result.hasIntuneLicense).toBe(true);
     expect(result.intuneServicePlans).toEqual(["INTUNE_EDU"]);
     expect(result.hasPremiumP2License).toBe(false);
-  });
-
-  it("reports granted and missing delegated scopes from oauth permission grants", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const getCollection = vi.fn().mockResolvedValue([
-      {
-        scope: "DeviceManagementConfiguration.ReadWrite.All Group.ReadWrite.All Group.ReadWrite.All",
-        clientId: "client-1",
-        consentType: "Principal",
-      },
-      {
-        scope: "Organization.Read.All",
-        clientId: "client-2",
-        consentType: "Principal",
-      },
-    ]);
-    const client = { getCollection } as unknown as GraphClient;
-
-    const result = await checkPermissions(client);
-
-    expect(result.hasRequiredPermissions).toBe(false);
-    expect(result.grantedPermissions).toEqual([
-      "DeviceManagementConfiguration.ReadWrite.All",
-      "Group.ReadWrite.All",
-      "Organization.Read.All",
-    ]);
-    expect(result.missingPermissions).toContain("Policy.ReadWrite.ConditionalAccess");
-    expect(result.missingPermissions).not.toContain("Group.ReadWrite.All");
-    expect(getCollection).toHaveBeenCalledWith(
-      "/me/oauth2PermissionGrants?$select=scope,clientId,consentType",
-      "beta"
-    );
-  });
-
-  it("falls back to runtime consent when oauth permission grants cannot be queried", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const client = {
-      getCollection: vi.fn().mockRejectedValue(new Error("Not supported")),
-    } as unknown as GraphClient;
-
-    await expect(checkPermissions(client)).resolves.toEqual({
-      hasRequiredPermissions: true,
-      missingPermissions: [],
-      grantedPermissions: [],
-    });
-    expect(warnSpy).toHaveBeenCalled();
   });
 
   it("marks prerequisite validation invalid when Intune licensing is missing and returns warnings", async () => {

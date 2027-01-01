@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isBatchableCategory } from "@/lib/hydration/batchExecutor";
+import { supportsBatchCreate, supportsParallelDelete } from "@/lib/hydration/batchExecutor";
 import { executeDeletesInParallel } from "@/lib/hydration/parallelDelete";
 import { DELETE_RESOLVE_CONCURRENCY } from "@/lib/hydration/deleteResolver";
 import type { ExecutionContext } from "@/lib/hydration/types";
@@ -8,8 +8,11 @@ import type { HydrationTask } from "@/types/hydration";
 import { serveCachedObjects } from "../../helpers/tenantObjectReads";
 
 describe("executeDeletesInParallel", () => {
-  it("keeps Conditional Access batchable for create execution", () => {
-    expect(isBatchableCategory("conditionalAccess")).toBe(true);
+  it("separates batch-create and parallel-delete capabilities for Conditional Access and Compliance", () => {
+    expect(supportsBatchCreate("conditionalAccess")).toBe(true);
+    expect(supportsParallelDelete("conditionalAccess")).toBe(false);
+    expect(supportsBatchCreate("compliance")).toBe(false);
+    expect(supportsParallelDelete("compliance")).toBe(true);
   });
 
   it("stops assignment checks when cancellation arrives during preparation", async () => {
