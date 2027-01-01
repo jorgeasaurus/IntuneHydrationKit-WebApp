@@ -24,6 +24,14 @@ import {
 } from "@/lib/templates/loader";
 import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
 import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
+import {
+  appendHelpNote,
+  ESP_USERLESS_DEVICE_NOTE,
+  isEspEnrollmentProfile,
+  isMdeSecurityBaseline,
+  isOibPolicyOverlappingMdeBaseline,
+  MDE_BASELINE_ASSIGNMENT_WARNING,
+} from "@/templates/assignmentHelp";
 import { getWin32AppTemplates, NOT_OFFERED_WINGET_APPS } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { TASK_CATEGORIES, type TaskCategory } from "@/types/hydration";
@@ -119,7 +127,7 @@ const CATEGORY_METADATA: Record<
   },
   enrollment: {
     label: "Enrollment",
-    description: "Autopilot, ESP, and device preparation profiles used during onboarding.",
+    description: `Autopilot, ESP, and device preparation profiles used during onboarding. ${ESP_USERLESS_DEVICE_NOTE}`,
   },
   notification: {
     label: "Notifications",
@@ -127,7 +135,7 @@ const CATEGORY_METADATA: Record<
   },
   baseline: {
     label: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies.`,
+    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
   },
   cisBaseline: {
     label: "CIS Baselines",
@@ -150,7 +158,8 @@ const CATEGORY_METADATA: Record<
     description:
       "Unassigned Microsoft security baselines for Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) " +
       "with the Microsoft default values, linked to their baseline templates. " +
-      "The Defender for Endpoint baseline requires Defender for Endpoint Plan 1 or Plan 2 or Defender for Business and is skipped without it.",
+      "The Defender for Endpoint baseline requires Defender for Endpoint Plan 1 or Plan 2 or Defender for Business and is skipped without it. " +
+      MDE_BASELINE_ASSIGNMENT_WARNING,
   },
   endpointPrivilegeManagement: {
     label: "Endpoint Privilege Management",
@@ -380,6 +389,30 @@ function normalizeDescription(
   return trimmed && trimmed.length > 0 ? trimmed : fallback;
 }
 
+function enrollmentItemDescription(profile: Record<string, unknown>): string {
+  const description = normalizeDescription(
+    profile.description as string | undefined,
+    "Enrollment profile imported by Intune Hydration Kit."
+  );
+  return isEspEnrollmentProfile(profile)
+    ? appendHelpNote(description, ESP_USERLESS_DEVICE_NOTE)
+    : description;
+}
+
+function securityBaselineItemDescription(policy: {
+  description?: string;
+  name: string;
+  _securityBaselineFilePath: string;
+}): string {
+  const description = normalizeDescription(
+    policy.description,
+    "Microsoft security baseline imported by Intune Hydration Kit."
+  );
+  return isMdeSecurityBaseline(`${policy._securityBaselineFilePath} ${policy.name}`)
+    ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_WARNING)
+    : description;
+}
+
 export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocumentationCatalog> {
   const [
     dynamicGroups,
@@ -526,10 +559,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
       category: "enrollment" as const,
       categoryLabel: CATEGORY_METADATA.enrollment.label,
       displayName,
-      description: normalizeDescription(
-        profile.description as string | undefined,
-        "Enrollment profile imported by Intune Hydration Kit."
-      ),
+      description: enrollmentItemDescription(profile),
       platform: pickPlatform(displayName, profile["@odata.type"] as string | undefined) ?? "Windows",
       itemType: formatGraphType(profile["@odata.type"] as string | undefined) || "Enrollment Profile",
       payloadSource: inlinePayloadSource(profile),
@@ -569,19 +599,24 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: win32PayloadSource(app),
   }));
 
-  const baselineItems: TemplateDocumentationItemDraft[] = (oibManifest?.files ?? []).map((file) => ({
-    id: createItemId("baseline", file.path),
-    category: "baseline",
-    categoryLabel: CATEGORY_METADATA.baseline.label,
-    displayName: file.displayName,
-    description: `${file.policyType} template from the bundled OpenIntuneBaseline catalog.`,
-    subcategory: oibSourceLabels[file.platform] ?? file.platform,
-    platform:
-      OIB_PLATFORM_LABELS[file.platform] ?? pickPlatform(file.displayName),
-    itemType: file.policyType,
-    sourcePath: file.path,
-    payloadSource: oibPayloadSource(file),
-  }));
+  const baselineItems: TemplateDocumentationItemDraft[] = (oibManifest?.files ?? []).map((file) => {
+    const description = `${file.policyType} template from the bundled OpenIntuneBaseline catalog.`;
+    return {
+      id: createItemId("baseline", file.path),
+      category: "baseline",
+      categoryLabel: CATEGORY_METADATA.baseline.label,
+      displayName: file.displayName,
+      description: isOibPolicyOverlappingMdeBaseline(`${file.path} ${file.displayName}`, file.platform)
+        ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_WARNING)
+        : description,
+      subcategory: oibSourceLabels[file.platform] ?? file.platform,
+      platform:
+        OIB_PLATFORM_LABELS[file.platform] ?? pickPlatform(file.displayName),
+      itemType: file.policyType,
+      sourcePath: file.path,
+      payloadSource: oibPayloadSource(file),
+    };
+  });
 
   const cisCategoryDescriptions = new Map(
     (cisManifest?.categories ?? []).map((category) => [
@@ -640,10 +675,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     category: "securityBaselines",
     categoryLabel: CATEGORY_METADATA.securityBaselines.label,
     displayName: policy.name,
-    description: normalizeDescription(
-      policy.description,
-      "Microsoft security baseline imported by Intune Hydration Kit."
-    ),
+    description: securityBaselineItemDescription(policy),
     platform: "Windows",
     itemType: "Settings Catalog",
     sourcePath: policy._securityBaselineFilePath,

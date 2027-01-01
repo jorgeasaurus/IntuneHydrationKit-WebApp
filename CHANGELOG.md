@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Document that the Microsoft Defender for Endpoint security baseline must not be assigned to the same devices as the OIB Defender, Attack Surface Reduction, Internet Explorer, or BitLocker startup PIN policies, because the settings overlap and Intune reports conflicts. Document that the default Enrollment Status Page (`SkipUserStatusPage=0`) blocks required Win32 apps on userless devices, and that those devices need an ESP with `SkipUserStatusPage` set to 1.
+
 ### Added
 
 - **Microsoft 365 Apps and Defender for Endpoint security baselines** (2) - New "Microsoft Security Baselines" category (`securityBaselines`, module import key `securityBaselines`) with two unassigned Windows Settings Catalog policies (`beta/deviceManagement/configurationPolicies`), synced from module commit b1043e4 (module PR #186) from `Templates/SecurityBaselines`: `[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512` (template `90316f12-246d-44c6-a767-f87692e86083_3`, 134 settings) and `[IHD] Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1` (template `49b8320f-e179-472e-8e2c-2fde00289ca2_1`, 65 settings), both with Microsoft default values and their baseline `templateReference` and setting template references kept in the create payload. The pre-flight check matches `Test-DefenderForEndpointLicense` (the `WINDEFATP`, `MDE_LITE`, or `MDE_SMB` service plan); without it, only the Defender for Endpoint baseline create is skipped with the module's reason, and the Microsoft 365 Apps baseline is still created. Deletes are not license-gated. Preview mode, pre-run conflict checks, drift scan, and marker/assignment-checked deletes use the Settings Catalog path. The landing page now shows 2 Microsoft security baseline templates, bringing the total to 1,043. The module pin moves to commit b1043e4.

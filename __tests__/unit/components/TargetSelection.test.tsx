@@ -347,7 +347,7 @@ describe('TargetSelection', () => {
     })
 
     render(<TargetSelectionHarness />)
-    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`)).toBeInTheDocument()
+    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OIB Defender, Attack Surface Reduction, or Internet Explorer policies, or the BitLocker startup PIN policy. They overlap and Intune reports conflicts.`)).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Entra Groups'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows Devices`)).toBeChecked()

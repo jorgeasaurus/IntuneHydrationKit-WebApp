@@ -3,6 +3,10 @@
  */
 
 import oibManifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
+import {
+  ESP_USERLESS_DEVICE_NOTE,
+  MDE_BASELINE_ASSIGNMENT_WARNING,
+} from "./assignmentHelp";
 import type { CISCategoryId } from "@/types/hydration";
 import { DEVICE_FILTER_TEMPLATE_COUNT } from "./filterManifest";
 import templateCatalog from "./generated/templateCatalog.json";
@@ -36,7 +40,7 @@ export const TEMPLATE_METADATA = {
   },
   baseline: {
     displayName: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`,
+    description: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
     count: oibManifest.totalFiles,
     icon: "ShieldCheck",
   },
@@ -60,7 +64,7 @@ export const TEMPLATE_METADATA = {
   },
   enrollment: {
     displayName: "Enrollment Profiles",
-    description: "Windows Autopilot, ESP, and Device Preparation profiles",
+    description: `Windows Autopilot, ESP, and Device Preparation profiles. ${ESP_USERLESS_DEVICE_NOTE}`,
     count: templateCatalog.enrollment.length,
     icon: "Download",
   },
@@ -98,7 +102,7 @@ export const TEMPLATE_METADATA = {
   securityBaselines: {
     displayName: "Microsoft Security Baselines",
     description:
-      "Unassigned Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) security baselines with Microsoft default values (Defender for Endpoint baseline requires a Defender for Endpoint license)",
+      `Unassigned Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) security baselines with Microsoft default values (Defender for Endpoint baseline requires a Defender for Endpoint license). ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
     count: templateCatalog.securityBaselines.length,
     icon: "ShieldCheck",
   },

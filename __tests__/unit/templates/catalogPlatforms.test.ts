@@ -71,6 +71,31 @@ describe("template catalog platforms", () => {
     expect(iosItems.every((item) => item.subcategory === "iOS/iPadOS")).toBe(true);
   });
 
+  it("adds assignment help to the MDE baseline, overlapping OIB policies, and the ESP template", async () => {
+    const catalog = await loadTemplateDocumentationCatalog();
+    const mdeBaseline = catalog.items.find(
+      (item) =>
+        item.category === "securityBaselines" &&
+        item.sourcePath?.includes("Microsoft Defender for Endpoint")
+    );
+    const oibBitLocker = catalog.items.find(
+      (item) => item.category === "baseline" && item.sourcePath?.includes("BitLocker (OS Disk)")
+    );
+    const oibComplianceBitLocker = catalog.items.find(
+      (item) =>
+        item.category === "baseline" && item.sourcePath?.includes("Device Health - U - BitLocker")
+    );
+    const esp = catalog.items.find(
+      (item) => item.category === "enrollment" && item.displayName.includes("Enrollment Status Page")
+    );
+
+    expect(mdeBaseline?.description).toContain("They overlap and Intune reports conflicts.");
+    expect(oibBitLocker?.description).toContain("They overlap and Intune reports conflicts.");
+    expect(oibComplianceBitLocker?.description).not.toContain("They overlap and Intune reports conflicts.");
+    expect(esp?.description).toContain("SkipUserStatusPage=0");
+    expect(esp?.description).toContain("SkipUserStatusPage set to 1");
+  });
+
   it("maps Graph device filter platforms to canonical labels", async () => {
     const catalog = await loadTemplateDocumentationCatalog();
     const filterPlatforms = new Set(
