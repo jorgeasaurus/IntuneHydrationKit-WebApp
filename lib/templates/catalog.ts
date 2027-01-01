@@ -106,7 +106,7 @@ const CATEGORY_METADATA: Record<
 > = {
   groups: {
     label: "Groups",
-    description: "Dynamic and assigned Entra groups used for targeting and organization.",
+    description: "Dynamic and static Entra groups used for targeting and organization.",
   },
   filters: {
     label: "Device Filters",
@@ -135,11 +135,11 @@ const CATEGORY_METADATA: Record<
   },
   notification: {
     label: "Notifications",
-    description: "Notification templates used by compliance and remediation workflows.",
+    description: "Compliance notification message templates, imported unattached so you can review the text before assigning them.",
   },
   baseline: {
     label: "OpenIntuneBaseline",
-    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, and BYOD. ${MDE_BASELINE_ASSIGNMENT_SUMMARY}`,
+    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365. ${MDE_BASELINE_ASSIGNMENT_SUMMARY}`,
     helpUrl: MDE_BASELINE_HELP_URL,
   },
   cisBaseline: {

@@ -481,7 +481,8 @@ function PermissionsSection() {
                   <strong className="text-signal-warning">Note:</strong>{" "}
                   <span className="text-muted-foreground">
                     Admin consent is required. Accept these scopes during
-                    sign-in.
+                    sign-in. Cloud PKI certification authority operations also
+                    request DeviceManagementCloudCA.ReadWrite.All on demand.
                   </span>
                 </p>
               </div>

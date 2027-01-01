@@ -43,7 +43,7 @@ export const TEMPLATE_METADATA = {
   },
   baseline: {
     displayName: "OpenIntuneBaseline",
-    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, and BYOD. ${MDE_BASELINE_ASSIGNMENT_SUMMARY}`,
+    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, BYOD, and Windows 365. ${MDE_BASELINE_ASSIGNMENT_SUMMARY}`,
     helpUrl: MDE_BASELINE_HELP_URL,
     count: oibManifest.totalFiles,
     icon: "ShieldCheck",
