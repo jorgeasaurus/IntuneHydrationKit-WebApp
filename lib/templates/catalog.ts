@@ -432,7 +432,11 @@ function shortenCatalogItem(item: TemplateDocumentationItem): TemplateDocumentat
   if (detailNote) searchDescription = appendHelpNote(searchDescription, detailNote);
 
   const descriptionChanged = summarized.description !== item.description;
-  const readmeHelpUrl = CATEGORY_METADATA[item.category].helpUrl;
+  // These category links cover only a subset of the category's templates.
+  const readmeHelpUrl =
+    item.category === "enrollment" || item.category === "baseline"
+      ? item.helpUrl
+      : CATEGORY_METADATA[item.category].helpUrl;
   return {
     ...summarized,
     helpUrl: descriptionChanged || item.helpUrl ? getTemplatePath(item) : summarized.helpUrl,

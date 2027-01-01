@@ -135,6 +135,15 @@ describe('/templates/[id]', () => {
     )
   })
 
+  it.each([
+    'enrollment--default-autopilot-deployment-profile',
+    'baseline--byod-intunemanagement-appprotection-android-oib-app-protection-u-byod-l2-v2-0',
+  ])('does not show an unrelated README link on %s', async (id) => {
+    render(await TemplatePage(params(id)))
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Learn more about/ })).not.toBeInTheDocument()
+  })
+
   it('renders Win32 wrapper scripts under their own heading', async () => {
     render(await TemplatePage(params('win32-apps--7-zip')))
 
