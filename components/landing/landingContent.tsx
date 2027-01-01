@@ -64,14 +64,21 @@ export type ConfigurationGroup = {
 export const LANDING_TEMPLATE_COUNTS = {
   groups: 67,
   filters: 44,
-  compliance: 10,
+  compliance: 11,
   appProtection: 8,
   win32Apps: 20,
-  conditionalAccess: 20,
-  enrollment: 4,
-  notification: 1,
-  baseline: 102,
+  conditionalAccess: 22,
+  enrollment: 6,
+  notification: 3,
+  baseline: 110,
   cisBaseline: 724,
+  appleUpdates: 4,
+  remediations: 2,
+  securityBaselines: 2,
+  endpointPrivilegeManagement: 2,
+  maintenanceWindows: 2,
+  windowsUpdates: 4,
+  cloudPki: 14,
 } as const satisfies Record<TaskCategory, number>;
 
 export const LANDING_TEMPLATE_TOTAL = Object.values(LANDING_TEMPLATE_COUNTS).reduce(
@@ -159,12 +166,12 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
     icon: Layers,
     title: "Security Baselines",
     label: "Primary",
-    total: counts.baseline + counts.cisBaseline,
+    total: counts.baseline + counts.cisBaseline + counts.securityBaselines,
     unit: "policies",
     items: [
       { value: counts.cisBaseline, label: "CIS benchmark policies" },
       { value: counts.baseline, label: "OpenIntuneBaseline policies" },
-      { value: "CIS + OIB", label: "baseline sources" },
+      { value: counts.securityBaselines, label: "Microsoft security baselines" },
     ],
   },
   {
@@ -175,26 +182,37 @@ export const CONFIGURATION_GROUPS: readonly ConfigurationGroup[] = [
       counts.conditionalAccess +
       counts.compliance +
       counts.appProtection +
-      counts.notification,
+      counts.notification +
+      counts.appleUpdates +
+      counts.endpointPrivilegeManagement +
+      counts.maintenanceWindows +
+      counts.windowsUpdates +
+      counts.cloudPki,
     unit: "policies",
     items: [
       { value: counts.conditionalAccess, label: "Conditional Access" },
       { value: counts.compliance, label: "Compliance" },
       { value: counts.appProtection, label: "App Protection" },
-      { value: counts.notification, label: "Compliance notification" },
+      { value: counts.notification, label: "Compliance notifications" },
+      { value: counts.appleUpdates, label: "Apple software updates" },
+      { value: counts.endpointPrivilegeManagement, label: "Endpoint Privilege Management" },
+      { value: counts.maintenanceWindows, label: "Windows maintenance windows" },
+      { value: counts.windowsUpdates, label: "Windows feature and quality updates" },
+      { value: counts.cloudPki, label: "Cloud PKI CAs and SCEP profiles" },
     ],
   },
   {
     icon: Users,
     title: "Targeting & Onboarding",
     label: "Target",
-    total: counts.groups + counts.filters + counts.enrollment + counts.win32Apps,
+    total: counts.groups + counts.filters + counts.enrollment + counts.win32Apps + counts.remediations,
     unit: "objects",
     items: [
       { value: counts.groups, label: "Entra groups" },
       { value: counts.filters, label: "Assignment filters" },
       { value: counts.enrollment, label: "Enrollment profiles" },
       { value: counts.win32Apps, label: "Win32 apps" },
+      { value: counts.remediations, label: "Windows remediations" },
     ],
   },
   {
@@ -258,7 +276,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     answer: (
       <>
         OpenIntuneBaseline is an open-source policy baseline for Windows, macOS,
-        BYOD, and Windows 365.{" "}
+        iOS/iPadOS, BYOD, and Windows 365.{" "}
         <a
           href="https://github.com/skiptotheendpoint/OpenIntuneBaseline"
           target="_blank"

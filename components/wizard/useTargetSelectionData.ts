@@ -10,10 +10,18 @@ import {
   fetchAppProtectionPolicies,
   fetchEnrollmentProfiles,
   fetchNotificationTemplates,
+  fetchAppleUpdatePolicies,
+  fetchRemediationTemplates,
+  fetchSecurityBaselinePolicies,
+  fetchEndpointPrivilegeManagementPolicies,
+  fetchMaintenanceWindowPolicies,
+  fetchWindowsUpdatePolicies,
+  fetchCloudPkiTemplates,
   fetchCISBaselineManifest,
   type OIBManifest,
   type CISBaselineManifest,
 } from "@/lib/templates/loader";
+import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import type { CategoryItem } from "@/components/wizard/targetSelectionModel";
 import { getWin32AppTemplates } from "@/templates";
 
@@ -62,10 +70,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
     }
     case "enrollment": {
       const profiles = await fetchEnrollmentProfiles();
-      return (profiles as Array<{ displayName?: string; name?: string; description?: string }>).map(p => ({
+      return (profiles as Array<{ displayName?: string; name?: string; description?: string; "@odata.type"?: string }>).map(p => ({
         displayName: p.displayName || p.name || "Unknown Profile",
         description: p.description,
-        subtype: "Autopilot",
+        subtype: p["@odata.type"]?.includes("depIOS")
+          ? "iOS/iPadOS ADE"
+          : p["@odata.type"]?.includes("depMacOS")
+            ? "macOS ADE"
+            : "Autopilot",
       }));
     }
     case "notification": {
@@ -74,6 +86,69 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
         displayName: t.displayName,
         description: t.localizedMessages?.map((message) => message.subject).join(", "),
         subtype: "Compliance notification",
+      }));
+    }
+    case "appleUpdates": {
+      const policies = await fetchAppleUpdatePolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: p.platforms === "iOS" ? "iOS/iPadOS" : p.platforms,
+      }));
+    }
+    case "remediations": {
+      const templates = await fetchRemediationTemplates();
+      return templates.map(t => ({
+        displayName: t.displayName,
+        description: t.description,
+        subtype: "Remediation",
+      }));
+    }
+    case "securityBaselines": {
+      const policies = await fetchSecurityBaselinePolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: "Windows",
+      }));
+    }
+    case "endpointPrivilegeManagement": {
+      const policies = await fetchEndpointPrivilegeManagementPolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: "Windows",
+      }));
+    }
+    case "maintenanceWindows": {
+      const policies = await fetchMaintenanceWindowPolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: "Windows",
+      }));
+    }
+    case "windowsUpdates": {
+      const policies = await fetchWindowsUpdatePolicies();
+      return policies.map(p => ({
+        displayName: p.displayName,
+        description: p.description,
+        subtype: p["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE ? "Quality update" : "Feature update",
+      }));
+    }
+    case "cloudPki": {
+      const templates = await fetchCloudPkiTemplates();
+      return templates.map(t => ({
+        displayName: t.displayName,
+        description: t.description,
+        subtype:
+          t._cloudPkiKind === "RootCA"
+            ? "Root CA"
+            : t._cloudPkiKind === "IssuingCA"
+              ? "Issuing CA"
+              : t._cloudPkiKind === "TrustedRoot"
+                ? `${t._cloudPkiFolder} - Trusted certificate`
+                : `${t._cloudPkiFolder} - SCEP`,
       }));
     }
     case "win32Apps":

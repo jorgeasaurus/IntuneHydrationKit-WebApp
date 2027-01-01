@@ -74,7 +74,7 @@ describe("template loader", () => {
 
     const policies = await fetchConditionalAccessPolicies();
 
-    expect(policies).toHaveLength(20);
+    expect(policies).toHaveLength(22);
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining("Secure account recovery with identity verification")
     );
@@ -461,7 +461,7 @@ describe("template loader", () => {
     const report = { failedFiles: [] as string[] };
     const policies = await fetchCompliancePolicies(report);
 
-    expect(policies).toHaveLength(8);
+    expect(policies).toHaveLength(9);
     expect(report.failedFiles).toEqual([
       "Compliance/Windows-Compliance-Policy.json",
       "Compliance/iOS-Compliance-Basic.json",
@@ -813,7 +813,7 @@ describe("template loader", () => {
         description: "Imported by Intune Hydration Kit",
       })
     );
-    expect(warnSpy).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(4);
   });
 
   it("skips notification templates that do not define a display name", async () => {

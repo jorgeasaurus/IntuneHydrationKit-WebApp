@@ -1,17 +1,24 @@
 {
-  "moduleVersion": "1.5.3",
+  "moduleVersion": "1.6.2",
   "importKeys": [
     "appProtection",
+    "appleUpdates",
     "cisBaselines",
+    "cloudPki",
     "complianceTemplates",
     "conditionalAccess",
     "deviceFilters",
     "dynamicGroups",
+    "endpointPrivilegeManagement",
     "enrollmentProfiles",
+    "maintenanceWindows",
     "mobileApps",
     "notificationTemplates",
     "openIntuneBaseline",
-    "staticGroups"
+    "remediations",
+    "securityBaselines",
+    "staticGroups",
+    "windowsUpdates"
   ],
   "graphScopes": [
     "Application.Read.All",

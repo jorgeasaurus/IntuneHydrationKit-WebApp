@@ -15,6 +15,12 @@ import {
   CONDITIONAL_ACCESS_SERVICE_PLANS,
   PREMIUM_P2_SERVICE_PLANS,
   WINDOWS_DRIVER_UPDATE_SERVICE_PLANS,
+  WINDOWS_REMEDIATION_SERVICE_PLANS,
+  WINDOWS_AUTOPATCH_SERVICE_PLANS,
+  CLOUD_PKI_SERVICE_PLANS,
+  ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS,
+  ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS,
+  DEFENDER_FOR_ENDPOINT_SERVICE_PLANS,
   REQUIRED_GRAPH_SCOPES,
 } from "@/types/prerequisites";
 
@@ -108,6 +114,93 @@ export async function checkLicenses(
   );
   const hasWindowsDriverUpdateLicense = windowsDriverUpdateServicePlans.length > 0;
 
+  // Check for Windows Remediations licenses (Windows Enterprise E3/E5, Education A3/A5, or VDA)
+  const windowsRemediationServicePlans = [...allServicePlanNames].filter((name) =>
+    WINDOWS_REMEDIATION_SERVICE_PLANS.includes(name as never)
+  );
+  const hasWindowsRemediationLicense = windowsRemediationServicePlans.length > 0;
+
+  // Check for Windows Autopatch licenses (Windows feature update profiles and quality update policies)
+  const windowsAutopatchServicePlans = [...allServicePlanNames].filter((name) =>
+    WINDOWS_AUTOPATCH_SERVICE_PLANS.includes(name as never)
+  );
+  const hasWindowsAutopatchLicense = windowsAutopatchServicePlans.length > 0;
+
+  // Check for Microsoft Cloud PKI licenses (Cloud PKI add-on or Microsoft 365 E5)
+  const cloudPkiServicePlans = [...allServicePlanNames].filter((name) =>
+    CLOUD_PKI_SERVICE_PLANS.includes(name as never)
+  );
+  const hasCloudPkiLicense = cloudPkiServicePlans.length > 0;
+
+  // Check for Endpoint Privilege Management licenses (EPM add-on, Intune Suite, or Microsoft 365 E5).
+  // Matches PowerShell module Test-EndpointPrivilegeManagementLicense.ps1: a provisioned Intune-EPM
+  // plan qualifies directly, while E5/Suite SKU part numbers qualify only when the SKU has at least
+  // one provisioned plan and no unprovisioned Intune-EPM plan on the same SKU.
+  const epmServicePlanSet = new Set(
+    ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS.map((plan) => plan.toLowerCase())
+  );
+  const epmSkuPartNumberSet = new Set(
+    ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS.map((sku) => sku.toLowerCase())
+  );
+  const activeSkus = skus.filter((sku) => ACTIVE_SKU_CAPABILITY_STATUSES.has(sku.capabilityStatus));
+
+  const provisionedEpmPlans = [
+    ...new Set(
+      activeSkus.flatMap((sku) =>
+        (sku.servicePlans ?? [])
+          .filter(
+            (plan) =>
+              plan.provisioningStatus === "Success" &&
+              Boolean(plan.servicePlanName?.trim()) &&
+              epmServicePlanSet.has(plan.servicePlanName.toLowerCase())
+          )
+          .map((plan) => plan.servicePlanName)
+      )
+    ),
+  ];
+
+  const skusWithInactiveEpmPlan = new Set(
+    activeSkus
+      .filter((sku) =>
+        (sku.servicePlans ?? []).some(
+          (plan) =>
+            Boolean(plan.servicePlanName?.trim()) &&
+            epmServicePlanSet.has(plan.servicePlanName.toLowerCase()) &&
+            plan.provisioningStatus !== "Success"
+        )
+      )
+      .map((sku) => (sku.skuPartNumber ?? "").toLowerCase())
+      .filter(Boolean)
+  );
+
+  const qualifyingEpmSkus = [
+    ...new Set(
+      activeSkus
+        .filter((sku) => {
+          const skuKey = (sku.skuPartNumber ?? "").toLowerCase();
+          if (!skuKey || !epmSkuPartNumberSet.has(skuKey) || skusWithInactiveEpmPlan.has(skuKey)) {
+            return false;
+          }
+          return (sku.servicePlans ?? []).some(
+            (plan) => plan.provisioningStatus === "Success" && Boolean(plan.servicePlanName?.trim())
+          );
+        })
+        .map((sku) => sku.skuPartNumber)
+    ),
+  ];
+
+  const endpointPrivilegeManagementServicePlans = [
+    ...new Set([...provisionedEpmPlans, ...qualifyingEpmSkus]),
+  ];
+  const hasEndpointPrivilegeManagementLicense = endpointPrivilegeManagementServicePlans.length > 0;
+
+  // Check for Microsoft Defender for Endpoint licenses (Plan 1, Plan 2, or Defender for Business).
+  // Matches PowerShell module Test-DefenderForEndpointLicense.ps1.
+  const defenderForEndpointServicePlans = [...allServicePlanNames].filter((name) =>
+    DEFENDER_FOR_ENDPOINT_SERVICE_PLANS.includes(name as never)
+  );
+  const hasDefenderForEndpointLicense = defenderForEndpointServicePlans.length > 0;
+
   console.log(
     `[Prerequisites] Intune license: ${hasIntuneLicense ? "✓" : "✗"} (${intuneServicePlans.length} plans)`
   );
@@ -120,16 +213,41 @@ export async function checkLicenses(
   console.log(
     `[Prerequisites] Windows Driver Update license: ${hasWindowsDriverUpdateLicense ? "✓" : "⚠"} (${windowsDriverUpdateServicePlans.length} plans)`
   );
+  console.log(
+    `[Prerequisites] Windows Remediations license: ${hasWindowsRemediationLicense ? "found" : "not found"} (${windowsRemediationServicePlans.length} plans)`
+  );
+  console.log(
+    `[Prerequisites] Windows Autopatch license: ${hasWindowsAutopatchLicense ? "found" : "not found"} (${windowsAutopatchServicePlans.length} plans)`
+  );
+  console.log(
+    `[Prerequisites] Microsoft Cloud PKI license: ${hasCloudPkiLicense ? "found" : "not found"} (${cloudPkiServicePlans.length} plans)`
+  );
+  console.log(
+    `[Prerequisites] Endpoint Privilege Management license: ${hasEndpointPrivilegeManagementLicense ? "found" : "not found"} (${endpointPrivilegeManagementServicePlans.length} matches)`
+  );
+  console.log(
+    `[Prerequisites] Microsoft Defender for Endpoint license: ${hasDefenderForEndpointLicense ? "found" : "not found"} (${defenderForEndpointServicePlans.length} plans)`
+  );
 
   return {
     hasIntuneLicense,
     hasConditionalAccessLicense,
     hasPremiumP2License,
     hasWindowsDriverUpdateLicense,
+    hasWindowsRemediationLicense,
+    hasWindowsAutopatchLicense,
+    hasCloudPkiLicense,
+    hasEndpointPrivilegeManagementLicense,
+    hasDefenderForEndpointLicense,
     intuneServicePlans,
     conditionalAccessServicePlans,
     premiumP2ServicePlans,
     windowsDriverUpdateServicePlans,
+    windowsRemediationServicePlans,
+    windowsAutopatchServicePlans,
+    cloudPkiServicePlans,
+    endpointPrivilegeManagementServicePlans,
+    defenderForEndpointServicePlans,
     allSkus: skus,
   };
 }
@@ -283,6 +401,36 @@ export async function validatePrerequisites(
         step: "driverUpdates",
         status: result.licenses.hasWindowsDriverUpdateLicense ? "success" : "warning",
       });
+
+      if (!result.licenses.hasWindowsRemediationLicense) {
+        result.warnings.push(
+          "No Windows Remediations compatible license found (Windows Enterprise E3/E5, Education A3/A5, or VDA). Windows Remediations will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasWindowsAutopatchLicense) {
+        result.warnings.push(
+          "No Windows Autopatch compatible license found (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3). Windows feature and quality update policies will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasCloudPkiLicense) {
+        result.warnings.push(
+          "No Microsoft Cloud PKI license found (Cloud PKI add-on or Microsoft 365 E5 required). Cloud PKI certification authorities and SCEP certificate profiles will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasEndpointPrivilegeManagementLicense) {
+        result.warnings.push(
+          "No Endpoint Privilege Management compatible license found (Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5). Endpoint Privilege Management policies will be skipped during creation."
+        );
+      }
+
+      if (!result.licenses.hasDefenderForEndpointLicense) {
+        result.warnings.push(
+          "No Microsoft Defender for Endpoint license found (Defender for Endpoint Plan 1 or Plan 2, or Defender for Business). The Microsoft Defender for Endpoint security baseline will be skipped during creation."
+        );
+      }
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unknown error";

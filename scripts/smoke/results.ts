@@ -11,6 +11,7 @@ import {
   RETIRED_AGENT_CONDITION_SKIP_REASON,
   getPrivatePreviewSkipReason,
 } from "@/lib/hydration/conditionalAccessBatch";
+import { NO_DEP_TOKEN_SKIP_REASON } from "@/lib/graph/enrollment";
 import { LICENSE_SKIP_REASONS } from "@/lib/hydration/utils";
 import packageInfo from "@/package.json";
 import templateCatalog from "@/templates/generated/templateCatalog.json";
@@ -180,6 +181,15 @@ function getTemplateIndex(): Map<TaskCategory, Map<string, TemplateFile>> {
     ["appProtection", "appProtection", templateCatalog.appProtection],
     ["enrollment", "enrollmentProfiles", templateCatalog.enrollment],
     ["notification", "notificationTemplates", templateCatalog.notification],
+    ["securityBaselines", "securityBaselines", templateCatalog.securityBaselines],
+    [
+      "endpointPrivilegeManagement",
+      "endpointPrivilegeManagement",
+      templateCatalog.endpointPrivilegeManagement,
+    ],
+    ["maintenanceWindows", "maintenanceWindows", templateCatalog.maintenanceWindows],
+    ["windowsUpdates", "windowsUpdates", templateCatalog.windowsUpdates],
+    ["cloudPki", "cloudPki", templateCatalog.cloudPki],
   ];
   templateIndex = new Map();
   for (const [category, importKey, files] of sources) {
@@ -211,6 +221,7 @@ const GATED_REASONS = new Set<string>([
   ...Object.values(LICENSE_SKIP_REASONS),
   AGENT_LICENSE_SKIP_REASON,
   RETIRED_AGENT_CONDITION_SKIP_REASON,
+  NO_DEP_TOKEN_SKIP_REASON,
 ]);
 
 /** The Graph error number behind a blocked skip that keeps a readable reason instead of the Graph message. */

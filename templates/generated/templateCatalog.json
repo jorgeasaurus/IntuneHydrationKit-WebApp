@@ -91,7 +91,8 @@
     "Compliance/iOS-Compliance-Basic.json",
     "Compliance/iOS-Compliance-Strict.json",
     "Compliance/macOS-Compliance-Basic.json",
-    "Compliance/macOS-Compliance-Strict.json"
+    "Compliance/macOS-Compliance-Strict.json",
+    "Compliance/macOS-Custom-Compliance.json"
   ],
   "conditionalAccess": [
     "ConditionalAccess/Block access for unknown or unsupported device platform.json",
@@ -102,6 +103,8 @@
     "ConditionalAccess/Block legacy authentication.json",
     "ConditionalAccess/No persistent browser session.json",
     "ConditionalAccess/Require MDM-enrolled and compliant device to access cloud apps for all users (Preview).json",
+    "ConditionalAccess/Require app protection policy.json",
+    "ConditionalAccess/Require compliant device.json",
     "ConditionalAccess/Require compliant or hybrid Azure AD joined device for admins.json",
     "ConditionalAccess/Require compliant or hybrid Azure AD joined device or multifactor authentication for all users.json",
     "ConditionalAccess/Require multifactor authentication for Azure management.json",
@@ -129,10 +132,58 @@
     "Enrollment/Windows-Autopilot-Device-Preparation-UserDriven.json",
     "Enrollment/Windows-Autopilot-Profile.json",
     "Enrollment/Windows-ESP-Profile.json",
-    "Enrollment/Windows-Self-Deploy-Autopilot-Profile.json"
+    "Enrollment/Windows-Self-Deploy-Autopilot-Profile.json",
+    "Enrollment/iOS-ADE-Enrollment-Profile.json",
+    "Enrollment/macOS-ADE-Enrollment-Profile.json"
   ],
   "notification": [
-    "Notifications/First-Warning.json"
+    "Notifications/Final-Warning.json",
+    "Notifications/First-Warning.json",
+    "Notifications/Second-Warning.json"
+  ],
+  "appleUpdates": [
+    "AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Latest Version.json",
+    "AppleUpdates/IOS/IntuneManagement/SettingsCatalog/iOS - Software Update - DDM Enforce Targeted Version.json",
+    "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Latest Version.json",
+    "AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Targeted Version.json"
+  ],
+  "remediations": [
+    "Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json",
+    "Remediations/Windows-Time-Sync/Windows-Time-Sync.json"
+  ],
+  "securityBaselines": [
+    "SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512.json",
+    "SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1.json"
+  ],
+  "endpointPrivilegeManagement": [
+    "EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Rules - User Confirmed Elevation.json",
+    "EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json"
+  ],
+  "maintenanceWindows": [
+    "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Monthly Fourth Saturday.json",
+    "MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json"
+  ],
+  "windowsUpdates": [
+    "WindowsUpdates/Windows-Feature-Update-25H2.json",
+    "WindowsUpdates/Windows-Feature-Update-26H2.json",
+    "WindowsUpdates/Windows-Quality-Update-Hotpatch.json",
+    "WindowsUpdates/Windows-Quality-Update-Standard.json"
+  ],
+  "cloudPki": [
+    "Certificates/Android/Android-Enterprise-Fully-Managed-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/Android/Android-Enterprise-Fully-Managed-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/Android/Android-Enterprise-Fully-Managed-Cloud-PKI-Trusted-Root.json",
+    "Certificates/CloudPKI/Cloud-PKI-Issuing-CA.json",
+    "Certificates/CloudPKI/Cloud-PKI-Root-CA.json",
+    "Certificates/Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/Windows/Windows-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/Windows/Windows-Cloud-PKI-Trusted-Root.json",
+    "Certificates/iOS/iOS-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/iOS/iOS-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/iOS/iOS-Cloud-PKI-Trusted-Root.json",
+    "Certificates/macOS/macOS-Cloud-PKI-SCEP-User-Certificate.json",
+    "Certificates/macOS/macOS-Cloud-PKI-Trusted-Issuing-CA.json",
+    "Certificates/macOS/macOS-Cloud-PKI-Trusted-Root.json"
   ],
   "cisBaseline": {
     "totalFiles": 724,

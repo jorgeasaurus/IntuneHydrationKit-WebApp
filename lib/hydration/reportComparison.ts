@@ -50,17 +50,39 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   AutopilotDevicePreparation: "enrollment",
   EnrollmentStatusPage: "enrollment",
   MacOSDEPEnrollmentProfile: "enrollment",
+  IOSDEPEnrollmentProfile: "enrollment",
   NotificationTemplate: "notification",
   NotificationTemplateLocalizedMessage: "notification",
   BaselinePolicy: "baseline",
   CISBaselinePolicy: "cisBaseline",
+  AppleUpdatesPolicy: "appleUpdates",
+  Remediation: "remediations",
+  SecurityBaselinesPolicy: "securityBaselines",
+  EndpointPrivilegeManagementPolicy: "endpointPrivilegeManagement",
+  MaintenanceWindowsPolicy: "maintenanceWindows",
+  WindowsFeatureUpdateProfile: "windowsUpdates",
+  WindowsQualityUpdatePolicy: "windowsUpdates",
+  WindowsUpdatePolicy: "windowsUpdates",
+  CloudPkiCertificationAuthority: "cloudPki",
+  TrustedCertificateProfile: "cloudPki",
+  ScepCertificateProfile: "cloudPki",
 };
 
 function canonicalCategory(value: string): string {
-  if (/^(BYOD\/AppProtection|(?:WINDOWS|MACOS|WINDOWS365)\/IntuneManagement)$/i.test(value)) {
+  if (/^(BYOD\/AppProtection|(?:WINDOWS|MACOS|IOS|WINDOWS365)\/IntuneManagement)$/i.test(value)) {
     return TASK_CATEGORY_LABELS.baseline;
   }
   if (/^CISBaseline\/.+/i.test(value)) return TASK_CATEGORY_LABELS.cisBaseline;
+  // Import-IntuneBaseline -TemplateSetName AppleUpdates: "AppleUpdates/MACOS/IntuneManagement".
+  if (/^AppleUpdates\/.+/i.test(value)) return TASK_CATEGORY_LABELS.appleUpdates;
+  // Import-IntuneBaseline -TemplateSetName SecurityBaselines: "SecurityBaselines/WINDOWS/IntuneManagement".
+  if (/^SecurityBaselines\/.+/i.test(value)) return TASK_CATEGORY_LABELS.securityBaselines;
+  // Import-IntuneBaseline -TemplateSetName EndpointPrivilegeManagement: "EndpointPrivilegeManagement/WINDOWS/IntuneManagement".
+  if (/^EndpointPrivilegeManagement\/.+/i.test(value)) {
+    return TASK_CATEGORY_LABELS.endpointPrivilegeManagement;
+  }
+  // Import-IntuneBaseline -TemplateSetName MaintenanceWindows: "MaintenanceWindows/WINDOWS/IntuneManagement".
+  if (/^MaintenanceWindows\/.+/i.test(value)) return TASK_CATEGORY_LABELS.maintenanceWindows;
   if (Object.hasOwn(POWERSHELL_CATEGORY_KEYS, value)) {
     return TASK_CATEGORY_LABELS[POWERSHELL_CATEGORY_KEYS[value]];
   }

@@ -11,7 +11,11 @@ import {
   getCachedTemplates,
   type BaselinePolicy,
   type CISBaselinePolicy,
+  type CloudPkiTemplate,
+  type SecurityBaselineTemplate,
+  type WindowsUpdateTemplate,
 } from "@/lib/templates/loader";
+import { namesMatch } from "@/lib/utils/hydrationMarker";
 import type { ActivityMessage, HydrationTask } from "@/types/hydration";
 import type { CISPolicyType, ExecutionContext, ExecutionResult, TenantCacheKey } from "./types";
 import { markTaskSkipped } from "./taskTransitions";
@@ -20,7 +24,60 @@ export const LICENSE_SKIP_REASONS = {
   conditionalAccess: "No Entra ID Premium (P1) license",
   premiumP2: "Requires Premium P2 license",
   driverUpdate: "No Windows Driver Update license (Windows E3/E5, Microsoft 365 E3/E5, etc.)",
+  // The skip reason of Import-IntuneRemediation in the PowerShell module.
+  remediation: "Missing Windows Remediations license (requires Windows Enterprise E3/E5, Education A3/A5, or VDA)",
+  // The skip reason of Import-IntuneWindowsUpdatePolicy in the PowerShell module.
+  windowsAutopatch:
+    "Missing Windows Autopatch license (requires Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3)",
+  // The skip reason of Import-IntuneCloudPki in the PowerShell module.
+  cloudPki:
+    "Microsoft Cloud PKI license is missing (Cloud PKI add-on or Microsoft 365 E5 required)",
+  // The skip reason of Import-IntuneBaseline for EPM templates in the PowerShell module.
+  endpointPrivilegeManagement:
+    "Missing Endpoint Privilege Management license (requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5)",
+  // The skip reason of Import-IntuneBaseline for the Defender for Endpoint security baseline in the PowerShell module.
+  defenderForEndpoint:
+    "Missing Microsoft Defender for Endpoint license (requires Defender for Endpoint Plan 1 or Plan 2, Defender for Business, or a suite that includes one)",
 } as const;
+
+/** Base template ID of the Microsoft Defender for Endpoint security baseline (any version), as in Import-IntuneBaseline. */
+export const DEFENDER_FOR_ENDPOINT_BASELINE_TEMPLATE_BASE_ID = "49b8320f-e179-472e-8e2c-2fde00289ca2";
+
+/**
+ * Find the Microsoft security baseline template of a task, by file path or by name.
+ */
+export function findSecurityBaselineTemplate(task: HydrationTask): SecurityBaselineTemplate | undefined {
+  const templates = getCachedTemplates("securityBaselines") as SecurityBaselineTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._securityBaselineFilePath === task.templatePath) ||
+      namesMatch(template.name, task.itemName)
+  );
+}
+
+/**
+ * Whether a security baseline template is the Microsoft Defender for Endpoint baseline,
+ * which needs a Defender for Endpoint license. Matches the module: the baseline template ID
+ * with any version suffix.
+ */
+export function isDefenderForEndpointBaseline(template: { templateReference?: unknown }): boolean {
+  const reference = template.templateReference as { templateId?: unknown } | null | undefined;
+  const templateId = typeof reference?.templateId === "string" ? reference.templateId : "";
+  return templateId.startsWith(`${DEFENDER_FOR_ENDPOINT_BASELINE_TEMPLATE_BASE_ID}_`);
+}
+
+/**
+ * Skip reason for Cloud PKI create tasks when the Cloud PKI license is missing or could not be verified.
+ * Fails closed: returns a reason unless `hasCloudPkiLicense` is explicitly `true`.
+ */
+export function getCloudPkiLicenseSkipReason(context: ExecutionContext): string | undefined {
+  if (context.hasCloudPkiLicense === true) return undefined;
+  if (context.cloudPkiLicenseError) {
+    return `The Microsoft Cloud PKI license could not be verified (${context.cloudPkiLicenseError}). Nothing was created`;
+  }
+  return LICENSE_SKIP_REASONS.cloudPki;
+}
 
 /**
  * Whether a task creates a driver update profile. The template's policy type decides,
@@ -59,6 +116,31 @@ export function getLicenseSkipReason(task: HydrationTask, context: ExecutionCont
   if (context.hasWindowsDriverUpdateLicense === false && isDriverUpdateTask(task, context)) {
     return LICENSE_SKIP_REASONS.driverUpdate;
   }
+
+  if (task.category === "remediations" && context.hasWindowsRemediationLicense === false) {
+    return LICENSE_SKIP_REASONS.remediation;
+  }
+
+  if (task.category === "windowsUpdates" && context.hasWindowsAutopatchLicense === false) {
+    return LICENSE_SKIP_REASONS.windowsAutopatch;
+  }
+
+  if (task.category === "cloudPki" && context.hasCloudPkiLicense === false) {
+    return getCloudPkiLicenseSkipReason(context);
+  }
+
+  if (
+    task.category === "endpointPrivilegeManagement" &&
+    context.hasEndpointPrivilegeManagementLicense === false
+  ) {
+    return LICENSE_SKIP_REASONS.endpointPrivilegeManagement;
+  }
+
+  // Only the Defender for Endpoint baseline is gated; the Microsoft 365 Apps baseline needs Intune only.
+  if (task.category === "securityBaselines" && context.hasDefenderForEndpointLicense === false) {
+    const template = findSecurityBaselineTemplate(task);
+    if (template && isDefenderForEndpointBaseline(template)) return LICENSE_SKIP_REASONS.defenderForEndpoint;
+  }
   return undefined;
 }
 
@@ -75,6 +157,32 @@ export function findBaselineTemplate(task: HydrationTask, context: ExecutionCont
   const templates = context.cachedBaselineTemplates || getCachedTemplates("baseline");
   if (!Array.isArray(templates)) return undefined;
   return findBaselineTemplateForTask(templates as BaselinePolicy[], task);
+}
+
+/**
+ * Find the Windows update template of a task, by file path or by name.
+ */
+export function findWindowsUpdateTemplate(task: HydrationTask): WindowsUpdateTemplate | undefined {
+  const templates = getCachedTemplates("windowsUpdates") as WindowsUpdateTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._windowsUpdateFilePath === task.templatePath) ||
+      namesMatch(template.displayName, task.itemName)
+  );
+}
+
+/**
+ * Find the Cloud PKI template of a task, by file path or by name.
+ */
+export function findCloudPkiTemplate(task: HydrationTask): CloudPkiTemplate | undefined {
+  const templates = getCachedTemplates("cloudPki") as CloudPkiTemplate[] | null;
+  if (!Array.isArray(templates)) return undefined;
+  return templates.find(
+    (template) =>
+      (task.templatePath !== undefined && template._cloudPkiFilePath === task.templatePath) ||
+      namesMatch(template.displayName, task.itemName)
+  );
 }
 
 /**
@@ -132,9 +240,13 @@ export const TENANT_CACHE_LABELS: Record<TenantCacheKey, string> = {
   cachedV2CompliancePolicies: "V2 Compliance policies",
   cachedSettingsCatalogPolicies: "Settings Catalog policies",
   cachedDeviceConfigurations: "Device Configurations",
+  cachedCloudCertificationAuthorities: "Cloud PKI certification authorities",
   cachedDriverUpdateProfiles: "Driver Update profiles",
   cachedGroupPolicyConfigurations: "Administrative Templates",
   cachedSecurityIntents: "Endpoint Security profiles",
+  cachedDeviceHealthScripts: "Windows Remediations",
+  cachedFeatureUpdateProfiles: "Windows feature update profiles",
+  cachedQualityUpdatePolicies: "Windows quality update policies",
 };
 
 /**

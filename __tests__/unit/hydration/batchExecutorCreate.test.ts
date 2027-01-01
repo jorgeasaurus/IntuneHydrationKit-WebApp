@@ -372,6 +372,38 @@ describe("executeTasksInBatches", () => {
     );
   });
 
+  it("blocks an OIB batch create with an unfilled placeholder, as Import-IntuneBaseline does", async () => {
+    const policyName = "[IHD] OIB Unfilled Placeholder";
+    mockGetCachedTemplates.mockImplementation((category?: string) =>
+      category === "baseline"
+        ? [
+            {
+              name: policyName,
+              displayName: policyName,
+              description: "Imported by Intune Hydration Kit",
+              platforms: "windows10",
+              technologies: "mdm",
+              _oibPolicyType: "SettingsCatalog",
+              // Without a tenant ID, %OrganizationId% stays unfilled.
+              settings: [{ settingInstance: { simpleSettingValue: { value: "%OrganizationId%" } } }],
+            },
+          ]
+        : undefined
+    );
+    const task: HydrationTask = { id: "oib-placeholder", category: "baseline", operation: "create", itemName: policyName, status: "pending" };
+    const client = createBatchClient();
+
+    const results = await executeTasksInBatches([task], createCreateContext(client, { cachedSettingsCatalogPolicies: [] }));
+
+    expect(client.batch).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({
+      success: false,
+      skipped: true,
+      skipKind: "blocked",
+      error: "Requires customization: unfilled placeholder(s): %OrganizationId%",
+    });
+  });
+
   it("does not send a create batch again when the batch request fails with an unknown outcome", async () => {
     const policyName = "[IHD] Require password change for high-risk users";
 

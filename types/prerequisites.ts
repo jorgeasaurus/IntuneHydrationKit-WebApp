@@ -37,10 +37,20 @@ export interface LicenseCheckResult {
   hasConditionalAccessLicense: boolean;
   hasPremiumP2License: boolean;
   hasWindowsDriverUpdateLicense: boolean;
+  hasWindowsRemediationLicense: boolean;
+  hasWindowsAutopatchLicense: boolean;
+  hasCloudPkiLicense: boolean;
+  hasEndpointPrivilegeManagementLicense: boolean;
+  hasDefenderForEndpointLicense: boolean;
   intuneServicePlans: string[];
   conditionalAccessServicePlans: string[];
   premiumP2ServicePlans: string[];
   windowsDriverUpdateServicePlans: string[];
+  windowsRemediationServicePlans: string[];
+  windowsAutopatchServicePlans: string[];
+  cloudPkiServicePlans: string[];
+  endpointPrivilegeManagementServicePlans: string[];
+  defenderForEndpointServicePlans: string[];
   allSkus: SubscribedSku[];
 }
 
@@ -208,6 +218,163 @@ export const WINDOWS_DRIVER_UPDATE_SERVICE_PLANS = [
 ] as const;
 
 /**
+ * Windows Remediations service plan names
+ * Required for Intune Remediations (device health scripts): Windows Enterprise E3/E5,
+ * Windows Education A3/A5, or Windows VDA E3/E5, standalone or in Microsoft 365.
+ * Based on IntuneHydrationKit PowerShell module: Test-WindowsRemediationLicense.ps1
+ * Reference: https://learn.microsoft.com/en-us/intune/intune-service/fundamentals/remediations
+ */
+export const WINDOWS_REMEDIATION_SERVICE_PLANS = [
+  // Windows Enterprise E3/E5 (standalone and bundled in Microsoft 365 F3/E3/E5)
+  "WIN10_PRO_ENT_SUB",
+  "WIN10_ENT_E3",
+  "WIN10_ENT_E5",
+  "WIN_ENT_E3",
+  "WIN_ENT_E5",
+  "WIN10_ENT_A3_GOV",
+  "WIN10_ENT_A5_GOV",
+  "WINE5_GCC_COMPAT",
+
+  // Windows Education A3/A5
+  "WIN10_EDU_A3",
+  "WIN10_EDU_A5",
+
+  // Windows Virtual Desktop Access (VDA) E3/E5
+  "WIN10_VDA_E3",
+  "WIN10_VDA_E5",
+
+  // Microsoft 365 E3/E5/F3 (include Windows Enterprise)
+  "SPE_E3",
+  "SPE_E5",
+  "SPE_F1",
+  "SPE_E3_GOV",
+  "SPE_E5_GOV",
+  "SPE_E3_RPA1",
+  "SPE_E3_USGOV_GCCHIGH",
+  "SPE_E5_USGOV_GCCHIGH",
+  "M365_E3",
+  "M365_E5",
+  "M365_F3",
+
+  // Microsoft 365 Education A3/A5
+  "M365EDU_A3_FACULTY",
+  "M365EDU_A3_STUDENT",
+  "M365EDU_A5_FACULTY",
+  "M365EDU_A5_STUDENT",
+] as const;
+
+/**
+ * Windows Autopatch service plan names
+ * Required for Windows feature update profiles and quality update policies: Windows Enterprise E3/E5/F3, Education A3/A5,
+ * Windows VDA E3/E5, Microsoft 365 Business Premium, Microsoft 365 E3/E5/F3/A3/A5, or Windows 365 Enterprise.
+ * Based on IntuneHydrationKit PowerShell module: Test-WindowsAutopatchLicense.ps1
+ * Reference: https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy
+ */
+export const WINDOWS_AUTOPATCH_SERVICE_PLANS = [
+  // Windows Update for Business Deployment Service (bundled across Autopatch-eligible SKUs)
+  "WINDOWSUPDATEFORBUSINESS_DEPLOYMENTSERVICE",
+
+  // Windows Enterprise E3/E5/F3
+  "WIN10_PRO_ENT_SUB",
+  "WIN10_ENT_A3_GOV",
+  "WIN10_ENT_A5_GOV",
+  "WINE5_GCC_COMPAT",
+  "WIN10_ENT_F3",
+
+  // Windows Business / Microsoft 365 Business Premium
+  "WINBIZ",
+  "SPB",
+  "SMB_BUSINESS_PREMIUM",
+  "O365_BUSINESS_PREMIUM",
+
+  // Windows VDA E3/E5
+  "WIN10_VDA_E3",
+  "WIN10_VDA_E5",
+
+  // Microsoft 365 E3/E5
+  "SPE_E3",
+  "SPE_E5",
+  "SPE_E3_GOV",
+  "SPE_E5_GOV",
+  "SPE_E3_RPA1",
+  "SPE_E3_USGOV_GCCHIGH",
+  "SPE_E5_USGOV_GCCHIGH",
+  "M365_E3",
+  "M365_E5",
+
+  // Microsoft 365 F3
+  "SPE_F1",
+  "M365_F3",
+
+  // Microsoft 365 Education A3/A5
+  "M365EDU_A3_FACULTY",
+  "M365EDU_A3_STUDENT",
+  "M365EDU_A5_FACULTY",
+  "M365EDU_A5_STUDENT",
+
+  // Windows 365 Enterprise (includes Windows Enterprise E3 entitlement)
+  "CPC_E_2C_4GB_64GB",
+  "CPC_E_2C_8GB_128GB",
+  "CPC_E_4C_16GB_128GB",
+  "CPC_E_4C_16GB_256GB",
+  "CPC_E_8C_32GB_128GB",
+  "CPC_E_8C_32GB_256GB",
+  "CPC_E_8C_32GB_512GB",
+] as const;
+
+/**
+ * Microsoft Cloud PKI service plan names.
+ * Required for Microsoft Cloud PKI certification authorities and dependent SCEP certificate profiles:
+ * Microsoft Cloud PKI add-on or a suite that includes it (such as Microsoft 365 E5).
+ * Based on IntuneHydrationKit PowerShell module: Test-HydrationCloudPkiLicense.ps1
+ * Reference: https://learn.microsoft.com/en-us/intune/cloud-pki/
+ */
+export const CLOUD_PKI_SERVICE_PLANS = [
+  "CLOUD_PKI",
+] as const;
+
+/**
+ * Endpoint Privilege Management service plan names
+ * Required for Endpoint Privilege Management (EPM) policies: the EPM add-on or Microsoft Intune Suite.
+ * Based on IntuneHydrationKit PowerShell module: Test-EndpointPrivilegeManagementLicense.ps1
+ * Reference: https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference
+ */
+export const ENDPOINT_PRIVILEGE_MANAGEMENT_SERVICE_PLANS = [
+  "Intune-EPM",
+] as const;
+
+/**
+ * Endpoint Privilege Management SKU part numbers
+ * Microsoft 365 E5 and Microsoft Intune Suite SKUs that qualify when they carry active provisioned
+ * service plans and do not have an unprovisioned Intune-EPM plan on the same SKU.
+ * Based on IntuneHydrationKit PowerShell module: Test-EndpointPrivilegeManagementLicense.ps1
+ */
+export const ENDPOINT_PRIVILEGE_MANAGEMENT_SKU_PART_NUMBERS = [
+  "Microsoft_Intune_Suite",
+  "SPE_E5",
+  "SPE_E5_NOPSTNCONF",
+  "SPE_E5_CALLINGMINUTES",
+  "Microsoft_365_E5",
+  "Microsoft_365_E5_(no_Teams)",
+  "Microsoft_365_E5_without_Audio_Conferencing",
+] as const;
+
+/**
+ * Microsoft Defender for Endpoint service plan names
+ * Required for the Microsoft Defender for Endpoint security baseline.
+ * - WINDEFATP: Defender for Endpoint Plan 2 (standalone, Windows E5, Microsoft 365 E5/A5/G5, Defender Suite)
+ * - MDE_LITE: Defender for Endpoint Plan 1 (standalone, Microsoft 365 E3/A3/G3)
+ * - MDE_SMB: Microsoft Defender for Business (standalone, Microsoft 365 Business Premium)
+ * Based on IntuneHydrationKit PowerShell module: Test-DefenderForEndpointLicense.ps1
+ * Reference: https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference
+ */
+export const DEFENDER_FOR_ENDPOINT_SERVICE_PLANS = [
+  "WINDEFATP",
+  "MDE_LITE",
+  "MDE_SMB",
+] as const;
+
+/**
  * Required Microsoft Graph API permission scopes
  */
 export const REQUIRED_GRAPH_SCOPES = [
@@ -223,4 +390,13 @@ export const REQUIRED_GRAPH_SCOPES = [
   "Directory.ReadWrite.All",
   "LicenseAssignment.Read.All",
   "Organization.Read.All",
+] as const;
+
+/**
+ * Additional Microsoft Graph API scope required only for Cloud PKI certification authority operations.
+ * Kept outside REQUIRED_GRAPH_SCOPES so sessions that do not deploy Cloud PKI do not need its consent,
+ * matching Get-HydrationGraphScopes in the PowerShell module.
+ */
+export const CLOUD_PKI_GRAPH_SCOPES = [
+  "DeviceManagementCloudCA.ReadWrite.All",
 ] as const;

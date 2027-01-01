@@ -11,7 +11,15 @@
 import type { GraphClient } from "@/lib/graph/client";
 import { CONDITIONAL_ACCESS_POLICIES_ENDPOINT } from "@/lib/graph/conditionalAccess";
 import { getCachedTemplates } from "@/lib/templates/loader";
-import type { AppProtectionTemplate, BaselinePolicy, ComplianceTemplate } from "@/lib/templates/loader";
+import type {
+  AppleUpdateTemplate,
+  AppProtectionTemplate,
+  BaselinePolicy,
+  ComplianceTemplate,
+  EndpointPrivilegeManagementTemplate,
+  SecurityBaselineTemplate,
+  MaintenanceWindowTemplate,
+} from "@/lib/templates/loader";
 import { hasConditionalAccessHydrationMarker, hasHydrationMarker } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import type { HydrationTask, TaskCategory } from "@/types/hydration";
@@ -26,7 +34,7 @@ import {
 } from "./existingObjects";
 import { resolveOIBOrganizationId } from "./templatePlaceholders";
 import type { ExecutionContext, TenantCacheKey } from "./types";
-import { TENANT_CACHE_LABELS, findBaselineTemplate } from "./utils";
+import { TENANT_CACHE_LABELS, findBaselineTemplate, findExistingByName } from "./utils";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -73,6 +81,10 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
     "cachedDriverUpdateProfiles",
     "cachedAppProtectionPolicies",
   ],
+  appleUpdates: ["cachedSettingsCatalogPolicies"],
+  securityBaselines: ["cachedSettingsCatalogPolicies"],
+  endpointPrivilegeManagement: ["cachedSettingsCatalogPolicies"],
+  maintenanceWindows: ["cachedSettingsCatalogPolicies"],
 };
 
 function cacheUnavailable(context: ExecutionContext, key: TenantCacheKey): ExistingResolution {
@@ -280,6 +292,103 @@ function resolveBaseline(task: HydrationTask, context: ExecutionContext): Existi
   }
 }
 
+/** Apple software update policies are Settings Catalog policies, matched by name as the create path does. */
+function resolveAppleUpdate(task: HydrationTask, context: ExecutionContext): ExistingResolution {
+  const templates = getCachedTemplates("appleUpdates") as AppleUpdateTemplate[] | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
+/** Microsoft security baselines are Settings Catalog policies, matched by name as the create path does. */
+function resolveSecurityBaseline(task: HydrationTask, context: ExecutionContext): ExistingResolution {
+  const templates = getCachedTemplates("securityBaselines") as SecurityBaselineTemplate[] | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
+/** Windows Endpoint Privilege Management policies are Settings Catalog policies, matched by name as the create path does. */
+function resolveEndpointPrivilegeManagement(
+  task: HydrationTask,
+  context: ExecutionContext
+): ExistingResolution {
+  const templates = getCachedTemplates("endpointPrivilegeManagement") as
+    | EndpointPrivilegeManagementTemplate[]
+    | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
+/** Windows maintenance window policies are Settings Catalog policies, matched by name as the create path does. */
+function resolveMaintenanceWindow(task: HydrationTask, context: ExecutionContext): ExistingResolution {
+  const templates = getCachedTemplates("maintenanceWindows") as MaintenanceWindowTemplate[] | null;
+  const template = templates?.find((item) => item.name === task.itemName);
+  if (!template) return { status: "unchecked", reason: "Template not found." };
+  const policies = context.cachedSettingsCatalogPolicies;
+  if (!policies) return cacheUnavailable(context, "cachedSettingsCatalogPolicies");
+  const match = findExistingByName(policies, template.name, (policy) => policy.name);
+  if (!match?.id) return { status: "notFound" };
+  const id = match.id;
+  return {
+    status: "found",
+    object: {
+      id,
+      name: match.name ?? template.name,
+      hasMarker: hasHydrationMarker(match.description),
+      kind: "SettingsCatalog",
+      template: template as JsonRecord,
+      read: (client) => readBaselinePolicy(client, "SettingsCatalog", id),
+    },
+  };
+}
+
 /**
  * Find the tenant object that a create task matches, with the create path's rules.
  * Reads only the prefetched caches and the loaded templates; sends no requests.
@@ -300,6 +409,14 @@ export function resolveExistingForCreate(task: HydrationTask, context: Execution
       return resolveAppProtection(task, context);
     case "baseline":
       return resolveBaseline(task, context);
+    case "appleUpdates":
+      return resolveAppleUpdate(task, context);
+    case "securityBaselines":
+      return resolveSecurityBaseline(task, context);
+    case "endpointPrivilegeManagement":
+      return resolveEndpointPrivilegeManagement(task, context);
+    case "maintenanceWindows":
+      return resolveMaintenanceWindow(task, context);
     default:
       return { status: "unchecked", reason: "This category is not checked here." };
   }

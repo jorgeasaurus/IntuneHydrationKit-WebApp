@@ -9,7 +9,14 @@
     "enrollment": ["enrollmentProfiles"],
     "notification": ["notificationTemplates"],
     "baseline": ["openIntuneBaseline"],
-    "cisBaseline": ["cisBaselines"]
+    "cisBaseline": ["cisBaselines"],
+    "appleUpdates": ["appleUpdates"],
+    "remediations": ["remediations"],
+    "securityBaselines": ["securityBaselines"],
+    "endpointPrivilegeManagement": ["endpointPrivilegeManagement"],
+    "maintenanceWindows": ["maintenanceWindows"],
+    "windowsUpdates": ["windowsUpdates"],
+    "cloudPki": ["cloudPki"]
   },
   "intentionalDifferences": {
     "moduleOnlyImportKeys": [],

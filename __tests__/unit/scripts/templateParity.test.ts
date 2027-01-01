@@ -10,7 +10,7 @@ import {
   findTemplateDifferences,
   scopeTagMessage,
 } from "@/scripts/check-template-parity";
-import { PUBLIC_DIR, readJsonFile } from "@/scripts/lib/templateCatalog";
+import { EXCLUDED_CATEGORIES, PUBLIC_DIR, readJsonFile } from "@/scripts/lib/templateCatalog";
 import { syncFromModule } from "@/scripts/sync-templates";
 
 const CA_FILE = "IntuneTemplates/ConditionalAccess/Block legacy authentication.json";
@@ -49,6 +49,26 @@ describe("findNonDefaultScopeTags", () => {
 describe("findTemplateDifferences", () => {
   it("finds no difference after a sync", () => {
     expect(syncedRepo().differences()).toEqual([]);
+  });
+
+  it("reports a changed or missing remediation script", () => {
+    const { repoRoot, differences } = syncedRepo();
+    write(repoRoot, "public/IntuneTemplates/Remediations/Windows-Time-Sync/detect.ps1", "exit 1");
+    rmSync(path.join(repoRoot, "public/IntuneTemplates/Remediations/Windows-Time-Sync/remediate.ps1"));
+    write(repoRoot, "public/IntuneTemplates/Remediations/Windows-Time-Sync/extra.ps1", "exit 0");
+
+    expect(differences()).toEqual([
+      "changed: IntuneTemplates/Remediations/Windows-Time-Sync/detect.ps1",
+      "missing: IntuneTemplates/Remediations/Windows-Time-Sync/remediate.ps1",
+      "not in the module: IntuneTemplates/Remediations/Windows-Time-Sync/extra.ps1",
+    ]);
+  });
+
+  it("does not compare script files in a category that holds JSON only", () => {
+    const { repoRoot, differences } = syncedRepo();
+    write(repoRoot, "public/IntuneTemplates/Compliance/script.ps1", "exit 0");
+
+    expect(differences()).toEqual([]);
   });
 
   it("ignores a UTF-8 BOM and line endings", () => {
@@ -155,7 +175,9 @@ describe("findTemplateDifferences", () => {
   it("rejects a module category that is not synced and not excluded", () => {
     const { differences } = syncedRepo();
 
-    expect(differences({ excludedCategories: [] })).toEqual([
+    const excludedCategories = EXCLUDED_CATEGORIES.filter((category) => category.module !== "MobileApps");
+
+    expect(differences({ excludedCategories })).toEqual([
       expect.stringContaining("module category MobileApps is not synced and not excluded (add it to SYNCED_CATEGORIES"),
     ]);
   });
@@ -171,10 +193,7 @@ describe("findTemplateDifferences", () => {
 
   it("rejects an excluded category that the module no longer has", () => {
     const { differences } = syncedRepo();
-    const excludedCategories = [
-      { module: "MobileApps", dest: "IntuneTemplates/MobileApps", reason: "test" },
-      { module: "Gone", dest: "IntuneTemplates/Gone", reason: "test" },
-    ];
+    const excludedCategories = [...EXCLUDED_CATEGORIES, { module: "Gone", dest: "IntuneTemplates/Gone", reason: "test" }];
 
     expect(differences({ excludedCategories })).toEqual([
       expect.stringContaining("excluded category is not in the module: Gone (remove it from EXCLUDED_CATEGORIES"),

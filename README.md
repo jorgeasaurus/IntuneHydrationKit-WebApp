@@ -46,7 +46,90 @@ The web app gives administrators a guided browser interface for the workflow in 
 
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, and notifications | Security baselines, Conditional Access, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, Windows feature and quality updates, and Cloud PKI CAs and SCEP certificate profiles | Security baselines, Conditional Access, Endpoint Privilege Management, app protection, mobile apps, and Win32 apps |
+
+#### Attaching compliance notification templates
+
+The app imports three compliance notification message templates (`[IHD] First Alert`, `[IHD] Second Alert`, and `[IHD] Final Alert`). It does not attach them to compliance policies, so you can review the message text and grace periods before users get email. The compliance policy templates do not change.
+
+To attach them to the scheduled actions of a compliance policy in the Microsoft Intune admin center (see [Actions for noncompliance](https://learn.microsoft.com/en-us/intune/intune-service/protect/actions-for-noncompliance)):
+
+1. Review and customize the message text under **Devices > Compliance > Notifications**.
+2. Open **Devices > Compliance**, select a compliance policy, and go to **Properties > Actions for noncompliance > Edit**.
+3. Keep **Mark device noncompliant** (for example, `0` days). Add a **Send email to end user** action for each stage and select `[IHD] First Alert`, `[IHD] Second Alert`, or `[IHD] Final Alert` with a **Schedule (days after noncompliance)**. For example, use `0` or `1` day for First Alert, `3` days for Second Alert, and `5` or `7` days for Final Alert, before a block or retire action.
+4. Optionally add **Additional recipients**, then select **Review + save**.
+
+#### Apple ADE enrollment profiles
+
+The Enrollment category has 6 templates: the four Windows Autopilot, ESP, and Device Preparation profiles, plus `[IHD] iOS and iPadOS ADE Enrollment Profile` and `[IHD] macOS ADE Enrollment Profile`. The Apple profiles are created in `beta/deviceManagement/depOnboardingSettings/{id}/enrollmentProfiles`. The app reads the Apple Business Manager enrollment token (`depOnboardingSettings`) once per run and never stores the token. When the tenant has no token, every ADE profile is skipped with `No DEP token configured` and nothing is written. Preview mode uses the same lookup and writes nothing. These profiles need Intune Plan 1 and an Apple Business Manager enrollment token.
+
+#### Custom compliance policies
+
+The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.
+
+#### Microsoft security baselines
+
+The Microsoft Security Baselines category has 2 unassigned Windows Settings Catalog policies (`beta/deviceManagement/configurationPolicies`; see [Security baselines overview](https://learn.microsoft.com/en-us/intune/device-security/security-baselines/overview)). Each policy uses the Microsoft default for every setting and keeps its baseline `templateReference` and setting template references, so Intune shows it as a security baseline profile:
+
+- `[IHD] Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512` (template `90316f12-246d-44c6-a767-f87692e86083_3`, 134 settings) - Requires Intune Plan 1.
+- `[IHD] Win - Security Baseline - Microsoft Defender for Endpoint - Version 24H1` (template `49b8320f-e179-472e-8e2c-2fde00289ca2_1`, 65 settings) - Also requires Microsoft Defender for Endpoint Plan 1 or Plan 2, or Microsoft Defender for Business.
+
+Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies. They share settings and Intune reports conflicts.
+
+When the pre-flight check finds no Defender for Endpoint service plan (`WINDEFATP`, `MDE_LITE`, or `MDE_SMB`), create runs skip only the Defender for Endpoint baseline with a clear reason and send nothing for it. The Microsoft 365 Apps baseline is still created. Delete mode is not license-gated.
+
+#### Endpoint Privilege Management
+
+The Endpoint Privilege Management category has 2 unassigned Windows Settings Catalog policies (`beta/deviceManagement/configurationPolicies`; see [Endpoint Privilege Management overview](https://learn.microsoft.com/en-us/mem/intune/protect/epm-overview)):
+
+- `[IHD] Win - EPM - Elevation Settings - Deny Unmanaged Elevations` (template `e7dcaba4-959b-46ed-88f0-16ba39b14fd8_1`) - Turns on EPM, denies elevation requests that match no rule so no binary is elevated by default, and sends elevation data for reporting.
+- `[IHD] Win - EPM - Elevation Rules - User Confirmed Elevation` (template `cff02aad-51b1-498d-83ad-81161a393f56_1`) - One user-confirmed elevation rule requiring a business justification and Windows authentication, with child processes requiring their own rule. Keeps `REPLACE_FILE_NAME` and `REPLACE_FILE_SHA256_HASH` placeholders so it is skipped as requiring customization until filled in.
+
+Endpoint Privilege Management requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5. When the pre-flight check finds none of these licenses, create runs skip EPM templates with a clear reason and send nothing. Delete mode is not license-gated, so existing kit EPM policies can still be removed.
+
+#### Windows update maintenance windows
+
+The Windows Maintenance Windows category has 2 Settings Catalog policies (`beta/deviceManagement/configurationPolicies`) built on the Intune Maintenance windows template (`376dba80-ed56-46a7-9975-a655e95ff24c_1`):
+
+- `[IHD] Win - Maintenance Window - Weekly Sunday Overnight` - Updates workload, install and restart, weekly on Sunday at 23:00 for 4 hours (device local time).
+- `[IHD] Win - Maintenance Window - Monthly Fourth Saturday` - Updates workload, download, install, and restart, monthly on the fourth Saturday at 22:00 for 6 hours (device local time), after Patch Tuesday.
+
+Both policies require Intune Plan 1 and Windows 11, version 24H2 with KB5077181 (build 26100.7840) or later. A single Updates workload governs OS quality, feature, hotpatch, .NET, driver, and firmware updates. Expedited updates and expired deadlines can still act outside the window.
+
+#### Before enabling the compliant device and app protection policies
+
+The app creates every Conditional Access policy in the `disabled` state, including `[IHD] Require compliant device` and `[IHD] Require app protection policy` (Entra ID P1). Review both before you switch them to report-only or on:
+
+- **Emergency access accounts** - Both policies target all users and all resources. They exclude only the built-in `Directory Synchronization Accounts` role (`d29b2b05-8046-44ba-8758-1e26182fcf32`), because emergency access (break-glass) account IDs are different in each tenant. Add your emergency access accounts or their exclusion group under **Users > Exclude** first.
+- **Require compliant device** - Assign Intune device compliance policies and confirm that devices report as compliant.
+- **Require app protection policy** - This policy applies to iOS and Android and uses the `compliantApplication` (Require app protection policy) grant control, because Microsoft retired the legacy `approvedApplication` (Require approved client app) control. Assign iOS and Android Intune app protection policies, such as the bundled App Protection templates, and install the broker app on devices (Microsoft Authenticator on iOS, Intune Company Portal on Android).
+
+#### Windows remediations
+
+The app imports two Windows remediation script packages (device health scripts): `[IHD] Windows - Disk Cleanup` and `[IHD] Windows - Time Synchronization`. Each package bundles a detection script and a remediation script that run as System in 64-bit PowerShell. The app creates them unassigned, so you can review the scripts and set a schedule under **Devices > Manage devices > Scripts and remediations** before they run on devices (see [Use Remediations](https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations)).
+
+Remediations require Windows Enterprise E3/E5, Windows Education A3/A5, or Windows VDA licensing, standalone or in Microsoft 365. When the pre-flight check finds none of these licenses, or the tenant returns HTTP 403 or 404 for the remediations list, the run skips the templates with a clear reason and creates nothing.
+
+#### Windows feature and quality updates
+
+The app imports two Windows feature update policies: `[IHD] Windows 11 25H2 Feature Update` and `[IHD] Windows 11 26H2 Feature Update`. Each one holds the devices it targets on that Windows 11 version until an administrator changes the policy, unlike an update ring pause, which ends after 35 days. The app creates them unassigned, so you can choose which policy to assign under **Devices > Windows > Windows updates > Feature updates** (see [Configure feature update policies](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-feature-update-policy)).
+
+The app also imports two Windows quality update policies: `[IHD] Windows Quality Updates - Standard` (hotpatch off: monthly and out-of-band updates install with a restart) and `[IHD] Windows Quality Updates - Hotpatch` (hotpatch on: eligible devices install monthly security updates without a restart, and take a baseline update with a restart each quarter). Both approve security updates right away and non-security updates after 7 days. The app creates them unassigned under **Devices > Windows > Windows updates > Quality updates** (see [Configure hotpatch updates](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-hotpatch)). Hotpatch needs Windows 11 Enterprise 24H2 or later, virtualization-based security (VBS) running, and on Arm64 devices CHPE turned off; devices that do not qualify get the standard cumulative update.
+
+Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5 (including Microsoft 365 E3/E5 and F3), Windows Education A3/A5, Windows VDA E3/E5, or Microsoft 365 Business Premium. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
+
+#### Cloud PKI CAs and SCEP certificate profiles
+
+The Cloud PKI Certificates category (`cloudPki`) has 14 templates (see [Microsoft Cloud PKI](https://learn.microsoft.com/en-us/intune/cloud-pki/)):
+
+- **Certification authorities** (`beta/deviceManagement/cloudCertificationAuthority`) - `[IHD] Cloud PKI Root CA` and `[IHD] Cloud PKI Issuing CA` (anchored to the root CA at runtime via `certificationAuthorityIssuerId`).
+- **Platform certificate profiles** (`beta/deviceManagement/deviceConfigurations`) - Unassigned trusted root certificate, trusted issuing CA certificate, and SCEP client authentication user certificate profiles for Windows, macOS (all three on `userChannel`), iOS/iPadOS, and Android Enterprise fully managed.
+
+Templates hold no certificates, private keys, or secrets. At runtime, objects are created in dependency order: root CA, issuing CA, trusted certificate profiles (public X.509 certificate read from each CA's `certificateDownloadUrl`), and SCEP profiles (issuing CA `scepServerUrl` keeping `{{CloudPKIFQDN}}` and `rootCertificate@odata.bind` pointing to the platform's trusted root profile).
+
+Cloud PKI creates require the Microsoft Cloud PKI license (`CLOUD_PKI` service plan, included in the Cloud PKI add-on and Microsoft 365 E5). The license check fails closed: when the license is missing or cannot be verified, all 14 templates are skipped with a clear reason and nothing is written. Only CAs carrying the hydration marker and prefixed name are reused; paused or revoked kit CAs stop dependents immediately without polling.
+
+Delete mode removes SCEP profiles first, then trusted certificate profiles, then issuing CA, then root CA. If any SCEP or trusted profile cannot be removed (for example, due to active assignments), downstream deletes stop. The app never pauses or revokes a CA: an active or paused issuing CA is skipped with manual revocation steps in **Tenant administration > Cloud PKI**, and a root CA is deleted only after no issuing CA remains anchored to it. Selecting only platform profiles for delete leaves the shared CAs in place.
 
 The web app supports the Global (commercial) cloud only. For sovereign clouds, such as US Government (GCC High, DoD) and China (21Vianet), use the [IntuneHydrationKit PowerShell module](https://github.com/jorgeasaurus/IntuneHydrationKit).
 
@@ -87,6 +170,10 @@ The web app supports the Global (commercial) cloud only. For sovereign clouds, s
 > - `Directory.ReadWrite.All`
 > - `LicenseAssignment.Read.All`
 > - `Organization.Read.All`
+>
+> **Additional workload-specific delegated permission (Cloud PKI only):**
+>
+> - `DeviceManagementCloudCA.ReadWrite.All` - Requested on demand when accessing `/deviceManagement/cloudCertificationAuthority` (Cloud PKI CA list, get, create, and delete). Sessions that do not use Cloud PKI do not require consent for this scope.
 >
 > **Important:** Admin consent is required for these permissions.
 
@@ -316,7 +403,7 @@ commercial use require a separately purchased written license.
 ## Related projects
 
 - [IntuneHydrationKit PowerShell Module](https://github.com/jorgeasaurus/IntuneHydrationKit)
-- [OpenIntuneBaseline](https://github.com/jorgeasaurus/OpenIntuneBaseline)
+- [OpenIntuneBaseline](https://github.com/jorgeasaurus/OpenIntuneBaseline) - Based on [OpenIntuneBaseline](https://github.com/SkipToTheEndpoint/OpenIntuneBaseline) by SkipToTheEndpoint, licensed under GNU GPL v3. The bundled iOS/iPadOS v1.0 beta templates are pinned to upstream commit `1cca2509f5d50ae9fcaa651c0aaf27dd82b827cb` on `ios-v1.0-beta`; the upstream license and attribution are kept in the PowerShell module at `Templates/OpenIntuneBaseline/IOS/LICENSE.txt` and `Templates/OpenIntuneBaseline/IOS/PolicyManifest.json`. The bundled macOS v2.0 beta templates (16 Settings Catalog and 3 compliance policies) are pinned to upstream commit `2825a66e6936db8689596bd90596654d381ebe8c` on `macos-v2.0-beta`. Their Settings Catalog names changed from v1.0, so a run does not find or delete the 17 v1.0 macOS Settings Catalog policies. Delete them in the Intune admin center, or with the PowerShell module at version 1.6.2 or earlier; see the CHANGELOG for the name map. The v2.0 update policy sets the same DDM setting as the macOS Apple Software Updates policies, so assign only one of them to a device.
 
 ## Support
 

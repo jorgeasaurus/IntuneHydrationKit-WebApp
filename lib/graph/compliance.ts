@@ -15,6 +15,7 @@ import {
 } from "@/lib/utils/hydrationMarker";
 
 export const COMPLIANCE_SCRIPTS_ENDPOINT = "/deviceManagement/deviceComplianceScripts";
+const MACOS_COMPLIANCE_POLICY_TYPE = "#microsoft.graph.macOSCompliancePolicy";
 
 /**
  * Interface for device compliance script definition (stored in template)
@@ -22,6 +23,7 @@ export const COMPLIANCE_SCRIPTS_ENDPOINT = "/deviceManagement/deviceComplianceSc
 interface DeviceComplianceScriptDefinition {
   displayName?: string;
   description?: string;
+  platform?: string;
   publisher?: string;
   runAs32Bit?: boolean;
   runAsAccount?: string;
@@ -102,9 +104,10 @@ export async function findComplianceScriptForDelete(
 async function createDeviceComplianceScript(
   client: GraphClient,
   definition: DeviceComplianceScriptDefinition,
-  displayName: string
+  displayName: string,
+  policyODataType: string | undefined
 ): Promise<DeviceComplianceScript> {
-  const scriptBody = {
+  const scriptBody: Record<string, unknown> = {
     displayName,
     description: isStrictPrefix() ? addHydrationMarker(definition.description) : definition.description || "",
     publisher: definition.publisher || "Publisher",
@@ -113,6 +116,10 @@ async function createDeviceComplianceScript(
     enforceSignatureCheck: Boolean(definition.enforceSignatureCheck),
     detectionScriptContent: definition.detectionScriptContentBase64,
   };
+  // A macOS policy needs a macOS (Bash) script. Windows scripts keep the API default.
+  const definedPlatform = typeof definition.platform === "string" ? definition.platform.trim() : "";
+  const platform = definedPlatform || (policyODataType === MACOS_COMPLIANCE_POLICY_TYPE ? "macOS" : "");
+  if (platform) scriptBody.platform = platform;
 
   // After a lost response, the lookup takes only a script that the create can use as its own.
   return client.post<DeviceComplianceScript>(COMPLIANCE_SCRIPTS_ENDPOINT, scriptBody, "beta", (found) =>
@@ -168,6 +175,7 @@ export async function createCompliancePolicy(
       displayName?: string;
       deviceComplianceScriptId?: string;
       rulesContent?: string;
+      runIntervalInMinutes?: number;
     };
     deviceCompliancePolicyScriptDefinition?: DeviceComplianceScriptDefinition;
   };
@@ -191,7 +199,12 @@ export async function createCompliancePolicy(
         scriptId = existingScript.id;
       } else if (scriptDefinition.detectionScriptContentBase64) {
         // Create the compliance script
-        const newScript = await createDeviceComplianceScript(client, scriptDefinition, scriptDisplayName);
+        const newScript = await createDeviceComplianceScript(
+          client,
+          scriptDefinition,
+          scriptDisplayName,
+          policyBody["@odata.type"]
+        );
         scriptId = newScript.id;
       } else {
         throw new Error(
@@ -210,9 +223,13 @@ export async function createCompliancePolicy(
       const rulesBase64 = utf8ToBase64(rulesJson);
 
       // Step 3: Update the policy body with resolved values
+      const runInterval = policyBody.deviceCompliancePolicyScript.runIntervalInMinutes;
+      const runIntervalMinutes =
+        runInterval === undefined || runInterval === null || String(runInterval).trim() === "" ? NaN : Number(runInterval);
       policyBody.deviceCompliancePolicyScript = {
         deviceComplianceScriptId: scriptId,
         rulesContent: rulesBase64,
+        ...(Number.isFinite(runIntervalMinutes) ? { runIntervalInMinutes: Math.round(runIntervalMinutes) } : {}),
       };
 
       // Remove the script definition (internal helper, not part of API)

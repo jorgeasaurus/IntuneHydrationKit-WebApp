@@ -143,16 +143,26 @@ describe("WinGet wrapper scripts for a pinned version", () => {
   it("checks the Microsoft signature of each download before it is used, under a lock", () => {
     for (const script of [latest.install, latest.uninstall]) {
       const steps = [
-        "$lockStream = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')",
-        "Protect-WinGetBootstrapLock -Path $lockPath",
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $lockPath",
+        "$null = New-Item -Path $hydrationRoot -ItemType Directory -Force",
+        "$lockStream = Open-WinGetBootstrapLock -Path $lockPath",
+        "Protect-WinGetBootstrapPath -Path $lockPath",
+        "Assert-WinGetBootstrapPathSecure -Path $lockPath",
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetExe",
         "if (Test-WinGetExecutable -Path $machineWingetExe) {",
-        "-OutFile $vcRedistPath",
-        "Assert-MicrosoftSignature -Path $vcRedistPath",
-        "Start-Process -FilePath $vcRedistPath",
+        "$null = Install-VCRedist -Architecture $bootstrapArchitecture",
         "-OutFile $bundlePath",
         "Assert-MicrosoftSignature -Path $bundlePath",
         "::ExtractToDirectory($bundlePath, $bundleExtractPath)",
+        "Assert-MicrosoftSignature -Path $msixPath.FullName",
+        "::ExtractToDirectory($msixPath.FullName, $msixExtractPath)",
         "} finally {",
+        "if ($lockStream) {",
         "Remove-Item -Path $stagingRoot -Recurse -Force",
         "$lockStream.Dispose()",
       ];
@@ -162,7 +172,105 @@ describe("WinGet wrapper scripts for a pinned version", () => {
         expect(next, step).toBeGreaterThan(position);
         position = next;
       }
+
+      position = script.indexOf("function Install-VCRedist {");
+      for (const step of [
+        "-OutFile $vcRedistPath",
+        "Assert-MicrosoftSignature -Path $vcRedistPath",
+        "Start-Process -FilePath $vcRedistPath",
+      ]) {
+        const next = script.indexOf(step, position);
+        expect(next, step).toBeGreaterThan(position);
+        position = next;
+      }
     }
+  });
+
+  it("serializes bootstrap with an exclusive Program Files lock file and omits the old global mutex", () => {
+    for (const script of [latest.install, latest.uninstall]) {
+      expect(script).not.toContain("Global\\IntuneHydrationKit-WinGetBootstrap");
+      expect(script).not.toContain("New-WinGetBootstrapMutex");
+      expect(script).not.toContain("System.Threading.Mutex");
+      expect(script).not.toContain("MutexSecurity");
+      expect(script).not.toContain("MutexAcl");
+      expect(script).not.toContain("WaitOne");
+      expect(script).toContain("function Test-WinGetBootstrapPrivilegedSid");
+      expect(script).toContain("function Assert-WinGetBootstrapPathSecure");
+      expect(script).toContain("function Protect-WinGetBootstrapPath");
+      expect(script).toContain("function Open-WinGetBootstrapLock");
+      expect(script).toContain("$lockStream = Open-WinGetBootstrapLock -Path $lockPath");
+      expect(script).toContain("System.IO.FileMode]::CreateNew");
+      expect(script).toContain("System.IO.FileSystemAclExtensions");
+      expect(script).toContain("S-1-5-18");
+      expect(script).toContain("S-1-5-32-544");
+      expect(script).toContain("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
+      expect(script).toContain("S-1-3-0");
+      expect(script).toContain("S-1-3-4");
+      expect(script).toContain("can be written by");
+      expect(script).toContain("[int64]");
+      expect(script).toContain("0x40000000");
+      expect(script).toContain("0x10000000");
+      expect(script).toContain("D:P(A;;FA;;;SY)(A;;FA;;;BA)");
+      expect(script).toContain("Protect-WinGetBootstrapPath -Path $lockPath");
+      expect(script).not.toContain("Protect-WinGetBootstrapPath -Path $hydrationRoot");
+      expect(script).toContain("$lockPath = Join-Path -Path $hydrationRoot -ChildPath 'WinGetBootstrap.lock'");
+      expect(script).toContain("[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12");
+      expect(script).toMatch(/if \(\$lockStream\) \{\r?\n\s+Remove-Item -Path \$stagingRoot/);
+      expect(script).toContain("Another WinGet bootstrap did not finish in time");
+      expect(script).toContain("Start-Sleep -Seconds 2");
+      expect(script).toContain("[System.Security.AccessControl.FileSystemRights](");
+      expect(script).toContain("[string]$Path,");
+      expect(script).toContain("[System.Security.AccessControl.FileSystemRights]$rights,");
+      expect(script).toContain("[int]4096,");
+      expect(script).toContain("[System.Security.AccessControl.FileSecurity]$security");
+      expect(script.indexOf("function Test-WinGetBootstrapPrivilegedSid {")).toBeLessThan(
+        script.indexOf("function Install-WinGetSystemBootstrap {"),
+      );
+      expect(script.indexOf("function Assert-WinGetBootstrapPathSecure {")).toBeLessThan(
+        script.indexOf("function Install-WinGetSystemBootstrap {"),
+      );
+
+      const systemStart = script.indexOf(
+        "throw 'winget.exe could not be located for this user context.",
+      );
+      const systemSteps = [
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetExe",
+        "if (Test-WinGetExecutable -Path $machineWingetExe) {",
+        "$null = Install-WinGetSystemBootstrap",
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetExe",
+        "if (Test-WinGetExecutable -Path $machineWingetExe) {",
+      ];
+      let systemPosition = systemStart;
+      expect(systemStart).toBeGreaterThan(-1);
+      for (const step of systemSteps) {
+        const next = script.indexOf(step, systemPosition);
+        expect(next, step).toBeGreaterThan(systemPosition);
+        systemPosition = next;
+      }
+    }
+  });
+
+  it("matches the PowerShell module bootstrap fragment from module PR 202", () => {
+    // Pinned copy of IntuneHydrationKit Reference/Install-WinGetPackage-Sample.ps1 at 02a3b25.
+    const sample = readFileSync(
+      path.join(__dirname, "fixtures", "module-Install-WinGetPackage-Sample-02a3b25.ps1"),
+      "utf8",
+    );
+    const extract = (script: string) => {
+      const start = script.indexOf("function Get-WinGetExecutablePath {");
+      const end = script.indexOf("$wingetCommand =", start);
+      expect(start).toBeGreaterThan(-1);
+      expect(end).toBeGreaterThan(start);
+      return script.slice(start, end).replace(/\r\n/g, "\n").trimEnd();
+    };
+    expect(extract(latest.install)).toBe(extract(sample));
+    expect(extract(latest.uninstall)).toBe(extract(sample));
   });
 
   it("downloads without a progress bar, which slows Windows PowerShell 5.1", () => {
@@ -412,6 +520,331 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
     ].join("\n");
 
     expect(runPowerShell(body)).toEqual(cases.map(([, expected]) => expected));
+  });
+
+  it("bootstraps the arm64 VC++ runtime and App Installer on ARM64, keeps x64 elsewhere, and adds the x64 runtime on fallback", () => {
+    const script = getWinGetScripts(NOTEPAD).install;
+    const slice = (from: string, to: string) => {
+      const begin = script.indexOf(from);
+      const finish = script.indexOf(to, begin + from.length);
+      expect(begin).toBeGreaterThan(-1);
+      expect(finish).toBeGreaterThan(begin);
+      return script.slice(begin, finish);
+    };
+    const picker = slice("function Get-AppInstallerMsixPath {", "function Invoke-WinGetBootstrapDownload {");
+    const installer = slice("function Install-VCRedist {", "$stagingRoot = ");
+    const architecture = slice("$osArchitecture = ", "\n\n");
+    const vcCall = "$null = Install-VCRedist -Architecture $bootstrapArchitecture";
+    const selection = slice("$msixPath = Get-AppInstallerMsixPath -Path $bundleExtractPath", "\n\n");
+    const logFunction = /\$null = (\S+) -Message "VC\+\+ bootstrap exited/.exec(installer)?.[1];
+    expect(script).toContain(vcCall);
+    expect(selection).toContain("$null = Install-VCRedist -Architecture 'x64'");
+    expect(logFunction).toBeTruthy();
+
+    const bundle = mkdtempSync(path.join(directory, "bundle-"));
+    const onlyGeneric = mkdtempSync(path.join(directory, "bundle-x86-"));
+    const noArm64 = mkdtempSync(path.join(directory, "bundle-no-arm64-"));
+    for (const [folder, names] of [
+      [bundle, ["AppInstaller_arm64.msix", "AppInstaller_x64.msix", "AppInstaller_x86.msix"]],
+      [onlyGeneric, ["AppInstaller_x86.msix"]],
+      [noArm64, ["AppInstaller_x64.msix", "AppInstaller_x86.msix"]],
+    ] as const) {
+      for (const name of names) writeFileSync(path.join(folder, name), "stub");
+    }
+
+    // [PROCESSOR_ARCHITECTURE, PROCESSOR_ARCHITEW6432, bundle folder, expected runtimes, expected package]
+    const cases: Array<[string, string, string, string[], string]> = [
+      ["ARM64", "", bundle, ["arm64"], "AppInstaller_arm64.msix"],
+      ["x86", "ARM64", bundle, ["arm64"], "AppInstaller_arm64.msix"],
+      ["AMD64", "", bundle, ["x64"], "AppInstaller_x64.msix"],
+      ["x86", "AMD64", bundle, ["x64"], "AppInstaller_x64.msix"],
+      ["", "", bundle, ["x64"], "AppInstaller_x64.msix"],
+      ["ARM64", "", noArm64, ["arm64", "x64"], "AppInstaller_x64.msix"],
+      ["ARM64", "", onlyGeneric, ["arm64", "x64"], "AppInstaller_x86.msix"],
+      ["AMD64", "", onlyGeneric, ["x64"], "AppInstaller_x86.msix"],
+    ];
+    const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+    const body = [
+      picker,
+      installer,
+      "function Invoke-WinGetBootstrapDownload { param($Uri, $OutFile) $script:events.Add(\"download $Uri\") }",
+      "function Assert-MicrosoftSignature { param($Path) $script:events.Add(\"verify $(Split-Path -Path $Path -Leaf)\") }",
+      "function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:events.Add(\"run $(Split-Path -Path $FilePath -Leaf)\"); [pscustomobject]@{ ExitCode = 0 } }",
+      `function ${logFunction} { param($Message, $Level) }`,
+      `$stagingRoot = ${quote(directory)}`,
+      "$results = @(",
+      ...cases.map(([processor, wow, folder]) =>
+        [
+          "  & {",
+          "    $script:events = [System.Collections.Generic.List[string]]::new()",
+          `    $env:PROCESSOR_ARCHITECTURE = ${quote(processor)}`,
+          `    $env:PROCESSOR_ARCHITEW6432 = ${quote(wow)}`,
+          `    $bundleExtractPath = ${quote(folder)}`,
+          `    ${architecture.replace(/\n/g, "\n    ")}`,
+          `    ${vcCall}`,
+          `    ${selection.replace(/\n/g, "\n    ")}`,
+          '    "$($msixPath.Name)|$($script:events -join \',\')"',
+          "  }",
+        ].join("\n"),
+      ),
+      ")",
+      "ConvertTo-Json -InputObject $results -Compress",
+    ].join("\n");
+
+    const expected = (archs: string[]) =>
+      archs
+        .flatMap((arch) => [
+          `download https://aka.ms/vs/17/release/vc_redist.${arch}.exe`,
+          `verify vc_redist.${arch}.exe`,
+          `run vc_redist.${arch}.exe`,
+        ])
+        .join(",");
+    expect(runPowerShell(body)).toEqual(
+      cases.map(([, , , archs, msix]) => {
+        const extra = archs.slice(1);
+        const events = extra.length === 0 ? `${expected(archs)},verify ${msix}` : `${expected([archs[0]])},verify ${msix},${expected(extra)}`;
+        return `${msix}|${events}`;
+      }),
+    );
+  });
+
+  it("bootstraps WinGet as SYSTEM after signature checks, and refuses a bad App Installer package", () => {
+    const script = getWinGetScripts(NOTEPAD).install;
+    const start = script.indexOf("function Get-WinGetExecutablePath {");
+    const end = script.indexOf("$wingetCommand =", start);
+    const fragment = script
+      .slice(start, end)
+      .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem", "$true")
+      .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'")
+      .replace(
+        /    function Assert-WinGetBootstrapPathSecure \{[\s\S]*?^    \}/m,
+        "    function Assert-WinGetBootstrapPathSecure {\n        param([string]$Path)\n        $script:Events.Add('assert path')\n    }",
+      )
+      .replace(
+        /        function Protect-WinGetBootstrapPath \{[\s\S]*?^        \}/m,
+        "        function Protect-WinGetBootstrapPath {\n            param([string]$Path)\n            if ((Split-Path -Path $Path -Leaf) -eq 'WinGetBootstrap.lock') {\n                $script:Events.Add('protect lock')\n            } else {\n                $script:Events.Add('protect directory')\n            }\n        }",
+      );
+
+    const source = mkdtempSync(path.join(directory, "bootstrap-src-"));
+    const payload = path.join(source, "payload");
+    const bundleDir = path.join(source, "bundle");
+    execFileSync("pwsh", ["-NoProfile", "-Command", `
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $null = New-Item -Path '${payload.replace(/'/g, "''")}' -ItemType Directory -Force
+      $null = New-Item -Path '${bundleDir.replace(/'/g, "''")}' -ItemType Directory -Force
+      Set-Content -Path '${path.join(payload, "winget.exe").replace(/'/g, "''")}' -Value 'stub x64'
+      [System.IO.Compression.ZipFile]::CreateFromDirectory('${payload.replace(/'/g, "''")}', '${path.join(bundleDir, "AppInstaller_x64.msix").replace(/'/g, "''")}')
+      [System.IO.Compression.ZipFile]::CreateFromDirectory('${bundleDir.replace(/'/g, "''")}', '${path.join(source, "bundle.zip").replace(/'/g, "''")}')
+    `]);
+
+    const sandbox = mkdtempSync(path.join(directory, "bootstrap-root-"));
+    const body = [
+      fragment,
+      "$script:Events = [System.Collections.Generic.List[string]]::new()",
+      "$script:Signatures = @{}",
+      "function Write-WinGetWrapperLog { param($Message, $Level) $script:Events.Add(\"log $Message\") }",
+      "function Invoke-WebRequest {",
+      "  param($Uri, $OutFile, $TimeoutSec, [switch]$UseBasicParsing)",
+      "  $script:Events.Add(\"download $(Split-Path $OutFile -Leaf)\")",
+      `  Copy-Item -Path '${path.join(source, "bundle.zip").replace(/'/g, "''")}' -Destination $OutFile`,
+      "}",
+      "function Get-AuthenticodeSignature {",
+      "  param($FilePath)",
+      "  $name = Split-Path $FilePath -Leaf",
+      "  $script:Events.Add(\"signature $name\")",
+      "  $signature = $script:Signatures[$name]",
+      "  if (-not $signature) { $signature = @{ Status = 'Valid'; Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US' } }",
+      "  $certificate = if ($signature.Subject) { [pscustomobject]@{ Subject = $signature.Subject } }",
+      "  [pscustomobject]@{ Status = $signature.Status; SignerCertificate = $certificate }",
+      "}",
+      "function Start-Process {",
+      "  param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru)",
+      "  $script:Events.Add(\"run $(Split-Path $FilePath -Leaf)\")",
+      "  [pscustomobject]@{ ExitCode = 0 }",
+      "}",
+      `$env:ProgramW6432 = '${sandbox.replace(/'/g, "''")}'`,
+      "$env:PROCESSOR_ARCHITECTURE = 'AMD64'",
+      "$env:PROCESSOR_ARCHITEW6432 = $null",
+      "$root = Join-Path $env:ProgramW6432 'IntuneHydrationKit'",
+      "$wingetExe = Join-Path $root 'WinGet' 'winget.exe'",
+      "$resolved = Get-WinGetExecutablePath",
+      "$ok = [ordered]@{",
+      "  resolved = $resolved",
+      "  events = @($script:Events | Where-Object { $_ -notlike 'log *' })",
+      "  stagingGone = -not (Test-Path (Join-Path $root 'WinGetBootstrap'))",
+      "  winget = (Get-Content -Path $wingetExe)",
+      "}",
+      "Remove-Item -Path (Join-Path $root 'WinGet') -Recurse -Force",
+      "$script:Events.Clear()",
+      "$script:Signatures['AppInstaller_x64.msix'] = @{ Status = 'NotSigned'; Subject = $null }",
+      "$failed = $false",
+      "try { $null = Get-WinGetExecutablePath } catch { $failed = $_.Exception.Message -match 'valid Microsoft signature' }",
+      "$bad = [ordered]@{",
+      "  failed = $failed",
+      "  wingetMissing = -not (Test-Path $wingetExe)",
+      "  stagingGone = -not (Test-Path (Join-Path $root 'WinGetBootstrap'))",
+      "}",
+      "ConvertTo-Json -InputObject @{ ok = $ok; bad = $bad } -Compress -Depth 5",
+    ].join("\n");
+
+    expect(runPowerShell(body)).toEqual({
+      ok: {
+        resolved: path.join(sandbox, "IntuneHydrationKit", "WinGet", "winget.exe"),
+        events: [
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "protect lock",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "download vc_redist.x64.exe",
+          "signature vc_redist.x64.exe",
+          "run vc_redist.x64.exe",
+          "download Microsoft.DesktopAppInstaller.msixbundle",
+          "signature Microsoft.DesktopAppInstaller.msixbundle",
+          "signature AppInstaller_x64.msix",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+        ],
+        stagingGone: true,
+        winget: "stub x64",
+      },
+      bad: {
+        failed: true,
+        wingetMissing: true,
+        stagingGone: true,
+      },
+    });
+  });
+
+  it("waits for another bootstrap lock holder and then uses the WinGet that holder installed", () => {
+    const script = getWinGetScripts(NOTEPAD).install;
+    const start = script.indexOf("function Get-WinGetExecutablePath {");
+    const end = script.indexOf("$wingetCommand =", start);
+    const fragment = script
+      .slice(start, end)
+      .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem", "$true")
+      .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'")
+      .replace(
+        /    function Assert-WinGetBootstrapPathSecure \{[\s\S]*?^    \}/m,
+        "    function Assert-WinGetBootstrapPathSecure {\n        param([string]$Path)\n        $script:Events.Add('assert path')\n    }",
+      )
+      .replace(
+        /        function Protect-WinGetBootstrapPath \{[\s\S]*?^        \}/m,
+        "        function Protect-WinGetBootstrapPath {\n            param([string]$Path)\n            if ((Split-Path -Path $Path -Leaf) -eq 'WinGetBootstrap.lock') {\n                $script:Events.Add('protect lock')\n            } else {\n                $script:Events.Add('protect directory')\n            }\n        }",
+      );
+
+    const sandbox = mkdtempSync(path.join(directory, "lock-root-"));
+    const body = [
+      fragment,
+      "$script:Events = [System.Collections.Generic.List[string]]::new()",
+      "function Write-WinGetWrapperLog { param($Message, $Level) }",
+      "function Invoke-WebRequest { param($Uri, $OutFile, $TimeoutSec, [switch]$UseBasicParsing) $script:Events.Add('download') }",
+      `$env:ProgramW6432 = '${sandbox.replace(/'/g, "''")}'`,
+      "$root = Join-Path $env:ProgramW6432 'IntuneHydrationKit'",
+      "$null = New-Item -Path $root -ItemType Directory -Force",
+      "$wingetExe = Join-Path $root 'WinGet' 'winget.exe'",
+      "$lockPath = Join-Path $root 'WinGetBootstrap.lock'",
+      "$script:OtherLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')",
+      "function Start-Sleep {",
+      "  param($Seconds)",
+      "  $script:Events.Add('wait')",
+      "  $wingetDirectory = Split-Path -Path $wingetExe",
+      "  if (-not (Test-Path -Path $wingetDirectory)) { $null = New-Item -Path $wingetDirectory -ItemType Directory -Force }",
+      "  Set-Content -Path $wingetExe -Value 'stub'",
+      "  $script:OtherLock.Dispose()",
+      "}",
+      "try {",
+      "  $resolved = Get-WinGetExecutablePath",
+      "} finally {",
+      "  $script:OtherLock.Dispose()",
+      "}",
+      "ConvertTo-Json -InputObject @{ resolved = $resolved; downloads = @($script:Events | Where-Object { $_ -eq 'download' }); wait = ($script:Events -contains 'wait'); protect = ($script:Events -contains 'protect lock') } -Compress",
+    ].join("\n");
+
+    expect(runPowerShell(body)).toEqual({
+      resolved: path.join(sandbox, "IntuneHydrationKit", "WinGet", "winget.exe"),
+      downloads: [],
+      wait: true,
+      protect: true,
+    });
+  });
+
+  it("refuses a bootstrap path that a standard user can write", () => {
+    const script = getWinGetScripts(NOTEPAD).install;
+    const sidStart = script.indexOf("function Test-WinGetBootstrapPrivilegedSid {");
+    const sidEnd = script.indexOf("function Assert-WinGetBootstrapPathSecure {", sidStart);
+    const assertStart = sidEnd;
+    const assertEnd = script.indexOf("function Install-WinGetSystemBootstrap {", assertStart);
+    expect(sidStart).toBeGreaterThan(-1);
+    expect(assertEnd).toBeGreaterThan(assertStart);
+
+    const sandbox = mkdtempSync(path.join(directory, "writable-bootstrap-"));
+    const body = [
+      script.slice(sidStart, sidEnd),
+      script.slice(assertStart, assertEnd),
+      `$path = '${sandbox.replace(/'/g, "''")}'`,
+      "$savedOs = $env:OS",
+      "$env:OS = 'Windows_NT'",
+      "if (-not (Get-Command -Name Get-Acl -ErrorAction SilentlyContinue)) {",
+      "  function Get-Acl { param($Path) }",
+      "}",
+      "function Test-Path { param($Path) $true }",
+      "function Get-Item { param($Path, [switch]$Force) [pscustomobject]@{ PSIsContainer = $true } }",
+      "$script:MockRights = [int]0x001301BF",
+      "$script:MockPropagation = 0",
+      "function Get-Acl {",
+      "  param($Path)",
+      "  $acl = [pscustomobject]@{}",
+      "  $acl | Add-Member -MemberType ScriptMethod -Name GetOwner -Value {",
+      "    param($Type)",
+      "    [pscustomobject]@{ Value = 'S-1-5-18' }",
+      "  }",
+      "  $acl | Add-Member -MemberType ScriptMethod -Name GetAccessRules -Value {",
+      "    param($IncludeExplicit, $IncludeInherited, $Type)",
+      "    @(",
+      "      [pscustomobject]@{",
+      "        AccessControlType = 0",
+      "        PropagationFlags  = $script:MockPropagation",
+      "        IdentityReference = [pscustomobject]@{ Value = 'S-1-5-32-545' }",
+      "        FileSystemRights  = $script:MockRights",
+      "      }",
+      "    )",
+      "  }",
+      "  return $acl",
+      "}",
+      "$results = [ordered]@{}",
+      "try {",
+      "  try { Assert-WinGetBootstrapPathSecure -Path $path; $results.modify = $false } catch { $results.modify = $_.Exception.Message -match 'can be written by' }",
+      "  foreach ($genericRights in @([int]0x40000000, [int]0x10000000)) {",
+      "    $script:MockRights = $genericRights",
+      "    $script:MockPropagation = 0",
+      "    try { Assert-WinGetBootstrapPathSecure -Path $path; $results[\"generic$genericRights\"] = $false } catch { $results[\"generic$genericRights\"] = $_.Exception.Message -match 'can be written by' }",
+      "  }",
+      "  $script:MockRights = [int]0x001301BF",
+      "  $script:MockPropagation = 2",
+      "  try { Assert-WinGetBootstrapPathSecure -Path $path; $results.inheritOnly = $false } catch { $results.inheritOnly = $_.Exception.Message -match 'can be written by' }",
+      "} finally {",
+      "  $env:OS = $savedOs",
+      "}",
+      "ConvertTo-Json -InputObject $results -Compress",
+    ].join("\n");
+
+    expect(runPowerShell(body)).toEqual({
+      modify: true,
+      generic1073741824: true,
+      generic268435456: true,
+      inheritOnly: true,
+    });
   });
 },
 );

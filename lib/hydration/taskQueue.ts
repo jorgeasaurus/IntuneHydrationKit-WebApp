@@ -24,13 +24,22 @@ import {
   fetchNotificationTemplates,
   fetchCISBaselinePolicies,
   fetchCISBaselinePoliciesByCategories,
+  fetchAppleUpdatePolicies,
+  fetchRemediationTemplates,
+  fetchSecurityBaselinePolicies,
+  fetchEndpointPrivilegeManagementPolicies,
+  fetchMaintenanceWindowPolicies,
+  fetchWindowsUpdatePolicies,
+  fetchCloudPkiTemplates,
   fetchBaselinePolicies,
   getCachedTemplates,
   cacheTemplates,
+  type CloudPkiTemplate,
   type TemplateLoadReport,
 } from "@/lib/templates/loader";
+import { getCloudPkiKindOrder, sortCloudPkiTemplates } from "@/lib/templates/cloudPkiTypes";
 import { getComplianceScriptDisplayName } from "@/lib/graph/compliance";
-import { isStrictPrefix } from "@/lib/utils/hydrationMarker";
+import { isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 
 type TemplateItem = { displayName: string } & Record<string, unknown>;
 type QueueOptions = Omit<BuildTaskQueueOptions, "selectedCategories" | "operationMode">;
@@ -164,6 +173,20 @@ function getTemplateSource(
       return { cacheKey: category, load: asItems(fetchNotificationTemplates) };
     case "baseline":
       return { cacheKey: category, load: asItems(fetchBaselinePolicies) };
+    case "appleUpdates":
+      return { cacheKey: category, load: asItems(fetchAppleUpdatePolicies) };
+    case "remediations":
+      return { cacheKey: category, load: asItems(fetchRemediationTemplates) };
+    case "securityBaselines":
+      return { cacheKey: category, load: asItems(fetchSecurityBaselinePolicies) };
+    case "endpointPrivilegeManagement":
+      return { cacheKey: category, load: asItems(fetchEndpointPrivilegeManagementPolicies) };
+    case "maintenanceWindows":
+      return { cacheKey: category, load: asItems(fetchMaintenanceWindowPolicies) };
+    case "windowsUpdates":
+      return { cacheKey: category, load: asItems(fetchWindowsUpdatePolicies) };
+    case "cloudPki":
+      return { cacheKey: category, load: asItems(fetchCloudPkiTemplates) };
     case "cisBaseline": {
       // A policy path selection needs every CIS policy. Without one, load only the selected sub-categories.
       const cisCategories = options?.selectedCISCategories?.length ? options.selectedCISCategories : undefined;
@@ -255,6 +278,7 @@ export async function buildTaskQueueAsync(
     const selectedKeys = getSelectedKeys(category, options);
 
     let items: TemplateItem[] = [];
+    let categoryTemplates: TemplateItem[] = [];
     if (selectedKeys?.size === 0) {
       emit?.(`No ${label.toLowerCase()} items are selected`, "info");
     } else {
@@ -298,6 +322,7 @@ export async function buildTaskQueueAsync(
         cacheTemplates(source.cacheKey, templates, { complete });
       }
 
+      categoryTemplates = templates;
       items = selectedKeys
         ? templates.filter((template) => selectedKeys.has(getTemplateSelectionKey(category, template)))
         : getUnselectedDefaultTemplates(category, operationMode, templates);
@@ -355,6 +380,34 @@ export async function buildTaskQueueAsync(
             status: "pending",
           });
         }
+      } else if (category === "cloudPki") {
+        // Delete Cloud PKI objects in reverse dependency order: SCEP -> trusted -> issuing CA -> root CA.
+        const cloudPkiTemplates = categoryTemplates as unknown as CloudPkiTemplate[];
+        const resolved = selection!.selectedItems!.map((itemName) => {
+          const match = cloudPkiTemplates.find((template) => namesMatch(template.displayName, itemName));
+          return {
+            itemName,
+            templatePath: match?._cloudPkiFilePath,
+            rank: match ? getCloudPkiKindOrder(match._cloudPkiKind, "delete") : -1,
+            folder: match?._cloudPkiFolder ?? "",
+          };
+        });
+        resolved.sort((left, right) => {
+          if (left.rank !== right.rank) return left.rank - right.rank;
+          const folderDiff = left.folder.localeCompare(right.folder, "en");
+          if (folderDiff !== 0) return folderDiff;
+          return left.itemName.localeCompare(right.itemName, "en");
+        });
+        for (const entry of resolved) {
+          tasks.push({
+            id: `task-${taskId++}`,
+            category,
+            operation: operationMode,
+            itemName: entry.itemName,
+            ...(entry.templatePath ? { templatePath: entry.templatePath } : {}),
+            status: "pending",
+          });
+        }
       } else {
         for (const itemName of selection!.selectedItems!) {
           tasks.push({
@@ -384,15 +437,19 @@ export async function buildTaskQueueAsync(
         });
       }
     } else {
+      const orderedItems =
+        category === "cloudPki"
+          ? (sortCloudPkiTemplates(items as unknown as CloudPkiTemplate[], operationMode) as unknown as TemplateItem[])
+          : items;
       console.log(
-        `[Task Queue] Creating ${items.length} tasks for ${category}:`,
-        items
+        `[Task Queue] Creating ${orderedItems.length} tasks for ${category}:`,
+        orderedItems
           .slice(0, 5)
           .map((i) => i.displayName || (i as Record<string, unknown>).name || "Unknown")
-          .concat(items.length > 5 ? ["..."] : []),
+          .concat(orderedItems.length > 5 ? ["..."] : []),
       );
 
-      for (const item of items) {
+      for (const item of orderedItems) {
         // Get itemName with fallbacks - prefer 'name' to match batch executor lookup
         const itemRecord = item as Record<string, unknown>;
         // For file paths, extract just the name without extension
@@ -416,7 +473,9 @@ export async function buildTaskQueueAsync(
               ? filePath
               : category === "baseline"
                 ? (itemRecord._oibFilePath as string | undefined)
-                : undefined,
+                : category === "cloudPki"
+                  ? (itemRecord._cloudPkiFilePath as string | undefined)
+                  : undefined,
           status: "pending",
         });
       }

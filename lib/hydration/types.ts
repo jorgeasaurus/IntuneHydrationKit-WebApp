@@ -11,6 +11,7 @@ import type {
   TenantAppProtectionPolicy,
 } from "@/types/graph";
 import type { BaselinePolicy } from "@/lib/templates/loader";
+import type { TenantCloudCertificationAuthority } from "@/lib/templates/cloudPkiTypes";
 import type { Win32LobApp } from "@/lib/graph/win32Apps";
 import type { TenantNotificationTemplate } from "@/lib/graph/notifications";
 
@@ -63,10 +64,18 @@ export interface ExecutionContext {
   cachedConditionalAccessPolicies?: Array<{ id: string; displayName?: string; state?: string }>;
   // Cached notification message templates. They have no description; the marker is in the display name.
   cachedNotificationTemplates?: TenantNotificationTemplate[];
-  // Cached device configurations for delete operations (Health Monitoring, etc.)
-  cachedDeviceConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached device configurations for delete operations (Health Monitoring, Cloud PKI profiles, etc.)
+  cachedDeviceConfigurations?: Array<{ id: string; displayName?: string; description?: string; "@odata.type"?: string }>;
+  // Cached Cloud PKI certification authorities (root and issuing CAs)
+  cachedCloudCertificationAuthorities?: TenantCloudCertificationAuthority[];
   // Cached group policy configurations for delete operations (Administrative Templates / ADMX)
   cachedGroupPolicyConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached device health scripts (Windows Remediations)
+  cachedDeviceHealthScripts?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached Windows feature update profiles (Windows update policies)
+  cachedFeatureUpdateProfiles?: Array<{ id: string; displayName?: string; description?: string }>;
+  // Cached Windows quality update policies, standard and hotpatch (Windows update policies)
+  cachedQualityUpdatePolicies?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached security intents for baseline/CIS endpoint security policies
   cachedSecurityIntents?: Array<{ id: string; displayName?: string; description?: string }>;
   // Cached baseline templates for batch creation (passed directly to avoid cache issues)
@@ -76,15 +85,32 @@ export interface ExecutionContext {
    * that needs it fails instead of creating an object without a duplicate check.
    */
   prefetchErrors?: Partial<Record<TenantCacheKey, string>>;
+  /** HTTP status of a failed tenant cache prefetch, when Graph returned one. */
+  prefetchErrorStatuses?: Partial<Record<TenantCacheKey, number>>;
   /**
    * The Intune Provisioning Client service principal, read one time per run by the first group
    * that needs it as an owner. `error` is the reason when it could not be read or created.
    */
   groupOwnerServicePrincipal?: { id: string } | { error: string };
+  /**
+   * Apple Business Manager enrollment token ids, read one time per run. Only ids are kept.
+   * `error` is the Graph message when depOnboardingSettings could not be read.
+   */
+  depOnboardingSettings?: { tokens: Array<{ id: string }> } | { error: string };
+  /** True after the run has already logged that no ABM token exists. */
+  depTokenSkipAnnounced?: boolean;
   // License flags for conditional skipping
   hasConditionalAccessLicense?: boolean;
   hasPremiumP2License?: boolean;
   hasWindowsDriverUpdateLicense?: boolean;
+  hasWindowsRemediationLicense?: boolean;
+  hasWindowsAutopatchLicense?: boolean;
+  /** Cloud PKI fails closed: only `true` permits creates; `undefined` is verified before create. */
+  hasCloudPkiLicense?: boolean;
+  /** Reason the Cloud PKI license check could not read tenant service plans (fail closed). */
+  cloudPkiLicenseError?: string;
+  hasEndpointPrivilegeManagementLicense?: boolean;
+  hasDefenderForEndpointLicense?: boolean;
 }
 
 /**
@@ -100,8 +126,12 @@ export type TenantCacheKey =
   | "cachedV2CompliancePolicies"
   | "cachedSettingsCatalogPolicies"
   | "cachedDeviceConfigurations"
+  | "cachedCloudCertificationAuthorities"
   | "cachedDriverUpdateProfiles"
   | "cachedGroupPolicyConfigurations"
+  | "cachedDeviceHealthScripts"
+  | "cachedFeatureUpdateProfiles"
+  | "cachedQualityUpdatePolicies"
   | "cachedSecurityIntents";
 
 /**

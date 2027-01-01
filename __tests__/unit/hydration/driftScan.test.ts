@@ -65,7 +65,7 @@ describe("runDriftScan", () => {
     expect(report.orphans).toEqual([{ objectType: "groups", objectId: "orphan-group", objectName: "[IHD] Retired group" }]);
     expect(report.missing.length).toBeGreaterThan(50);
     // Conditional Access could not be read: every CA template is reported as not checked, not as missing.
-    expect(report.unchecked.filter((item) => item.category === "conditionalAccess")).toHaveLength(20);
+    expect(report.unchecked.filter((item) => item.category === "conditionalAccess")).toHaveLength(22);
     expect(report.missing.some((item) => item.category === "conditionalAccess")).toBe(false);
     expect(report.orphanTypesNotChecked).toEqual([
       { objectType: "Conditional Access policies", reason: "Could not read the existing Conditional Access policies ([403] Forbidden)." },

@@ -10,6 +10,18 @@ import templateCatalog from "@/templates/generated/templateCatalog.json";
 import { DYNAMIC_GROUP_TEMPLATE_PATHS, STATIC_GROUP_TEMPLATE_PATHS } from "@/templates/groupManifest";
 import type { DeviceFilter } from "@/types/graph";
 import type { NotificationTemplate } from "@/lib/graph/notifications";
+import {
+  CLOUD_PKI_CA_FOLDER,
+  classifyCloudPkiTemplate,
+  getCloudPkiFolder,
+  getFileBaseName,
+  isCloudPkiCaKind,
+  sortCloudPkiTemplates,
+  type CloudPkiCertSource,
+  type CloudPkiTemplate,
+} from "@/lib/templates/cloudPkiTypes";
+
+export type { CloudPkiTemplate };
 
 const TEMPLATES_BASE_PATH = "/IntuneTemplates";
 
@@ -469,6 +481,365 @@ function transformOIBPolicy(
     _oibFilePath: file.path,
     description: addHydrationMarker(policyObj.description as string | undefined),
   };
+}
+
+export interface AppleUpdateTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  _appleUpdateFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Apple declarative device management (DDM) software update policies from local
+ * templates. They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Promise<AppleUpdateTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.appleUpdates, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _appleUpdateFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
+export interface SecurityBaselineTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  templateReference?: Record<string, unknown>;
+  _securityBaselineFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Microsoft security baselines (Microsoft 365 Apps for Enterprise and Microsoft Defender
+ * for Endpoint) from local templates. They are Settings Catalog policies that keep their baseline
+ * templateReference, so `name` is the name that Graph stores.
+ */
+export async function fetchSecurityBaselinePolicies(report?: TemplateLoadReport): Promise<SecurityBaselineTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.securityBaselines, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _securityBaselineFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
+export interface EndpointPrivilegeManagementTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  _endpointPrivilegeManagementFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Windows Endpoint Privilege Management (EPM) policies from local templates.
+ * They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchEndpointPrivilegeManagementPolicies(
+  report?: TemplateLoadReport
+): Promise<EndpointPrivilegeManagementTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.endpointPrivilegeManagement, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _endpointPrivilegeManagementFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
+export interface MaintenanceWindowTemplate {
+  "@odata.type"?: string;
+  name: string;
+  displayName: string;
+  description: string;
+  platforms: string;
+  settings: unknown[];
+  _maintenanceWindowFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Windows update maintenance window policies from local templates.
+ * They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchMaintenanceWindowPolicies(
+  report?: TemplateLoadReport
+): Promise<MaintenanceWindowTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.maintenanceWindows, (data, file) => {
+    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+    const name = addImportPrefix(data.name);
+    return [
+      {
+        ...data,
+        name,
+        displayName: name,
+        description: addHydrationMarker(data.description as string | undefined),
+        platforms: String(data.platforms ?? ""),
+        settings: data.settings,
+        _maintenanceWindowFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
+/**
+ * A Windows remediation (device health script) template. The detection and remediation
+ * scripts that the template folder bundles are loaded and held as base64 of their UTF-8 text,
+ * the form that /deviceManagement/deviceHealthScripts expects.
+ */
+export interface RemediationTemplate {
+  "@odata.type"?: string;
+  displayName: string;
+  description: string;
+  detectionScriptContent: string;
+  remediationScriptContent?: string;
+  _remediationFilePath: string;
+  [key: string]: unknown;
+}
+
+/** Base64 of the UTF-8 bytes of a text. `btoa` alone accepts only Latin-1 characters. */
+function encodeUtf8Base64(text: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/**
+ * The path of a script file next to its remediation template. Like
+ * Resolve-HydrationTemplateChildPath in the module, a path that leaves the template folder
+ * is refused.
+ */
+function resolveRemediationScriptPath(templateFile: string, scriptFile: string, label: string): string {
+  const unsafe =
+    scriptFile.includes("\\") ||
+    scriptFile.startsWith("/") ||
+    /^[a-zA-Z]:/.test(scriptFile) ||
+    scriptFile.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+  if (unsafe) throw new Error(`${label} '${scriptFile}' is not a path inside the template folder.`);
+  const folder = templateFile.includes("/") ? templateFile.slice(0, templateFile.lastIndexOf("/")) : "";
+  return folder ? `${folder}/${scriptFile}` : scriptFile;
+}
+
+/**
+ * The base64 content of a remediation script: from the bundled file when the template names
+ * one, otherwise from inline base64 content. Mirrors Resolve-RemediationScriptBase64 in
+ * Import-IntuneRemediation.
+ */
+async function resolveRemediationScriptBase64(
+  templateFile: string,
+  scriptFile: unknown,
+  inlineBase64: unknown,
+  label: string,
+  required: boolean
+): Promise<string | undefined> {
+  if (typeof scriptFile === "string" && scriptFile.trim()) {
+    const scriptPath = resolveRemediationScriptPath(templateFile, scriptFile, label);
+    const encodedPath = scriptPath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
+    const response = await fetch(`${TEMPLATES_BASE_PATH}/${encodedPath}`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch ${label} '${scriptFile}': HTTP ${response.status} ${response.statusText}`);
+    }
+    // text() decodes UTF-8 and drops a byte order mark, as File.ReadAllText does in the module.
+    const content = await response.text();
+    if (!content.trim()) throw new Error(`${label} '${scriptFile}' is empty.`);
+    return encodeUtf8Base64(content);
+  }
+
+  if (typeof inlineBase64 === "string" && inlineBase64.trim()) {
+    if (atob(inlineBase64).length === 0) throw new Error(`${label} inline content is empty.`);
+    return inlineBase64;
+  }
+
+  if (required) {
+    throw new Error(`Missing ${label} (provide detectionScriptFile or detectionScriptContent).`);
+  }
+  return undefined;
+}
+
+/**
+ * Fetch the Windows remediation templates from local templates, with their bundled
+ * detection and remediation scripts. A template whose scripts cannot be read is left out
+ * and reported as a failed file.
+ */
+export async function fetchRemediationTemplates(report?: TemplateLoadReport): Promise<RemediationTemplate[]> {
+  const rawTemplates = await loadJsonTemplateFiles(
+    templateCatalog.remediations,
+    (data, file) => (typeof data.displayName === "string" && data.displayName.trim() ? [{ data, file }] : []),
+    { report }
+  );
+
+  const templates: RemediationTemplate[] = [];
+  for (const { data, file } of rawTemplates) {
+    try {
+      const detectionScriptContent = await resolveRemediationScriptBase64(
+        file,
+        data.detectionScriptFile,
+        data.detectionScriptContent,
+        "Detection script file",
+        true
+      );
+      const remediationScriptContent = await resolveRemediationScriptBase64(
+        file,
+        data.remediationScriptFile,
+        data.remediationScriptContent,
+        "Remediation script file",
+        false
+      );
+      const template: RemediationTemplate = {
+        ...data,
+        displayName: addImportPrefix(data.displayName as string),
+        description: addHydrationMarker(data.description as string | undefined),
+        detectionScriptContent: detectionScriptContent as string,
+        _remediationFilePath: file,
+      };
+      // The scripts are now inline content; the file names are not Graph properties.
+      delete template.detectionScriptFile;
+      delete template.remediationScriptFile;
+      if (remediationScriptContent) template.remediationScriptContent = remediationScriptContent;
+      else delete template.remediationScriptContent;
+      templates.push(template);
+    } catch (error) {
+      console.error(`Error loading remediation template ${file}:`, error);
+      reportFailedFile(report, file);
+    }
+  }
+  return templates;
+}
+
+/**
+ * A Windows update policy template: a Windows feature update profile
+ * (/deviceManagement/windowsFeatureUpdateProfiles) or a Windows quality update policy
+ * (/deviceManagement/windowsQualityUpdatePolicies).
+ */
+export interface WindowsUpdateTemplate {
+  "@odata.type": string;
+  displayName: string;
+  description: string;
+  _windowsUpdateFilePath: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch the Windows update policy templates from local templates. As in
+ * Import-IntuneWindowsUpdatePolicy, a template needs a displayName and an @odata.type.
+ */
+export async function fetchWindowsUpdatePolicies(report?: TemplateLoadReport): Promise<WindowsUpdateTemplate[]> {
+  return loadJsonTemplateFiles(templateCatalog.windowsUpdates, (data, file) => {
+    const odataType = data["@odata.type"];
+    if (typeof data.displayName !== "string" || !data.displayName.trim() || typeof odataType !== "string" || !odataType) {
+      return [];
+    }
+    return [
+      {
+        ...data,
+        "@odata.type": odataType,
+        displayName: addImportPrefix(data.displayName),
+        description: addHydrationMarker(data.description as string | undefined),
+        _windowsUpdateFilePath: file,
+      },
+    ];
+  }, { report });
+}
+
+/**
+ * Fetch the Cloud PKI CA, trusted certificate, and SCEP certificate templates from local templates.
+ * Classifies each template by folder and @odata.type, maps each trusted certificate template's
+ * certFileName to its CA template (RootCA or IssuingCA), and returns templates in create dependency order.
+ */
+export async function fetchCloudPkiTemplates(report?: TemplateLoadReport): Promise<CloudPkiTemplate[]> {
+  const loaded = await loadJsonTemplateFiles<CloudPkiTemplate>(templateCatalog.cloudPki, (data, file) => {
+    const odataType = data["@odata.type"];
+    const displayName = data.displayName;
+    const caType = typeof data.cloudCertificationAuthorityType === "string"
+      ? data.cloudCertificationAuthorityType
+      : undefined;
+    const kind = typeof odataType === "string" ? classifyCloudPkiTemplate(odataType, caType) : undefined;
+    const folder = getCloudPkiFolder(file);
+    if (!kind || typeof displayName !== "string" || !displayName.trim()) {
+      reportFailedFile(report, file);
+      return [];
+    }
+    if (isCloudPkiCaKind(kind) !== (folder === CLOUD_PKI_CA_FOLDER)) {
+      reportFailedFile(report, file);
+      return [];
+    }
+    return [
+      {
+        ...data,
+        "@odata.type": odataType as string,
+        displayName: addImportPrefix(displayName),
+        description: addHydrationMarker(data.description as string | undefined),
+        _cloudPkiFilePath: file,
+        _cloudPkiFolder: folder,
+        _cloudPkiKind: kind,
+      } satisfies CloudPkiTemplate,
+    ];
+  }, { report });
+
+  // A trusted certificate template names its CA through certFileName (for example Cloud-PKI-Root-CA.cer
+  // for CloudPKI/Cloud-PKI-Root-CA.json), matching Import-IntuneCloudPki in the module.
+  const caKindByBaseName = new Map<string, CloudPkiCertSource>();
+  for (const template of loaded) {
+    if (template._cloudPkiKind === "RootCA" || template._cloudPkiKind === "IssuingCA") {
+      caKindByBaseName.set(getFileBaseName(template._cloudPkiFilePath).toLowerCase(), template._cloudPkiKind);
+    }
+  }
+
+  const resolved: CloudPkiTemplate[] = [];
+  for (const template of loaded) {
+    if (template._cloudPkiKind === "TrustedRoot") {
+      const certFileName = typeof template.certFileName === "string" ? template.certFileName : "";
+      const certSource = certFileName ? caKindByBaseName.get(getFileBaseName(certFileName).toLowerCase()) : undefined;
+      if (!certSource) {
+        reportFailedFile(report, template._cloudPkiFilePath);
+        continue;
+      }
+      resolved.push({ ...template, _cloudPkiCertSource: certSource });
+    } else {
+      resolved.push(template);
+    }
+  }
+
+  return sortCloudPkiTemplates(resolved, "create");
 }
 
 /**

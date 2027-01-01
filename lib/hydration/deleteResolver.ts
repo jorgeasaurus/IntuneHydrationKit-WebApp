@@ -32,6 +32,7 @@ import {
   findEnrollmentProfileForDelete,
   getEnrollmentProfileName,
   getEnrollmentProfileType,
+  listDepOnboardingSettings,
 } from "@/lib/graph/enrollment";
 import {
   NOTIFICATION_TEMPLATES_ENDPOINT,
@@ -39,6 +40,8 @@ import {
   type NotificationTemplate,
 } from "@/lib/graph/notifications";
 import { getCachedTemplates, type ComplianceTemplate } from "@/lib/templates/loader";
+import { CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT, isCloudPkiCaKind } from "@/lib/templates/cloudPkiTypes";
+import { WINDOWS_FEATURE_UPDATE_PROFILE_TYPE, WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import { IMPORT_PREFIX, hasHydrationMarker, hasNotificationTemplateMarker, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
 import { HydrationTask } from "@/types/hydration";
@@ -49,7 +52,9 @@ import {
   BaselinePolicyType,
   findBaselineTemplate,
   findCISBaselineTemplate,
+  findCloudPkiTemplate,
   findExistingByName,
+  findWindowsUpdateTemplate,
   getOIBPolicyType,
   requireTenantCache,
 } from "./utils";
@@ -119,6 +124,7 @@ type CachedObject = {
   description?: string;
   _platform?: string;
   "@odata.type"?: string;
+  cloudCertificationAuthorityType?: string;
 };
 
 interface DeleteSource {
@@ -254,6 +260,38 @@ const SOURCES = {
     apiVersion: "beta",
     hasAssignments: true,
   },
+  deviceHealthScript: {
+    label: "Remediation",
+    cacheKey: "cachedDeviceHealthScripts",
+    getName: byDisplayName,
+    basePath: fixedPath("/deviceManagement/deviceHealthScripts"),
+    apiVersion: "beta",
+    hasAssignments: true,
+  },
+  featureUpdateProfile: {
+    label: "Windows feature update profile",
+    cacheKey: "cachedFeatureUpdateProfiles",
+    getName: byDisplayName,
+    basePath: fixedPath("/deviceManagement/windowsFeatureUpdateProfiles"),
+    apiVersion: "beta",
+    hasAssignments: true,
+  },
+  qualityUpdatePolicy: {
+    label: "Windows quality update policy",
+    cacheKey: "cachedQualityUpdatePolicies",
+    getName: byDisplayName,
+    basePath: fixedPath("/deviceManagement/windowsQualityUpdatePolicies"),
+    apiVersion: "beta",
+    hasAssignments: true,
+  },
+  cloudCertificationAuthority: {
+    label: "Cloud PKI certification authority",
+    cacheKey: "cachedCloudCertificationAuthorities",
+    getName: byDisplayName,
+    basePath: fixedPath(CLOUD_CERTIFICATION_AUTHORITY_ENDPOINT),
+    apiVersion: "beta",
+    hasAssignments: false,
+  },
   notificationTemplate: {
     label: "notification template",
     cacheKey: "cachedNotificationTemplates",
@@ -282,6 +320,13 @@ const CATEGORY_SOURCES: Partial<Record<HydrationTask["category"], DeleteSource[]
   compliance: [SOURCES.v2Compliance, SOURCES.v1Compliance],
   appProtection: [SOURCES.appProtection],
   notification: [SOURCES.notificationTemplate],
+  appleUpdates: [SOURCES.settingsCatalog],
+  remediations: [SOURCES.deviceHealthScript],
+  securityBaselines: [SOURCES.settingsCatalog],
+  endpointPrivilegeManagement: [SOURCES.settingsCatalog],
+  maintenanceWindows: [SOURCES.settingsCatalog],
+  windowsUpdates: [SOURCES.featureUpdateProfile, SOURCES.qualityUpdatePolicy],
+  cloudPki: [SOURCES.deviceConfiguration, SOURCES.cloudCertificationAuthority],
   baseline: [
     SOURCES.settingsCatalog,
     SOURCES.v2Compliance,
@@ -321,8 +366,18 @@ const POLICY_TYPE_SOURCES: Partial<Record<BaselinePolicyType, DeleteSource[]>> =
 };
 
 /**
- * Caches to search for a task. For a baseline task with a known policy type, only the
- * caches of that type. Otherwise every cache of the category (fail closed: a cache that
+ * Cache to search for each Windows update @odata.type, the one that the create path uses
+ * (windowsUpdateTask.ts). A same-named object of the other type is then not deleted, and a
+ * list of the other type that failed to load does not fail the task.
+ */
+const WINDOWS_UPDATE_TYPE_SOURCES: Record<string, DeleteSource[]> = {
+  [WINDOWS_FEATURE_UPDATE_PROFILE_TYPE]: [SOURCES.featureUpdateProfile],
+  [WINDOWS_QUALITY_UPDATE_POLICY_TYPE]: [SOURCES.qualityUpdatePolicy],
+};
+
+/**
+ * Caches to search for a task. For a baseline or Windows update task with a known policy
+ * type, only the caches of that type. Otherwise every cache of the category (fail closed: a cache that
  * did not load stops a "not found" result).
  */
 function getDeleteSources(task: HydrationTask, context: ExecutionContext): DeleteSource[] | undefined {
@@ -333,8 +388,30 @@ function getDeleteSources(task: HydrationTask, context: ExecutionContext): Delet
   } else if (task.category === "cisBaseline") {
     const template = findCISBaselineTemplate(task);
     policyType = template && detectCISPolicyType(template as Record<string, unknown>);
+  } else if (task.category === "windowsUpdates") {
+    const odataType = findWindowsUpdateTemplate(task)?.["@odata.type"];
+    if (odataType && Object.hasOwn(WINDOWS_UPDATE_TYPE_SOURCES, odataType)) return WINDOWS_UPDATE_TYPE_SOURCES[odataType];
+  } else if (task.category === "cloudPki") {
+    const template = findCloudPkiTemplate(task);
+    if (template) {
+      return isCloudPkiCaKind(template._cloudPkiKind)
+        ? [SOURCES.cloudCertificationAuthority]
+        : [SOURCES.deviceConfiguration];
+    }
   }
   return (policyType && POLICY_TYPE_SOURCES[policyType]) || CATEGORY_SOURCES[task.category];
+}
+
+function getCloudPkiCandidateFilter(task: HydrationTask): ((item: CachedObject) => boolean) | undefined {
+  if (task.category !== "cloudPki") return undefined;
+  const template = findCloudPkiTemplate(task);
+  if (!template) return undefined;
+  if (isCloudPkiCaKind(template._cloudPkiKind)) {
+    return (item) =>
+      !item.cloudCertificationAuthorityType ||
+      item.cloudCertificationAuthorityType === template.cloudCertificationAuthorityType;
+  }
+  return (item) => !item["@odata.type"] || item["@odata.type"] === template["@odata.type"];
 }
 
 function stripImportPrefix(name: string): string {
@@ -407,7 +484,9 @@ function findInCaches(task: HydrationTask, context: ExecutionContext, sources: D
     // basePath can throw for an object it cannot place (an App Protection policy of an
     // unknown platform). Such an object cannot be claimed, so it stays a candidate and
     // only fails the task that actually matches it.
+    const candidateFilter = getCloudPkiCandidateFilter(task);
     const unclaimed = items.filter((item) => {
+      if (candidateFilter && !candidateFilter(item)) return false;
       if (!item.id) return true;
       try {
         return !isClaimedByOtherTask(context, objectUrl(item), task.id);
@@ -415,7 +494,14 @@ function findInCaches(task: HydrationTask, context: ExecutionContext, sources: D
         return true;
       }
     });
-    const match = findDeleteMatch(unclaimed, task.itemName, source.getName);
+    const match =
+      task.category === "cloudPki"
+        ? (findDeleteMatch(
+            unclaimed.filter((item) => hasHydrationMarker(item.description)),
+            task.itemName,
+            source.getName
+          ) ?? findDeleteMatch(unclaimed, task.itemName, source.getName))
+        : findDeleteMatch(unclaimed, task.itemName, source.getName);
     if (!match?.id) continue;
 
     const url = objectUrl(match);
@@ -512,10 +598,16 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
   const template = Array.isArray(templates)
     ? (templates as EnrollmentProfile[]).find((profile) => getEnrollmentProfileName(profile) === task.itemName)
     : undefined;
+  const profileType = template ? getEnrollmentProfileType(template) : undefined;
+  const depTokens =
+    profileType === "depIos" || profileType === "depMacos" || !profileType
+      ? await resolveDepTokensForDelete(context)
+      : undefined;
   const candidate = await findEnrollmentProfileForDelete(
     context.client,
     task.itemName,
-    template && getEnrollmentProfileType(template)
+    profileType,
+    depTokens
   );
   if (!candidate) return null;
   const url = `${candidate.basePath}/${candidate.id}`;
@@ -527,9 +619,27 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
       label: candidate.label,
       url,
       apiVersion: "beta",
-      assignmentsUrl: `${url}/assignments`,
+      assignmentsUrl: candidate.hasAssignments === false ? null : `${url}/assignments`,
     },
   };
+}
+
+async function resolveDepTokensForDelete(context: ExecutionContext): Promise<Array<{ id: string }>> {
+  if (context.depOnboardingSettings && "tokens" in context.depOnboardingSettings) {
+    return context.depOnboardingSettings.tokens;
+  }
+  if (context.depOnboardingSettings && "error" in context.depOnboardingSettings) {
+    throw new Error(context.depOnboardingSettings.error);
+  }
+  try {
+    const tokens = await listDepOnboardingSettings(context.client);
+    context.depOnboardingSettings = { tokens };
+    return tokens;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    context.depOnboardingSettings = { error: message };
+    throw error;
+  }
 }
 
 /**

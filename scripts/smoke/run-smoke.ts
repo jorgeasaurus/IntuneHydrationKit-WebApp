@@ -321,6 +321,11 @@ export async function runSmoke(request: SmokeRunRequest): Promise<SmokeRunResult
       hasConditionalAccessLicense: licenses.hasConditionalAccessLicense,
       hasPremiumP2License: licenses.hasPremiumP2License,
       hasWindowsDriverUpdateLicense: licenses.hasWindowsDriverUpdateLicense,
+      hasWindowsRemediationLicense: licenses.hasWindowsRemediationLicense,
+      hasWindowsAutopatchLicense: licenses.hasWindowsAutopatchLicense,
+      hasCloudPkiLicense: licenses.hasCloudPkiLicense,
+      hasEndpointPrivilegeManagementLicense: licenses.hasEndpointPrivilegeManagementLicense,
+      hasDefenderForEndpointLicense: licenses.hasDefenderForEndpointLicense,
       onSequentialTask: telemetry.onSequentialTask,
       onStatusUpdate: (message) => {
         if (message.type === "warning" || message.type === "error") log(message.message);

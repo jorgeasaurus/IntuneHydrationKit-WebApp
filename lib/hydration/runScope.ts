@@ -30,6 +30,16 @@ export interface RunLicenses {
   hasConditionalAccessLicense: boolean;
   hasPremiumP2License: boolean;
   hasWindowsDriverUpdateLicense: boolean;
+  /** Optional: a run stored before the Windows Remediations check has no value (treated as licensed). */
+  hasWindowsRemediationLicense?: boolean;
+  /** Optional: a run stored before the Windows Autopatch check has no value (treated as licensed). */
+  hasWindowsAutopatchLicense?: boolean;
+  /** Optional: a run stored before the Cloud PKI check has no value (verified before create; fails closed). */
+  hasCloudPkiLicense?: boolean;
+  /** Optional: a run stored before the Endpoint Privilege Management check has no value (treated as licensed). */
+  hasEndpointPrivilegeManagementLicense?: boolean;
+  /** Optional: a run stored before the Defender for Endpoint check has no value (treated as licensed). */
+  hasDefenderForEndpointLicense?: boolean;
 }
 
 const CIS_CATEGORY_IDS = [
@@ -43,7 +53,7 @@ const CIS_CATEGORY_IDS = [
   "cis-windows-11",
   "cis-cloud-pc",
 ] as const satisfies readonly CISCategoryId[];
-const OIB_PLATFORM_IDS = ["WINDOWS", "MACOS", "BYOD", "WINDOWS365"] as const satisfies readonly OIBPlatformId[];
+const OIB_PLATFORM_IDS = ["WINDOWS", "MACOS", "IOS", "BYOD", "WINDOWS365"] as const satisfies readonly OIBPlatformId[];
 
 // Compile-time check: the lists above contain every ID of the union types.
 type MissingCISCategory = Exclude<CISCategoryId, (typeof CIS_CATEGORY_IDS)[number]>;
@@ -82,6 +92,13 @@ const categorySelectionsShape = {
   notification: categorySelectionSchema.optional(),
   baseline: baselineSelectionSchema.optional(),
   cisBaseline: categorySelectionSchema.optional(),
+  appleUpdates: categorySelectionSchema.optional(),
+  remediations: categorySelectionSchema.optional(),
+  securityBaselines: categorySelectionSchema.optional(),
+  endpointPrivilegeManagement: categorySelectionSchema.optional(),
+  maintenanceWindows: categorySelectionSchema.optional(),
+  windowsUpdates: categorySelectionSchema.optional(),
+  cloudPki: categorySelectionSchema.optional(),
 } satisfies ShapeFor<CategorySelections>;
 
 /** Category selection keys that a stored scope can keep. Tests compare it with the wizard categories. */
@@ -112,6 +129,11 @@ export const runLicensesSchema = z.strictObject({
   hasConditionalAccessLicense: z.boolean(),
   hasPremiumP2License: z.boolean(),
   hasWindowsDriverUpdateLicense: z.boolean(),
+  hasWindowsRemediationLicense: z.boolean().optional(),
+  hasWindowsAutopatchLicense: z.boolean().optional(),
+  hasCloudPkiLicense: z.boolean().optional(),
+  hasEndpointPrivilegeManagementLicense: z.boolean().optional(),
+  hasDefenderForEndpointLicense: z.boolean().optional(),
 });
 
 /**
@@ -135,5 +157,10 @@ export function getWizardRunLicenses(state: WizardState): RunLicenses | undefine
     hasConditionalAccessLicense: licenses.hasConditionalAccessLicense,
     hasPremiumP2License: licenses.hasPremiumP2License,
     hasWindowsDriverUpdateLicense: licenses.hasWindowsDriverUpdateLicense,
+    hasWindowsRemediationLicense: licenses.hasWindowsRemediationLicense,
+    hasWindowsAutopatchLicense: licenses.hasWindowsAutopatchLicense,
+    hasCloudPkiLicense: licenses.hasCloudPkiLicense,
+    hasEndpointPrivilegeManagementLicense: licenses.hasEndpointPrivilegeManagementLicense,
+    hasDefenderForEndpointLicense: licenses.hasDefenderForEndpointLicense,
   };
 }

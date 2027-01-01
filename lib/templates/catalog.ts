@@ -1,5 +1,6 @@
 import oibManifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
 import {
+  fetchAppleUpdatePolicies,
   fetchAppProtectionPolicies,
   fetchBaselinePolicyByManifestFile,
   fetchCISBaselineManifest,
@@ -8,14 +9,29 @@ import {
   fetchConditionalAccessPolicies,
   fetchDynamicGroups,
   fetchEnrollmentProfiles,
+  fetchEndpointPrivilegeManagementPolicies,
+  fetchSecurityBaselinePolicies,
   fetchFilters,
+  fetchMaintenanceWindowPolicies,
   fetchNotificationTemplates,
   fetchOIBManifest,
+  fetchRemediationTemplates,
+  fetchWindowsUpdatePolicies,
+  fetchCloudPkiTemplates,
   fetchStaticGroups,
   CISBaselineManifestFile,
   OIBManifestFile,
 } from "@/lib/templates/loader";
 import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
+import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
+import {
+  appendHelpNote,
+  ESP_USERLESS_DEVICE_NOTE,
+  isEspEnrollmentProfile,
+  isMdeSecurityBaseline,
+  isOibPolicyOverlappingMdeBaseline,
+  MDE_BASELINE_ASSIGNMENT_WARNING,
+} from "@/templates/assignmentHelp";
 import { getWin32AppTemplates, NOT_OFFERED_WINGET_APPS } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { TASK_CATEGORIES, type TaskCategory } from "@/types/hydration";
@@ -111,7 +127,7 @@ const CATEGORY_METADATA: Record<
   },
   enrollment: {
     label: "Enrollment",
-    description: "Autopilot, ESP, and device preparation profiles used during onboarding.",
+    description: `Autopilot, ESP, device preparation, and Apple ADE profiles used during onboarding. Apple ADE profiles need an Apple Business Manager enrollment token. ${ESP_USERLESS_DEVICE_NOTE}`,
   },
   notification: {
     label: "Notifications",
@@ -119,11 +135,58 @@ const CATEGORY_METADATA: Record<
   },
   baseline: {
     label: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`,
+    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
   },
   cisBaseline: {
     label: "CIS Baselines",
     description: "CIS benchmark payloads indexed from the local CIS manifest.",
+  },
+  appleUpdates: {
+    label: "Apple Software Updates",
+    description:
+      "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS. " +
+      "Targeted version templates need a target OS version and deadline before import.",
+  },
+  remediations: {
+    label: "Windows Remediations",
+    description:
+      "Detection and remediation script packages (device health scripts) for Windows, created unassigned. " +
+      "Requires Windows Enterprise E3/E5, Education A3/A5, or VDA licensing.",
+  },
+  securityBaselines: {
+    label: "Microsoft Security Baselines",
+    description:
+      "Unassigned Microsoft security baselines for Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) " +
+      "with the Microsoft default values, linked to their baseline templates. " +
+      "The Defender for Endpoint baseline requires Defender for Endpoint Plan 1 or Plan 2 or Defender for Business and is skipped without it. " +
+      MDE_BASELINE_ASSIGNMENT_WARNING,
+  },
+  endpointPrivilegeManagement: {
+    label: "Endpoint Privilege Management",
+    description:
+      "Windows Endpoint Privilege Management (EPM) elevation settings (deny unmanaged elevations by default) and a user-confirmed elevation rule template. " +
+      "The elevation rule template keeps REPLACE_FILE_NAME and REPLACE_FILE_SHA256_HASH placeholders and is skipped until customized. " +
+      "Requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5.",
+  },
+  maintenanceWindows: {
+    label: "Windows Maintenance Windows",
+    description:
+      "Settings Catalog maintenance windows for Windows OS and driver updates. " +
+      "Requires Intune Plan 1 and Windows 11, version 24H2 with KB5077181 (build 26100.7840) or later.",
+  },
+  windowsUpdates: {
+    label: "Windows Updates",
+    description:
+      "Windows feature update policies that hold devices on a Windows 11 version until an administrator changes them, and Windows quality update policies (standard and hotpatch), created unassigned. " +
+      "Hotpatch needs Windows 11 Enterprise 24H2 or later with virtualization-based security (VBS) running. " +
+      "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3).",
+  },
+  cloudPki: {
+    label: "Cloud PKI Certificates",
+    description:
+      "Microsoft Cloud PKI root and issuing certification authorities with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android Enterprise fully managed. " +
+      "CA and trusted certificate references are resolved at runtime with no stored private keys or secrets. " +
+      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on or Microsoft 365 E5).",
   },
 };
 
@@ -158,7 +221,29 @@ const FILTER_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
 const OIB_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
   WINDOWS: "Windows",
   MACOS: "macOS",
+  IOS: "iOS/iPadOS",
   WINDOWS365: "Windows",
+};
+
+/** Settings Catalog `platforms` values of the Apple software update templates. */
+const APPLE_UPDATE_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
+  macOS: "macOS",
+  iOS: "iOS/iPadOS",
+};
+
+/** Platform folder names of the Cloud PKI templates mapped to canonical labels. */
+const CLOUD_PKI_FOLDER_PLATFORM_LABELS: Record<string, TemplatePlatform> = {
+  Windows: "Windows",
+  macOS: "macOS",
+  iOS: "iOS/iPadOS",
+  Android: "Android",
+};
+
+const CLOUD_PKI_KIND_LABELS: Record<string, string> = {
+  RootCA: "Cloud PKI Root CA",
+  IssuingCA: "Cloud PKI Issuing CA",
+  TrustedRoot: "Trusted Certificate Profile",
+  Scep: "SCEP Certificate Profile",
 };
 
 function inlinePayloadSource(payload: unknown): InlinePayloadSource {
@@ -304,6 +389,30 @@ function normalizeDescription(
   return trimmed && trimmed.length > 0 ? trimmed : fallback;
 }
 
+function enrollmentItemDescription(profile: Record<string, unknown>): string {
+  const description = normalizeDescription(
+    profile.description as string | undefined,
+    "Enrollment profile imported by Intune Hydration Kit."
+  );
+  return isEspEnrollmentProfile(profile)
+    ? appendHelpNote(description, ESP_USERLESS_DEVICE_NOTE)
+    : description;
+}
+
+function securityBaselineItemDescription(policy: {
+  description?: string;
+  name: string;
+  _securityBaselineFilePath: string;
+}): string {
+  const description = normalizeDescription(
+    policy.description,
+    "Microsoft security baseline imported by Intune Hydration Kit."
+  );
+  return isMdeSecurityBaseline(`${policy._securityBaselineFilePath} ${policy.name}`)
+    ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_WARNING)
+    : description;
+}
+
 export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocumentationCatalog> {
   const [
     dynamicGroups,
@@ -316,6 +425,13 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     notificationTemplates,
     oibManifest,
     cisManifest,
+    appleUpdatePolicies,
+    remediationTemplates,
+    securityBaselinePolicies,
+    endpointPrivilegeManagementPolicies,
+    maintenanceWindowPolicies,
+    windowsUpdatePolicies,
+    cloudPkiTemplates,
   ] = await Promise.all([
     fetchDynamicGroups(),
     fetchStaticGroups(),
@@ -327,6 +443,13 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     fetchNotificationTemplates(),
     fetchOIBManifest(),
     fetchCISBaselineManifest(),
+    fetchAppleUpdatePolicies(),
+    fetchRemediationTemplates(),
+    fetchSecurityBaselinePolicies(),
+    fetchEndpointPrivilegeManagementPolicies(),
+    fetchMaintenanceWindowPolicies(),
+    fetchWindowsUpdatePolicies(),
+    fetchCloudPkiTemplates(),
   ]);
 
   const oibSourceLabels: Record<string, string> = Object.fromEntries(
@@ -436,10 +559,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
       category: "enrollment" as const,
       categoryLabel: CATEGORY_METADATA.enrollment.label,
       displayName,
-      description: normalizeDescription(
-        profile.description as string | undefined,
-        "Enrollment profile imported by Intune Hydration Kit."
-      ),
+      description: enrollmentItemDescription(profile),
       platform: pickPlatform(displayName, profile["@odata.type"] as string | undefined) ?? "Windows",
       itemType: formatGraphType(profile["@odata.type"] as string | undefined) || "Enrollment Profile",
       payloadSource: inlinePayloadSource(profile),
@@ -479,19 +599,24 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: win32PayloadSource(app),
   }));
 
-  const baselineItems: TemplateDocumentationItemDraft[] = (oibManifest?.files ?? []).map((file) => ({
-    id: createItemId("baseline", file.path),
-    category: "baseline",
-    categoryLabel: CATEGORY_METADATA.baseline.label,
-    displayName: file.displayName,
-    description: `${file.policyType} template from the bundled OpenIntuneBaseline catalog.`,
-    subcategory: oibSourceLabels[file.platform] ?? file.platform,
-    platform:
-      OIB_PLATFORM_LABELS[file.platform] ?? pickPlatform(file.displayName),
-    itemType: file.policyType,
-    sourcePath: file.path,
-    payloadSource: oibPayloadSource(file),
-  }));
+  const baselineItems: TemplateDocumentationItemDraft[] = (oibManifest?.files ?? []).map((file) => {
+    const description = `${file.policyType} template from the bundled OpenIntuneBaseline catalog.`;
+    return {
+      id: createItemId("baseline", file.path),
+      category: "baseline",
+      categoryLabel: CATEGORY_METADATA.baseline.label,
+      displayName: file.displayName,
+      description: isOibPolicyOverlappingMdeBaseline(`${file.path} ${file.displayName}`, file.platform)
+        ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_WARNING)
+        : description,
+      subcategory: oibSourceLabels[file.platform] ?? file.platform,
+      platform:
+        OIB_PLATFORM_LABELS[file.platform] ?? pickPlatform(file.displayName),
+      itemType: file.policyType,
+      sourcePath: file.path,
+      payloadSource: oibPayloadSource(file),
+    };
+  });
 
   const cisCategoryDescriptions = new Map(
     (cisManifest?.categories ?? []).map((category) => [
@@ -515,6 +640,111 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     payloadSource: cisPayloadSource(file),
   }));
 
+  const appleUpdateItems: TemplateDocumentationItemDraft[] = appleUpdatePolicies.map((policy) => ({
+    id: createItemId("appleUpdates", policy._appleUpdateFilePath),
+    category: "appleUpdates",
+    categoryLabel: CATEGORY_METADATA.appleUpdates.label,
+    displayName: policy.name,
+    description: normalizeDescription(
+      policy.description,
+      "Apple software update policy imported by Intune Hydration Kit."
+    ),
+    platform: APPLE_UPDATE_PLATFORM_LABELS[policy.platforms] ?? pickPlatform(policy.name),
+    itemType: "Settings Catalog",
+    sourcePath: policy._appleUpdateFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
+  const remediationItems: TemplateDocumentationItemDraft[] = remediationTemplates.map((template) => ({
+    id: createItemId("remediations", template._remediationFilePath),
+    category: "remediations",
+    categoryLabel: CATEGORY_METADATA.remediations.label,
+    displayName: template.displayName,
+    description: normalizeDescription(
+      template.description,
+      "Windows remediation script package imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: "Remediation",
+    sourcePath: template._remediationFilePath,
+    payloadSource: inlinePayloadSource(template),
+  }));
+
+  const securityBaselineItems: TemplateDocumentationItemDraft[] = securityBaselinePolicies.map((policy) => ({
+    id: createItemId("securityBaselines", policy._securityBaselineFilePath),
+    category: "securityBaselines",
+    categoryLabel: CATEGORY_METADATA.securityBaselines.label,
+    displayName: policy.name,
+    description: securityBaselineItemDescription(policy),
+    platform: "Windows",
+    itemType: "Settings Catalog",
+    sourcePath: policy._securityBaselineFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
+  const endpointPrivilegeManagementItems: TemplateDocumentationItemDraft[] =
+    endpointPrivilegeManagementPolicies.map((policy) => ({
+      id: createItemId("endpointPrivilegeManagement", policy._endpointPrivilegeManagementFilePath),
+      category: "endpointPrivilegeManagement",
+      categoryLabel: CATEGORY_METADATA.endpointPrivilegeManagement.label,
+      displayName: policy.name,
+      description: normalizeDescription(
+        policy.description,
+        "Windows Endpoint Privilege Management policy imported by Intune Hydration Kit."
+      ),
+      platform: "Windows",
+      itemType: "Settings Catalog",
+      sourcePath: policy._endpointPrivilegeManagementFilePath,
+      payloadSource: inlinePayloadSource(policy),
+    }));
+
+  const maintenanceWindowItems: TemplateDocumentationItemDraft[] = maintenanceWindowPolicies.map((policy) => ({
+    id: createItemId("maintenanceWindows", policy._maintenanceWindowFilePath),
+    category: "maintenanceWindows",
+    categoryLabel: CATEGORY_METADATA.maintenanceWindows.label,
+    displayName: policy.name,
+    description: normalizeDescription(
+      policy.description,
+      "Windows update maintenance window policy imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: "Settings Catalog",
+    sourcePath: policy._maintenanceWindowFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
+  const windowsUpdateItems: TemplateDocumentationItemDraft[] = windowsUpdatePolicies.map((policy) => ({
+    id: createItemId("windowsUpdates", policy._windowsUpdateFilePath),
+    category: "windowsUpdates",
+    categoryLabel: CATEGORY_METADATA.windowsUpdates.label,
+    displayName: policy.displayName,
+    description: normalizeDescription(
+      policy.description,
+      policy["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE
+        ? "Windows quality update policy imported by Intune Hydration Kit."
+        : "Windows feature update policy imported by Intune Hydration Kit."
+    ),
+    platform: "Windows",
+    itemType: policy["@odata.type"] === WINDOWS_QUALITY_UPDATE_POLICY_TYPE ? "Quality Update" : "Feature Update",
+    sourcePath: policy._windowsUpdateFilePath,
+    payloadSource: inlinePayloadSource(policy),
+  }));
+
+  const cloudPkiItems: TemplateDocumentationItemDraft[] = cloudPkiTemplates.map((template) => ({
+    id: createItemId("cloudPki", template._cloudPkiFilePath),
+    category: "cloudPki",
+    categoryLabel: CATEGORY_METADATA.cloudPki.label,
+    displayName: template.displayName,
+    description: normalizeDescription(
+      template.description,
+      "Cloud PKI certificate template imported by Intune Hydration Kit."
+    ),
+    platform: CLOUD_PKI_FOLDER_PLATFORM_LABELS[template._cloudPkiFolder],
+    itemType: CLOUD_PKI_KIND_LABELS[template._cloudPkiKind] ?? "Cloud PKI Certificate",
+    sourcePath: template._cloudPkiFilePath,
+    payloadSource: inlinePayloadSource(template),
+  }));
+
   const items = assignTemplateSlugs(sortItems([
     ...groupItems,
     ...filterItems,
@@ -526,6 +756,13 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     ...notificationItems,
     ...baselineItems,
     ...cisItems,
+    ...appleUpdateItems,
+    ...remediationItems,
+    ...securityBaselineItems,
+    ...endpointPrivilegeManagementItems,
+    ...maintenanceWindowItems,
+    ...windowsUpdateItems,
+    ...cloudPkiItems,
   ]));
 
   const categories = TEMPLATE_DOCUMENTATION_CATEGORY_ORDER.map((category) =>

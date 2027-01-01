@@ -27,6 +27,13 @@ const fetchAppProtectionPoliciesMock = vi.fn()
 const fetchEnrollmentProfilesMock = vi.fn()
 const fetchNotificationTemplatesMock = vi.fn()
 const fetchCISBaselineManifestMock = vi.fn()
+const fetchAppleUpdatePoliciesMock = vi.fn()
+const fetchRemediationTemplatesMock = vi.fn()
+const fetchSecurityBaselinePoliciesMock = vi.fn()
+const fetchEndpointPrivilegeManagementPoliciesMock = vi.fn()
+const fetchMaintenanceWindowPoliciesMock = vi.fn()
+const fetchWindowsUpdatePoliciesMock = vi.fn()
+const fetchCloudPkiTemplatesMock = vi.fn()
 
 vi.mock('@/hooks/useWizardState', () => ({
   useWizardState: () => useWizardStateMock(),
@@ -47,6 +54,13 @@ vi.mock('@/lib/templates/loader', async () => {
     fetchEnrollmentProfiles: (...args: unknown[]) => fetchEnrollmentProfilesMock(...args),
     fetchNotificationTemplates: (...args: unknown[]) => fetchNotificationTemplatesMock(...args),
     fetchCISBaselineManifest: (...args: unknown[]) => fetchCISBaselineManifestMock(...args),
+    fetchAppleUpdatePolicies: (...args: unknown[]) => fetchAppleUpdatePoliciesMock(...args),
+    fetchRemediationTemplates: (...args: unknown[]) => fetchRemediationTemplatesMock(...args),
+    fetchSecurityBaselinePolicies: (...args: unknown[]) => fetchSecurityBaselinePoliciesMock(...args),
+    fetchEndpointPrivilegeManagementPolicies: (...args: unknown[]) => fetchEndpointPrivilegeManagementPoliciesMock(...args),
+    fetchMaintenanceWindowPolicies: (...args: unknown[]) => fetchMaintenanceWindowPoliciesMock(...args),
+    fetchWindowsUpdatePolicies: (...args: unknown[]) => fetchWindowsUpdatePoliciesMock(...args),
+    fetchCloudPkiTemplates: (...args: unknown[]) => fetchCloudPkiTemplatesMock(...args),
   }
 })
 
@@ -223,6 +237,84 @@ describe('TargetSelection', () => {
     ])
     fetchOIBManifestMock.mockResolvedValue(createOIBManifest())
     fetchCISBaselineManifestMock.mockResolvedValue(createCISManifest())
+    fetchAppleUpdatePoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}macOS - Software Update - DDM Enforce Latest Version`,
+        displayName: `${IMPORT_PREFIX}macOS - Software Update - DDM Enforce Latest Version`,
+        description: 'macOS update enforcement',
+        platforms: 'macOS',
+        settings: [],
+        _appleUpdateFilePath: 'AppleUpdates/MACOS/IntuneManagement/SettingsCatalog/macOS - Software Update - DDM Enforce Latest Version.json',
+      },
+    ])
+    fetchRemediationTemplatesMock.mockResolvedValue([
+      {
+        displayName: `${IMPORT_PREFIX}Windows - Disk Cleanup`,
+        description: 'Disk cleanup remediation',
+        detectionScriptContent: 'ZXhpdCAw',
+        remediationScriptContent: 'ZXhpdCAw',
+        _remediationFilePath: 'Remediations/Windows-Disk-Cleanup/Windows-Disk-Cleanup.json',
+      },
+    ])
+    fetchSecurityBaselinePoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512`,
+        displayName: `${IMPORT_PREFIX}Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512`,
+        description: 'Microsoft 365 Apps for Enterprise Security Baseline',
+        platforms: 'windows10',
+        settings: [],
+        _securityBaselineFilePath:
+          'SecurityBaselines/WINDOWS/IntuneManagement/SettingsCatalog/Win - Security Baseline - Microsoft 365 Apps for Enterprise - Version 2512.json',
+      },
+    ])
+    fetchEndpointPrivilegeManagementPoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}Win - EPM - Elevation Settings - Deny Unmanaged Elevations`,
+        displayName: `${IMPORT_PREFIX}Win - EPM - Elevation Settings - Deny Unmanaged Elevations`,
+        description: 'Endpoint Privilege Management elevation settings',
+        platforms: 'windows10',
+        settings: [],
+        _endpointPrivilegeManagementFilePath:
+          'EndpointPrivilegeManagement/WINDOWS/IntuneManagement/SettingsCatalog/Win - EPM - Elevation Settings - Deny Unmanaged Elevations.json',
+      },
+    ])
+    fetchMaintenanceWindowPoliciesMock.mockResolvedValue([
+      {
+        name: `${IMPORT_PREFIX}Win - Maintenance Window - Weekly Sunday Overnight`,
+        displayName: `${IMPORT_PREFIX}Win - Maintenance Window - Weekly Sunday Overnight`,
+        description: 'Windows update maintenance window',
+        platforms: 'windows10',
+        settings: [],
+        _maintenanceWindowFilePath: 'MaintenanceWindows/WINDOWS/IntuneManagement/SettingsCatalog/Win - Maintenance Window - Weekly Sunday Overnight.json',
+      },
+    ])
+    fetchWindowsUpdatePoliciesMock.mockResolvedValue([
+      {
+        '@odata.type': '#microsoft.graph.windowsFeatureUpdateProfile',
+        displayName: `${IMPORT_PREFIX}Windows 11 25H2 Feature Update`,
+        description: 'Pins Windows 11 25H2',
+        _windowsUpdateFilePath: 'WindowsUpdates/Windows-Feature-Update-25H2.json',
+      },
+    ])
+    fetchCloudPkiTemplatesMock.mockResolvedValue([
+      {
+        '@odata.type': '#microsoft.graph.cloudCertificationAuthority',
+        displayName: `${IMPORT_PREFIX}Cloud PKI Root CA`,
+        description: 'Cloud PKI root CA',
+        cloudCertificationAuthorityType: 'rootCertificationAuthority',
+        _cloudPkiFilePath: 'Certificates/CloudPKI/Cloud-PKI-Root-CA.json',
+        _cloudPkiFolder: 'CloudPKI',
+        _cloudPkiKind: 'RootCA',
+      },
+      {
+        '@odata.type': '#microsoft.graph.windows81SCEPCertificateProfile',
+        displayName: `${IMPORT_PREFIX}Windows - Cloud PKI SCEP User Certificate`,
+        description: 'Windows SCEP certificate profile',
+        _cloudPkiFilePath: 'Certificates/Windows/Windows-Cloud-PKI-SCEP-User-Certificate.json',
+        _cloudPkiFolder: 'Windows',
+        _cloudPkiKind: 'Scep',
+      },
+    ])
 
     useWizardStateMock.mockReturnValue({
       state: createState(),
@@ -255,7 +347,7 @@ describe('TargetSelection', () => {
     })
 
     render(<TargetSelectionHarness />)
-    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`)).toBeInTheDocument()
+    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies. They share settings and Intune reports conflicts.`)).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Entra Groups'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows Devices`)).toBeChecked()
@@ -288,6 +380,9 @@ describe('TargetSelection', () => {
       expect(fetchEnrollmentProfilesMock).toHaveBeenCalled()
       expect(fetchOIBManifestMock).toHaveBeenCalled()
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
+      expect(fetchSecurityBaselinePoliciesMock).toHaveBeenCalled()
+      expect(fetchEndpointPrivilegeManagementPoliciesMock).toHaveBeenCalled()
+      expect(fetchMaintenanceWindowPoliciesMock).toHaveBeenCalled()
     })
 
     expect(screen.getByLabelText('Entra Groups')).toBeChecked()
@@ -297,16 +392,22 @@ describe('TargetSelection', () => {
     expect(screen.getByLabelText('Enrollment Profiles')).toBeChecked()
     expect(screen.getByLabelText('Win32 Apps')).toBeChecked()
     expect(screen.getByLabelText('CIS Intune Baselines')).toBeChecked()
+    expect(screen.getByLabelText('Windows Remediations')).toBeChecked()
+    expect(screen.getByLabelText('Microsoft Security Baselines')).toBeChecked()
+    expect(screen.getByLabelText('Endpoint Privilege Management')).toBeChecked()
+    expect(screen.getByLabelText('Windows Maintenance Windows')).toBeChecked()
+    expect(screen.getByLabelText('Windows Updates')).toBeChecked()
+    expect(screen.getByLabelText('Cloud PKI Certificates')).toBeChecked()
     expect(screen.getByLabelText('App Protection')).not.toBeChecked()
 
-    expect(await screen.findByText('Total: 7 categories (11 items)')).toBeInTheDocument()
+    expect(await screen.findByText('Total: 13 categories (17 items)')).toBeInTheDocument()
 
     await user.click(within(getCategoryRegion('Select OpenIntuneBaseline Policies')).getByText('Windows'))
     expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
 
     await user.click(within(getCategoryRegion('Select CIS Benchmark Policies')).getByText('Windows 11 Benchmarks'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows CIS Benchmark`)).toBeChecked()
-  })
+  }, 15000)
 
   it('persists non-baseline selections and advances to review on continue', async () => {
     const user = userEvent.setup()
@@ -511,13 +612,13 @@ describe('TargetSelection', () => {
       expect(fetchCISBaselineManifestMock).toHaveBeenCalled()
     })
 
-    expect(screen.getByText('Total: 10 categories (19 items)')).toBeInTheDocument()
+    expect(screen.getByText('Total: 17 categories (27 items)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Review Selection' })).toBeEnabled()
 
     await user.click(screen.getByRole('button', { name: 'Deselect All' }))
 
     await waitFor(() => {
-      expect(screen.queryByText('Total: 10 categories (18 items)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Total: 17 categories (27 items)')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Review Selection' })).toBeDisabled()
     })
   })
@@ -857,7 +958,7 @@ describe('TargetSelection', () => {
     await user.click(within(getCategoryRegion('Select CIS Benchmark Policies')).getByText('macOS Benchmarks'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows CIS Benchmark`)).not.toBeChecked()
     expect(screen.getByLabelText(`${IMPORT_PREFIX}macOS CIS Benchmark`)).toBeChecked()
-  })
+  }, 15000)
 
   it('customizes the Autopilot Branding app and keeps the customization with its selection', async () => {
     const user = userEvent.setup()

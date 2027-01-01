@@ -1,7 +1,7 @@
 {
-  "sourceSha": "ca3a6c8d7f9662b80bc5ef65605ba2287de34856",
+  "sourceSha": "80173ac6168e9c5f2c6b0268bc429d97f64d1821",
   "windowsVersion": "4.0.1",
-  "totalFiles": 102,
+  "totalFiles": 110,
   "platforms": [
     {
       "id": "BYOD",
@@ -9,9 +9,14 @@
       "count": 2
     },
     {
+      "id": "IOS",
+      "name": "iOS/iPadOS",
+      "count": 9
+    },
+    {
       "id": "MACOS",
       "name": "macOS",
-      "count": 20
+      "count": 19
     },
     {
       "id": "WINDOWS",
@@ -34,6 +39,42 @@
       "displayName": "iOS - OIB - App Protection - U - BYOD L2+ - v2.0"
     },
     {
+      "path": "IOS/IntuneManagement/CompliancePolicies/iOS - OIB - CP - Device Health - U - Block Jailbroken - v1.0.json",
+      "displayName": "iOS - OIB - CP - Device Health - U - Block Jailbroken - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Authentication - D - Enterprise SSO - v1.0.json",
+      "displayName": "iOS - OIB - SC - Authentication - D - Enterprise SSO - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - App Store - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - App Store - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Apple Intelligence - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Apple Intelligence - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Cloud and Storage - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Cloud and Storage - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Lock Screen - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Lock Screen - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Password - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Password - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Device Security - D - Security Hardening - v1.0.json",
+      "displayName": "iOS - OIB - SC - Device Security - D - Security Hardening - v1.0"
+    },
+    {
+      "path": "IOS/IntuneManagement/SettingsCatalog/iOS - OIB - SC - Updates - D - Update Configuration - v1.0.json",
+      "displayName": "iOS - OIB - SC - Updates - D - Update Configuration - v1.0"
+    },
+    {
       "path": "MACOS/IntuneManagement/CompliancePolicies/MacOS - OIB - Compliance - U - Device Health - v1.0.json",
       "displayName": "MacOS - OIB - Compliance - U - Device Health - v1.0"
     },
@@ -46,72 +87,68 @@
       "displayName": "MacOS - OIB - Compliance - U - Password - v1.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Authentication - D - Platform SSO - v1.0.json",
-      "displayName": "MacOS - OIB - Authentication - D - Platform SSO - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Authentication - D - Platform SSO - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Authentication - D - Platform SSO - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Defender Antivirus - D - Antivirus Configuration - v1.0.json",
-      "displayName": "MacOS - OIB - Defender Antivirus - D - Antivirus Configuration - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Defender Antivirus - D - MDE Configuration - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Defender Antivirus - D - MDE Configuration - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Defender Antivirus - D - MDE Configuration - v1.0.json",
-      "displayName": "MacOS - OIB - Defender Antivirus - D - MDE Configuration - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Device Security - D - Firewall - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Device Security - D - Firewall - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Device Security - D - Accounts and Login - v1.0.json",
-      "displayName": "MacOS - OIB - Device Security - D - Accounts and Login - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Device Security - D - Gatekeeper - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Device Security - D - Gatekeeper - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Device Security - D - Restrictions - v1.0.json",
-      "displayName": "MacOS - OIB - Device Security - D - Restrictions - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Device Security - D - Restrictions - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Device Security - D - Restrictions - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Disk Encryption - D - FileVault - v1.0.json",
-      "displayName": "MacOS - OIB - Disk Encryption - D - FileVault - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Device Security - D - Screensaver - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Device Security - D - Screensaver - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Firewall - D - Gatekeeper - v1.0.json",
-      "displayName": "MacOS - OIB - Firewall - D - Gatekeeper - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Device Security - Passcode - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Device Security - Passcode - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft AutoUpdate - D - MAU Configuration - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft AutoUpdate - D - MAU Configuration - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Disk Encryption - D - FileVault - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Disk Encryption - D - FileVault - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft Edge - D - Password Management - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft Edge - D - Password Management - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft Edge - D - Security - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft Edge - D - Security - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft Edge - D - Security - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft Edge - D - Security - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft Edge - U - Extensions - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft Edge - U - Extensions - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft Edge - U - Extensions - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft Edge - U - Extensions - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft Edge - U - Profiles, Sign-In and Sync - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft Edge - U - Profiles, Sign-In and Sync - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft Edge - U - Profiles, Sign-In and Sync - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft Edge - U - Profiles, Sign-In and Sync - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft Edge - U - Updates - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft Edge - U - Updates - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft Edge - U - Updates - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft Edge - U - Updates - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft Edge - U - User Experience - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft Edge - U - User Experience - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft Office - D - Office Configuration - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft Office - D - Office Configuration - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft Office - D - Office Configuration - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft Office - D - Office Configuration - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft OneDrive - D - Service and Access - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft OneDrive - D - Service and Access - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Microsoft OneDrive - U - Known Folder Move - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Microsoft OneDrive - U - Known Folder Move - v2.0"
     },
     {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Microsoft OneDrive - U - Known Folder Move - v1.0.json",
-      "displayName": "MacOS - OIB - Microsoft OneDrive - U - Known Folder Move - v1.0"
-    },
-    {
-      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - Updates - D - Update Configuration - v1.0.json",
-      "displayName": "MacOS - OIB - Updates - D - Update Configuration - v1.0"
+      "path": "MACOS/IntuneManagement/SettingsCatalog/MacOS - OIB - SC - Updates - D - Update Configuration - v2.0.json",
+      "displayName": "MacOS - OIB - SC - Updates - D - Update Configuration - v2.0"
     },
     {
       "path": "WINDOWS/IntuneManagement/CompliancePolicies/Win - OIB - CP - Defender - U - Real-Time Protection - v4.0.json",

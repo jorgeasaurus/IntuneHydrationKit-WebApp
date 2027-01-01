@@ -81,6 +81,13 @@ export const TASK_CATEGORIES = [
   "notification",
   "baseline",
   "cisBaseline",
+  "appleUpdates",
+  "remediations",
+  "securityBaselines",
+  "endpointPrivilegeManagement",
+  "maintenanceWindows",
+  "windowsUpdates",
+  "cloudPki",
 ] as const;
 
 export type TaskCategory = (typeof TASK_CATEGORIES)[number];
@@ -270,7 +277,7 @@ export type CISCategoryId =
 /**
  * OpenIntuneBaseline platform IDs
  */
-export type OIBPlatformId = "WINDOWS" | "MACOS" | "BYOD" | "WINDOWS365";
+export type OIBPlatformId = "WINDOWS" | "MACOS" | "IOS" | "BYOD" | "WINDOWS365";
 
 /**
  * Selected baseline policies - can select by platform or individual policies
@@ -317,6 +324,13 @@ export interface CategorySelections {
   notification?: CategorySelection;
   baseline?: BaselineSelection;
   cisBaseline?: CategorySelection;
+  appleUpdates?: CategorySelection;
+  remediations?: CategorySelection;
+  securityBaselines?: CategorySelection;
+  endpointPrivilegeManagement?: CategorySelection;
+  maintenanceWindows?: CategorySelection;
+  windowsUpdates?: CategorySelection;
+  cloudPki?: CategorySelection;
 }
 
 export interface WizardState {

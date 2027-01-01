@@ -322,6 +322,7 @@ describe("Device Preparation marker", () => {
     const client = createClient({
       "/deviceManagement/windowsAutopilotDeploymentProfiles": [],
       "/deviceManagement/deviceEnrollmentConfigurations": [],
+      "/deviceManagement/depOnboardingSettings": [],
       "/deviceManagement/configurationPolicies?$select=id,name,description,technologies": [
         { id: "dp-id", name, description: "Created by an administrator", technologies: "enrollment" },
       ],
@@ -378,6 +379,7 @@ describe("Errors are failures, safety blocks are skips", () => {
       "/deviceManagement/windowsAutopilotDeploymentProfiles/ap-id": { id: "ap-id", displayName: name, description: MARKER },
       "/deviceManagement/windowsAutopilotDeploymentProfiles/ap-id/assignments": noAssignments,
       "/deviceManagement/deviceEnrollmentConfigurations": [],
+      "/deviceManagement/depOnboardingSettings": [],
       [DEVICE_PREPARATION_LIST]: [],
     });
     client.delete.mockRejectedValue(new Error("[403] Forbidden"));
@@ -394,6 +396,7 @@ describe("Errors are failures, safety blocks are skips", () => {
       "/deviceManagement/deviceEnrollmentConfigurations": [
         { id: "esp-id", displayName: name, description: MARKER, "@odata.type": "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration" },
       ],
+      "/deviceManagement/depOnboardingSettings": [],
       [DEVICE_PREPARATION_LIST]: [],
     });
 
@@ -548,6 +551,7 @@ describe("Preview deletes run the live checks with GET requests only", () => {
       "/deviceManagement/deviceEnrollmentConfigurations": [
         { id: "esp-id", displayName: name, description: "Manual", "@odata.type": "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration" },
       ],
+      "/deviceManagement/depOnboardingSettings": [],
       [DEVICE_PREPARATION_LIST]: [],
     });
 

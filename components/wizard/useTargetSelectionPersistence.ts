@@ -70,6 +70,13 @@ function buildCategorySelections({
       case "appProtection":
       case "enrollment":
       case "notification":
+      case "appleUpdates":
+      case "remediations":
+      case "securityBaselines":
+      case "endpointPrivilegeManagement":
+      case "maintenanceWindows":
+      case "windowsUpdates":
+      case "cloudPki":
         selections[target] = {
           selectedItems: Array.from(selectedItems[target] || []),
         };

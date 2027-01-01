@@ -26,6 +26,7 @@ const CATALOG_OUTPUT = "templates/generated/templateCatalog.json";
 const OIB_PLATFORM_NAMES = {
   WINDOWS: "Windows",
   MACOS: "macOS",
+  IOS: "iOS/iPadOS",
   BYOD: "BYOD (Bring Your Own Device)",
   WINDOWS365: "Windows 365 Cloud PC",
 };
@@ -179,9 +180,12 @@ function buildCisManifest(publicDir) {
   };
 }
 
+/** The JSON templates of a category. Bundled files (remediation scripts) are not listed. */
 function listCategoryPaths(publicDir, dest) {
   const folder = dest.replace(/^IntuneTemplates\//, "");
-  return listSyncedFiles(category(dest), publicDir).map((relativePath) => `${folder}/${relativePath}`);
+  return listSyncedFiles(category(dest), publicDir)
+    .filter((relativePath) => relativePath.endsWith(".json"))
+    .map((relativePath) => `${folder}/${relativePath}`);
 }
 
 /** Files that hold a list (groups, filters): path and number of items. */
@@ -205,6 +209,13 @@ function buildTemplateCatalog(publicDir, cisManifest) {
     appProtection: listCategoryPaths(publicDir, "IntuneTemplates/AppProtection"),
     enrollment: listCategoryPaths(publicDir, "IntuneTemplates/Enrollment"),
     notification: listCategoryPaths(publicDir, "IntuneTemplates/Notifications"),
+    appleUpdates: listCategoryPaths(publicDir, "IntuneTemplates/AppleUpdates"),
+    remediations: listCategoryPaths(publicDir, "IntuneTemplates/Remediations"),
+    securityBaselines: listCategoryPaths(publicDir, "IntuneTemplates/SecurityBaselines"),
+    endpointPrivilegeManagement: listCategoryPaths(publicDir, "IntuneTemplates/EndpointPrivilegeManagement"),
+    maintenanceWindows: listCategoryPaths(publicDir, "IntuneTemplates/MaintenanceWindows"),
+    windowsUpdates: listCategoryPaths(publicDir, "IntuneTemplates/WindowsUpdates"),
+    cloudPki: listCategoryPaths(publicDir, "IntuneTemplates/Certificates"),
     cisBaseline: {
       totalFiles: cisManifest.totalFiles,
       categories: cisManifest.categories.map(({ id, name, description, count }) => ({

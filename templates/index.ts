@@ -3,6 +3,10 @@
  */
 
 import oibManifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
+import {
+  ESP_USERLESS_DEVICE_NOTE,
+  MDE_BASELINE_ASSIGNMENT_WARNING,
+} from "./assignmentHelp";
 import type { CISCategoryId } from "@/types/hydration";
 import { DEVICE_FILTER_TEMPLATE_COUNT } from "./filterManifest";
 import templateCatalog from "./generated/templateCatalog.json";
@@ -36,7 +40,7 @@ export const TEMPLATE_METADATA = {
   },
   baseline: {
     displayName: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`,
+    description: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
     count: oibManifest.totalFiles,
     icon: "ShieldCheck",
   },
@@ -60,7 +64,7 @@ export const TEMPLATE_METADATA = {
   },
   enrollment: {
     displayName: "Enrollment Profiles",
-    description: "Windows Autopilot, ESP, and Device Preparation profiles",
+    description: `Windows Autopilot, ESP, Device Preparation, and Apple ADE profiles. ${ESP_USERLESS_DEVICE_NOTE}`,
     count: templateCatalog.enrollment.length,
     icon: "Download",
   },
@@ -82,6 +86,52 @@ export const TEMPLATE_METADATA = {
     count: templateCatalog.cisBaseline.totalFiles,
     icon: "ShieldAlert",
     hasSubcategories: true,
+  },
+  appleUpdates: {
+    displayName: "Apple Software Updates",
+    description: "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS",
+    count: templateCatalog.appleUpdates.length,
+    icon: "RefreshCw",
+  },
+  remediations: {
+    displayName: "Windows Remediations",
+    description: "Unassigned Windows detection and remediation script packages (device health scripts)",
+    count: templateCatalog.remediations.length,
+    icon: "Wrench",
+  },
+  securityBaselines: {
+    displayName: "Microsoft Security Baselines",
+    description:
+      `Unassigned Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) security baselines with Microsoft default values (Defender for Endpoint baseline requires a Defender for Endpoint license). ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
+    count: templateCatalog.securityBaselines.length,
+    icon: "ShieldCheck",
+  },
+  endpointPrivilegeManagement: {
+    displayName: "Endpoint Privilege Management",
+    description:
+      "Unassigned Windows EPM elevation settings (deny unmanaged elevations) and a user-confirmed elevation rule template (requires EPM add-on, Intune Suite, or Microsoft 365 E5)",
+    count: templateCatalog.endpointPrivilegeManagement.length,
+    icon: "Shield",
+  },
+  maintenanceWindows: {
+    displayName: "Windows Maintenance Windows",
+    description:
+      "Windows update maintenance window policies for OS and driver updates (requires Windows 11 24H2 with KB5077181 or later)",
+    count: templateCatalog.maintenanceWindows.length,
+    icon: "Clock",
+  },
+  windowsUpdates: {
+    displayName: "Windows Updates",
+    description: "Unassigned Windows feature update policies that pin Windows 11 25H2 or 26H2, and quality update policies (standard and hotpatch)",
+    count: templateCatalog.windowsUpdates.length,
+    icon: "RefreshCw",
+  },
+  cloudPki: {
+    displayName: "Cloud PKI Certificates",
+    description:
+      "Microsoft Cloud PKI root and issuing CA with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android (requires Cloud PKI license)",
+    count: templateCatalog.cloudPki.length,
+    icon: "ShieldCheck",
   },
 } as const;
 

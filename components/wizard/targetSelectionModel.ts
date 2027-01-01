@@ -90,6 +90,7 @@ export function getSelectedCISCategoryIds(
 export const PLATFORM_NAMES: Record<OIBPlatformId, string> = {
   WINDOWS: "Windows",
   MACOS: "macOS",
+  IOS: "iOS/iPadOS",
   BYOD: "BYOD (Bring Your Own Device)",
   WINDOWS365: "Windows 365 Cloud PC",
 };
@@ -105,10 +106,25 @@ export const OS_PLATFORM_FILTERS = [
 export type OSPlatformFilterId = typeof OS_PLATFORM_FILTERS[number]["id"];
 
 export const PLATFORM_CATEGORIES: Record<OSPlatformFilterId, TaskCategory[]> = {
-  windows: ["groups", "filters", "baseline", "compliance", "enrollment", "win32Apps", "conditionalAccess", "cisBaseline"],
-  macos: ["groups", "filters", "baseline", "compliance", "cisBaseline"],
-  ios: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline"],
-  android: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline"],
+  windows: [
+    "groups",
+    "filters",
+    "baseline",
+    "compliance",
+    "enrollment",
+    "win32Apps",
+    "conditionalAccess",
+    "cisBaseline",
+    "remediations",
+    "securityBaselines",
+    "endpointPrivilegeManagement",
+    "maintenanceWindows",
+    "windowsUpdates",
+    "cloudPki",
+  ],
+  macos: ["groups", "filters", "baseline", "compliance", "enrollment", "cisBaseline", "appleUpdates", "cloudPki"],
+  ios: ["groups", "filters", "baseline", "compliance", "enrollment", "appProtection", "cisBaseline", "appleUpdates", "cloudPki"],
+  android: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline", "cloudPki"],
   linux: ["groups", "filters", "compliance", "cisBaseline"],
 };
 
