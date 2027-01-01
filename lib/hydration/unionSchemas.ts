@@ -119,89 +119,66 @@ const SmokeItemBaseShape = {
     .nullable(),
   message: z.string().nullable(),
   id: z.string().nullable(),
+  attempts: z.number().int().min(1).optional(),
 };
 
 export const HydrationOutcomeSchema = z.discriminatedUnion("outcome", [
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("created"),
-      attempts: z.number().int().min(1).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("updated"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("deleted"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("would-create"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("would-delete"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("skipped-exists"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("skipped-gated"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("skipped-inuse"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("skipped-other"),
-    })
-    .strict(),
-  z
-    .object({
-      ...SmokeItemBaseShape,
-      outcome: z.literal("failed"),
-      attempts: z.number().int().min(1).optional(),
-    })
-    .strict(),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("created"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("updated"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("deleted"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("would-create"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("would-delete"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("skipped-exists"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("skipped-gated"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("skipped-inuse"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("skipped-other"),
+  }),
+  z.object({
+    ...SmokeItemBaseShape,
+    outcome: z.literal("failed"),
+  }),
 ]) satisfies z.ZodType<HydrationOutcome>;
 
-export const SmokeResultsV1Schema = z
-  .object({
-    schema: z.literal("smoke-results.v1"),
-    tool: z.enum(["module", "webapp"]),
-    toolVersion: z.string().nullable(),
-    toolSha: z.string().nullable(),
-    catalogSha: z.string().nullable(),
-    slice: z.enum(["core", "apps", "cis"]),
-    phase: z.enum(["create", "delete-plan", "delete"]),
-    mode: z.enum(["offline", "dry-run", "live"]),
-    prefix: z.string().min(1),
-    aborted: z.boolean(),
-    abortMessage: z.string().nullable(),
-    items: z.array(HydrationOutcomeSchema),
-  })
-  .strict() satisfies z.ZodType<SmokeResultsV1>;
+export const SmokeResultsV1Schema = z.object({
+  schema: z.literal("smoke-results.v1"),
+  tool: z.enum(["module", "webapp"]),
+  toolVersion: z.string().nullable(),
+  toolSha: z.string().nullable(),
+  catalogSha: z.string().nullable(),
+  slice: z.enum(["core", "apps", "cis"]),
+  phase: z.enum(["create", "delete-plan", "delete"]),
+  mode: z.enum(["offline", "dry-run", "live"]),
+  prefix: z.string().min(1),
+  aborted: z.boolean(),
+  abortMessage: z.string().nullable(),
+  items: z.array(HydrationOutcomeSchema),
+}) satisfies z.ZodType<SmokeResultsV1>;
 
 export function classifyHydrationOutcome(
   item: HydrationOutcome,
@@ -242,13 +219,13 @@ export const LookupResultSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("NotFound"),
-      queriedName: z.string().min(1),
+      queriedName: z.string().nullable(),
     })
     .strict(),
   z
     .object({
       kind: z.literal("Failed"),
-      queriedName: z.string().min(1),
+      queriedName: z.string().nullable(),
       message: z.string().min(1),
       httpStatus: z.number().int().optional(),
       errorCode: z.string().min(1).optional(),
@@ -294,14 +271,15 @@ export const DeleteDecisionSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("Skip"),
       reason: DeleteSkipReasonSchema,
-      message: z.string().min(1),
+      message: z.string(),
       matchesTemplateName: z.boolean(),
     })
     .strict(),
   z
     .object({
       kind: z.literal("VerificationFailed"),
-      message: z.string().min(1),
+      message: z.string(),
+      matchesTemplateName: z.boolean(),
       httpStatus: z.number().int().optional(),
       errorCode: z.string().min(1).optional(),
     })

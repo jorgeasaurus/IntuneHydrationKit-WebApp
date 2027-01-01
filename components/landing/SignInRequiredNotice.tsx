@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 
 const SIGN_IN_REQUIRED_QUERY = new URLSearchParams(SIGN_IN_REQUIRED_PATH.split("?")[1] ?? "");
 const [SIGN_IN_PARAM, SIGN_IN_REQUIRED_VALUE] = [...SIGN_IN_REQUIRED_QUERY.entries()][0] ?? [
-  "signInRequired",
-  "1",
+  "signin",
+  "required",
 ];
 
 interface SignInRequiredNoticeProps {

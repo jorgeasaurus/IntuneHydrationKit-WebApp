@@ -87,12 +87,12 @@ export interface SmokeItemBase {
   subCode: string | null;
   message: string | null;
   id: string | null;
+  attempts?: number;
 }
 
 export type HydrationOutcome =
   | (SmokeItemBase & {
       outcome: "created";
-      attempts?: number;
     })
   | (SmokeItemBase & {
       outcome: "updated";
@@ -120,7 +120,6 @@ export type HydrationOutcome =
     })
   | (SmokeItemBase & {
       outcome: "failed";
-      attempts?: number;
     });
 
 export interface SmokeResultsV1 {
@@ -163,11 +162,11 @@ export type LookupResult<T = undefined> =
   | LookupFound<T>
   | {
       kind: "NotFound";
-      queriedName: string;
+      queriedName: string | null;
     }
   | {
       kind: "Failed";
-      queriedName: string;
+      queriedName: string | null;
       message: string;
       httpStatus?: number;
       errorCode?: string;
@@ -197,6 +196,7 @@ export type DeleteDecision =
   | {
       kind: "VerificationFailed";
       message: string;
+      matchesTemplateName: boolean;
       httpStatus?: number;
       errorCode?: string;
     };

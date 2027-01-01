@@ -17,6 +17,8 @@ import {
   describeAuthSession,
   summarizeDeleteDecision,
 } from "@/lib/hydration/unionSchemas";
+import { buildSmokeResults } from "@/scripts/smoke/results";
+import type { HydrationTask } from "@/types/hydration";
 
 function makeBaseSmokeItem() {
   return {
@@ -162,7 +164,7 @@ describe("cross-repo discriminated unions & CSP-safe Zod 4 schemas", () => {
       ).toBe(3);
     });
 
-    it("rejects attempts: null, attempts: 0, attempts on non-create/fail variants, and extra noise keys", () => {
+    it("rejects attempts: null, attempts: 0, invalid subCode, and invalid outcomes while allowing smoke-results.schema.json optional fields", () => {
       expect(
         HydrationOutcomeSchema.safeParse({
           ...makeBaseSmokeItem(),
@@ -182,29 +184,28 @@ describe("cross-repo discriminated unions & CSP-safe Zod 4 schemas", () => {
       expect(
         HydrationOutcomeSchema.safeParse({
           ...makeBaseSmokeItem(),
-          outcome: "deleted",
-          attempts: 1,
-        }).success,
-      ).toBe(false);
-
-      expect(
-        HydrationOutcomeSchema.safeParse({
-          ...makeBaseSmokeItem(),
-          outcome: "created",
-          Kind: "Created",
-        }).success,
-      ).toBe(false);
-
-      expect(
-        HydrationOutcomeSchema.safeParse({
-          ...makeBaseSmokeItem(),
           outcome: "failed",
           subCode: "not-digits",
         }).success,
       ).toBe(false);
+
+      expect(
+        HydrationOutcomeSchema.safeParse({
+          ...makeBaseSmokeItem(),
+          outcome: "not-a-valid-outcome",
+        }).success,
+      ).toBe(false);
+
+      // smoke-results.schema.json allows optional positive-int attempts on any item
+      const withOptionalAttempts = HydrationOutcomeSchema.parse({
+        ...makeBaseSmokeItem(),
+        outcome: "updated",
+        attempts: 1,
+      });
+      expect(withOptionalAttempts.attempts).toBe(1);
     });
 
-    it("validates a complete smoke-results.v1 envelope strictly", () => {
+    it("validates a complete smoke-results.v1 envelope and real buildSmokeResults() output", () => {
       const envelope = {
         schema: "smoke-results.v1",
         tool: "webapp",
@@ -232,12 +233,82 @@ describe("cross-repo discriminated unions & CSP-safe Zod 4 schemas", () => {
       const parsed = SmokeResultsV1Schema.parse(envelope);
       expect(parsed.items).toHaveLength(2);
 
+      // Matches smoke-results.schema.json (no additionalProperties: false)
       expect(
         SmokeResultsV1Schema.safeParse({
           ...envelope,
           extraField: true,
         }).success,
+      ).toBe(true);
+
+      // Rejects invalid schema version
+      expect(
+        SmokeResultsV1Schema.safeParse({
+          ...envelope,
+          schema: "smoke-results.v2",
+        }).success,
       ).toBe(false);
+
+      // Real buildSmokeResults() output must validate cleanly against SmokeResultsV1Schema
+      const tasks: HydrationTask[] = [
+        {
+          id: "t-1",
+          category: "groups",
+          operation: "create",
+          itemName: "[smokeweb] All Windows",
+          status: "success",
+          createdObject: { id: "grp-1" },
+        },
+        {
+          id: "t-2",
+          category: "win32Apps",
+          operation: "create",
+          itemName: "7-Zip - [smokeweb]",
+          status: "success",
+          attempts: 2,
+          createdObject: { id: "app-1" },
+        },
+        {
+          id: "t-3",
+          category: "conditionalAccess",
+          operation: "create",
+          itemName: "[smokeweb] Block Legacy Auth",
+          status: "failed",
+          error: "[400] 1267: Agent license required",
+          errorStatus: 400,
+          errorCode: "BadRequest",
+        },
+      ];
+      const built = buildSmokeResults(
+        {
+          slice: "core",
+          phase: "create",
+          mode: "live",
+          prefix: "[smokeweb] ",
+          toolSha: "a6d0309",
+        },
+        tasks,
+        false,
+        [
+          {
+            id: "grp-1",
+            rawName: "[smokeweb] All Windows",
+            collection: "/groups",
+            url: "https://graph.microsoft.com/v1.0/groups/grp-1",
+          },
+          {
+            id: "app-1",
+            rawName: "7-Zip - [smokeweb]",
+            collection: "/deviceAppManagement/mobileApps",
+            url: "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/app-1",
+          },
+        ],
+      );
+      const parsedBuilt = SmokeResultsV1Schema.parse(built);
+      expect(parsedBuilt.items).toHaveLength(3);
+      expect(parsedBuilt.items[0]?.outcome).toBe("created");
+      expect(parsedBuilt.items[1]?.attempts).toBe(2);
+      expect(parsedBuilt.items[2]?.subCode).toBe("1267");
     });
   });
 
@@ -280,6 +351,21 @@ describe("cross-repo discriminated unions & CSP-safe Zod 4 schemas", () => {
       expect(
         LookupResultSchema.safeParse({
           kind: "NotFound",
+          queriedName: null,
+        }).success,
+      ).toBe(true);
+
+      expect(
+        LookupResultSchema.safeParse({
+          kind: "Failed",
+          queriedName: "",
+          message: "Graph 503",
+        }).success,
+      ).toBe(true);
+
+      expect(
+        LookupResultSchema.safeParse({
+          kind: "NotFound",
           queriedName: "[IHD] All Windows",
           id: "should-not-exist",
         }).success,
@@ -308,6 +394,7 @@ describe("cross-repo discriminated unions & CSP-safe Zod 4 schemas", () => {
       const failed: DeleteDecision = DeleteDecisionSchema.parse({
         kind: "VerificationFailed",
         message: "Graph 503",
+        matchesTemplateName: true,
         httpStatus: 503,
         errorCode: "ServiceUnavailable",
       });
@@ -320,6 +407,32 @@ describe("cross-repo discriminated unions & CSP-safe Zod 4 schemas", () => {
         "SKIP(NotHydrationKitObject): not created by Intune Hydration Kit",
       );
       expect(summarizeDeleteDecision(failed)).toBe("FAIL(503): Graph 503");
+
+      // Matches PS New-HydrationDeleteDecision: empty message allowed on Skip / VerificationFailed
+      expect(
+        DeleteDecisionSchema.safeParse({
+          kind: "Skip",
+          reason: "TemplateNameNotInScope",
+          message: "",
+          matchesTemplateName: false,
+        }).success,
+      ).toBe(true);
+
+      expect(
+        DeleteDecisionSchema.safeParse({
+          kind: "VerificationFailed",
+          message: "",
+          matchesTemplateName: true,
+        }).success,
+      ).toBe(true);
+
+      // Missing matchesTemplateName on VerificationFailed is rejected
+      expect(
+        DeleteDecisionSchema.safeParse({
+          kind: "VerificationFailed",
+          message: "Graph 503",
+        }).success,
+      ).toBe(false);
 
       expect(
         DeleteDecisionSchema.safeParse({
