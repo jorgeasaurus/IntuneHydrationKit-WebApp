@@ -101,7 +101,7 @@ const CATEGORY_METADATA: Record<
 > = {
   groups: {
     label: "Groups",
-    description: "Dynamic and assigned Entra groups used for targeting and organization.",
+    description: "Dynamic and static Entra groups used for targeting and organization.",
   },
   filters: {
     label: "Device Filters",
@@ -131,11 +131,11 @@ const CATEGORY_METADATA: Record<
   },
   notification: {
     label: "Notifications",
-    description: "Notification templates used by compliance and remediation workflows.",
+    description: "Compliance notification message templates, imported unattached so you can review the text before assigning them.",
   },
   baseline: {
     label: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
+    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, BYOD, and Windows 365 policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
   },
   cisBaseline: {
     label: "CIS Baselines",
@@ -179,14 +179,14 @@ const CATEGORY_METADATA: Record<
     description:
       "Windows feature update policies that hold devices on a Windows 11 version until an administrator changes them, and Windows quality update policies (standard and hotpatch), created unassigned. " +
       "Hotpatch needs Windows 11 Enterprise 24H2 or later with virtualization-based security (VBS) running. " +
-      "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3).",
+      "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5/F3, Education A3/A5, Windows VDA, Microsoft 365 Business Premium, Microsoft 365 E3/E5/F3/A3/A5, or Windows 365 Enterprise).",
   },
   cloudPki: {
     label: "Cloud PKI Certificates",
     description:
       "Microsoft Cloud PKI root and issuing certification authorities with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android Enterprise fully managed. " +
       "CA and trusted certificate references are resolved at runtime with no stored private keys or secrets. " +
-      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on or Microsoft 365 E5).",
+      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on, Microsoft Intune Suite, or Microsoft 365 E5).",
   },
 };
 
