@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { executeTasks } from "@/lib/hydration/engine";
-import { executeSecurityBaselineTask } from "@/lib/hydration/taskExecutors/securityBaselineTask";
+import { executeSettingsCatalogCategoryTask } from "@/lib/hydration/taskExecutors/settingsCatalogCategoryTask";
 import { buildTaskQueueAsync } from "@/lib/hydration/taskQueue";
 import { findTemplatePlaceholders } from "@/lib/hydration/templatePlaceholders";
 import {
@@ -184,7 +184,7 @@ describe("executeSecurityBaselineTask (create)", () => {
     const client = createClient();
     const context = createContext(client);
 
-    const result = await executeSecurityBaselineTask(createTask(template), context);
+    const result = await executeSettingsCatalogCategoryTask(createTask(template), context);
 
     expect(result).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
     expect(client.post).toHaveBeenCalledTimes(1);
@@ -240,7 +240,7 @@ describe("executeSecurityBaselineTask (create)", () => {
     const template = findLoaded(templates, M365_NAME);
     const client = createClient();
 
-    const result = await executeSecurityBaselineTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template),
       createContext(client, { cachedSettingsCatalogPolicies: [{ id: "old", name: template.name, description: "" }] })
     );
@@ -259,7 +259,7 @@ describe("executeSecurityBaselineTask (create)", () => {
       status: "pending",
     };
 
-    const result = await executeSecurityBaselineTask(task, createContext(client));
+    const result = await executeSettingsCatalogCategoryTask(task, createContext(client));
 
     expect(result).toMatchObject({ success: false, skipped: false, error: "Template not found" });
     expect(client.post).not.toHaveBeenCalled();
@@ -269,7 +269,7 @@ describe("executeSecurityBaselineTask (create)", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeSecurityBaselineTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, M365_NAME)),
       createContext(client, { cachedSettingsCatalogPolicies: undefined })
     );
@@ -366,7 +366,7 @@ describe("Microsoft Defender for Endpoint license gating", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeSecurityBaselineTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, MDE_NAME)),
       createContext(client, { hasDefenderForEndpointLicense: false })
     );
@@ -398,7 +398,7 @@ describe("executeSecurityBaselineTask (delete)", () => {
     const tenantPolicy = { id: "sb-1", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeSecurityBaselineTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, {
         operationMode: "delete",
@@ -417,7 +417,7 @@ describe("executeSecurityBaselineTask (delete)", () => {
     const tenantPolicy = { id: "sb-2", name: template.name, description: "Created by an admin" };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeSecurityBaselineTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
@@ -432,7 +432,7 @@ describe("executeSecurityBaselineTask (delete)", () => {
     const tenantPolicy = { id: "sb-3", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy, [{ id: "assignment" }]);
 
-    const result = await executeSecurityBaselineTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );

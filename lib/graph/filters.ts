@@ -15,11 +15,38 @@ export async function getAllFilters(client: GraphClient): Promise<DeviceFilter[]
   );
 }
 
-/** Return a copy of the device filter with the hydration marker in its description. */
-export function buildFilterCreateBody(filter: DeviceFilter): DeviceFilter {
+export interface FilterCreateInput {
+  "@odata.type"?: string;
+  displayName?: string;
+  description?: string;
+  platform?: DeviceFilter["platform"];
+  rule?: string;
+}
+
+/**
+ * Canonical create body builder for a device filter template or DeviceFilter.
+ * Always ensures the hydration marker is present in the description.
+ */
+export function buildFilterCreateBody(
+  template: DeviceFilter | FilterCreateInput | Record<string, unknown>
+): DeviceFilter {
+  if (
+    "@odata.type" in template &&
+    template["@odata.type"] === "#microsoft.graph.deviceAndAppManagementAssignmentFilter"
+  ) {
+    const filter = template as DeviceFilter;
+    return {
+      ...filter,
+      description: addHydrationMarker(filter.description),
+    };
+  }
+  const input = template as FilterCreateInput;
   return {
-    ...filter,
-    description: addHydrationMarker(filter.description),
+    "@odata.type": "#microsoft.graph.deviceAndAppManagementAssignmentFilter",
+    displayName: typeof input.displayName === "string" ? input.displayName : "",
+    description: addHydrationMarker(typeof input.description === "string" ? input.description : undefined),
+    platform: input.platform as DeviceFilter["platform"],
+    rule: typeof input.rule === "string" ? input.rule : "",
   };
 }
 

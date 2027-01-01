@@ -19,7 +19,7 @@ const PLAIN_SPACE_MARKER_PATTERN = /`[^`]*(?<! -)[ \t]+\$\{HYDRATION_MARKER\}/;
 const KNOWN_SPACE_SEPARATOR_ALLOWLIST: Readonly<Record<string, string>> = {
   "lib/graph/enrollment.ts:39":
     "Graph rejects hyphens in Autopilot deployment profile descriptions, see assertNoHyphen",
-  "lib/templates/loader.ts:281":
+  "lib/templates/loader.ts:282":
     "Graph rejects hyphens in Autopilot deployment profile descriptions, see assertNoHyphen",
 };
 

@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { executeTasks } from "@/lib/hydration/engine";
 import {
-  executeEndpointPrivilegeManagementTask,
-  findEndpointPrivilegeManagementTemplate,
-} from "@/lib/hydration/taskExecutors/endpointPrivilegeManagementTask";
+  executeSettingsCatalogCategoryTask,
+  findSettingsCatalogCategoryTemplate,
+} from "@/lib/hydration/taskExecutors/settingsCatalogCategoryTask";
 import { buildTaskQueueAsync } from "@/lib/hydration/taskQueue";
 import { findTemplatePlaceholders } from "@/lib/hydration/templatePlaceholders";
 import { LICENSE_SKIP_REASONS, getLicenseSkipReason } from "@/lib/hydration/utils";
@@ -213,7 +213,7 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
     const client = createClient();
     const context = createContext(client);
 
-    const result = await executeEndpointPrivilegeManagementTask(createTask(template), context);
+    const result = await executeSettingsCatalogCategoryTask(createTask(template), context);
 
     expect(result).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
     expect(client.post).toHaveBeenCalledTimes(1);
@@ -246,7 +246,7 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
       const template = findLoaded(templates, "Rules");
       const client = createClient();
 
-      const result = await executeEndpointPrivilegeManagementTask(
+      const result = await executeSettingsCatalogCategoryTask(
         createTask(template),
         createContext(client, { isPreview })
       );
@@ -272,7 +272,7 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
     cacheTemplates("endpointPrivilegeManagement", [customized]);
     const client = createClient();
 
-    const result = await executeEndpointPrivilegeManagementTask(createTask(customized), createContext(client));
+    const result = await executeSettingsCatalogCategoryTask(createTask(customized), createContext(client));
 
     expect(result).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
     expect(client.post).toHaveBeenCalledTimes(1);
@@ -331,7 +331,7 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
     const template = findLoaded(templates, "Settings");
     const client = createClient();
 
-    const result = await executeEndpointPrivilegeManagementTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template),
       createContext(client, { cachedSettingsCatalogPolicies: [{ id: "old", name: template.name, description: "" }] })
     );
@@ -350,7 +350,7 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
       status: "pending",
     };
 
-    const result = await executeEndpointPrivilegeManagementTask(task, createContext(client));
+    const result = await executeSettingsCatalogCategoryTask(task, createContext(client));
 
     expect(result).toMatchObject({ success: false, skipped: false, error: "Template not found" });
     expect(client.post).not.toHaveBeenCalled();
@@ -360,7 +360,7 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeEndpointPrivilegeManagementTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, "Settings")),
       createContext(client, { cachedSettingsCatalogPolicies: undefined })
     );
@@ -374,13 +374,13 @@ describe("executeEndpointPrivilegeManagementTask (create)", () => {
     const template = findLoaded(templates, "Rules");
 
     expect(
-      findEndpointPrivilegeManagementTemplate({
+      findSettingsCatalogCategoryTemplate("endpointPrivilegeManagement", {
         ...createTask(template),
         itemName: "other",
         templatePath: template._endpointPrivilegeManagementFilePath,
       })
     ).toBe(template);
-    expect(findEndpointPrivilegeManagementTemplate(createTask(template))).toBe(template);
+    expect(findSettingsCatalogCategoryTemplate("endpointPrivilegeManagement", createTask(template))).toBe(template);
   });
 });
 
@@ -443,7 +443,7 @@ describe("Endpoint Privilege Management license gating", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeEndpointPrivilegeManagementTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, "Settings")),
       createContext(client, { hasEndpointPrivilegeManagementLicense: false })
     );
@@ -475,7 +475,7 @@ describe("executeEndpointPrivilegeManagementTask (delete)", () => {
     const tenantPolicy = { id: "epm-1", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeEndpointPrivilegeManagementTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, {
         operationMode: "delete",
@@ -494,7 +494,7 @@ describe("executeEndpointPrivilegeManagementTask (delete)", () => {
     const tenantPolicy = { id: "epm-2", name: template.name, description: "Created by an admin" };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeEndpointPrivilegeManagementTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
@@ -509,7 +509,7 @@ describe("executeEndpointPrivilegeManagementTask (delete)", () => {
     const tenantPolicy = { id: "epm-3", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy, [{ id: "assignment" }]);
 
-    const result = await executeEndpointPrivilegeManagementTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );

@@ -21,12 +21,50 @@ function getMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Return a copy of the group with the hydration marker in its description. */
-export function buildGroupCreateBody(group: DeviceGroup): DeviceGroup {
-  return {
-    ...group,
-    description: normalizeHydrationMarkerSeparator(group.description),
+export interface GroupCreateInput {
+  "@odata.type"?: string;
+  displayName?: string;
+  description?: string;
+  membershipRule?: string;
+  isStaticGroup?: boolean;
+}
+
+/**
+ * Canonical create body builder for a group template or DeviceGroup.
+ * A template without a membership rule is a static group. Always ensures the
+ * hydration marker is present with the canonical " - " separator.
+ */
+export function buildGroupCreateBody(
+  template: DeviceGroup | GroupCreateInput | Record<string, unknown>
+): DeviceGroup {
+  if ("@odata.type" in template && template["@odata.type"] === "#microsoft.graph.group") {
+    const group = template as DeviceGroup;
+    return {
+      ...group,
+      description: normalizeHydrationMarkerSeparator(group.description),
+    };
+  }
+  const input = template as GroupCreateInput;
+  const displayName = typeof input.displayName === "string" ? input.displayName : "";
+  const rawDescription = typeof input.description === "string" ? input.description : "";
+  const membershipRule = typeof input.membershipRule === "string" ? input.membershipRule : undefined;
+  const isStaticGroup = input.isStaticGroup === true || !membershipRule;
+  const base = {
+    "@odata.type": "#microsoft.graph.group" as const,
+    displayName,
+    description: normalizeHydrationMarkerSeparator(rawDescription),
+    mailEnabled: false,
+    mailNickname: displayName.replace(/[^a-zA-Z0-9]/g, ""),
+    securityEnabled: true,
   };
+  return isStaticGroup
+    ? { ...base, groupTypes: [] }
+    : {
+        ...base,
+        groupTypes: ["DynamicMembership"],
+        membershipRule,
+        membershipRuleProcessingState: "On",
+      };
 }
 /** Graph can answer 404 for a group that it created a moment ago, so 404 is retried with the default rule. */
 function isOwnerAddRetryable(error: unknown): boolean {

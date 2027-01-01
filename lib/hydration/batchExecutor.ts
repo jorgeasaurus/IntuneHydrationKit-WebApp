@@ -1,7 +1,15 @@
 /* oxlint-disable react-doctor/async-await-in-loop -- batch execution loops preserve retry, pause, cancellation, and cooldown semantics. */
 /**
  * Batch Executor for Hydration Tasks
- * Executes CREATE operations using Microsoft Graph $batch endpoint
+ * Executes CREATE operations using Microsoft Graph $batch endpoint.
+ *
+ * Stage architecture:
+ * 1. Task preparation (`prepareTaskForBatch` + `POLICY_TYPE_SPECS` + canonical group/filter builders)
+ * 2. Chunk dispatch & response classification (`executeBatchChunk`, `processBatchResponses`)
+ * 3. Outer & inner retry/verification scheduling (`handleOuterBatchFailure`, `scheduleBatchRetryAndVerification`)
+ * 4. Unknown-outcome recovery (`resolveUnknownCreateOutcomes`)
+ * 5. Adaptive throttling (`createAdaptiveThrottleState`, `updateAdaptiveThrottleState`)
+ * 6. Cache updates (`updateCacheAfterCreate`)
  */
 
 import {
@@ -26,7 +34,7 @@ import {
 } from "@/lib/utils/retry";
 import { getBatchConfig } from "@/lib/config/batchConfig";
 import { HydrationTask, BatchProgress, TaskCategory } from "@/types/hydration";
-import { ExecutionContext, ExecutionResult, CISPolicyType, TenantCacheKey } from "./types";
+import { ExecutionContext, ExecutionResult, CISPolicyType } from "./types";
 import { detectCISPolicyType } from "./policyDetection";
 import { findBaselineMatch, recordBaselineMatch } from "./baselineEvidence";
 import {
@@ -34,7 +42,12 @@ import {
   formatUnfilledPlaceholdersSkipReason,
   resolveOIBOrganizationId,
 } from "./templatePlaceholders";
-import { buildGroupCreateBody, findExistingFilter, findExistingGroup } from "./existingObjects";
+import {
+  buildFilterCreateBody,
+  buildGroupCreateBody,
+  findExistingFilter,
+  findExistingGroup,
+} from "./existingObjects";
 import { getExistingSkipReason } from "./updateResolver";
 import {
   emitStatus,
@@ -49,16 +62,13 @@ import {
   getLicenseSkipReason,
   getOIBPolicyType,
 } from "./utils";
-import { addHydrationMarker, isStrictPrefix, normalizeHydrationMarkerSeparator } from "@/lib/utils/hydrationMarker";
+import { isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import {
-  buildCISDeviceConfigurationPayload,
-  buildCISGroupPolicyConfigurationPayload,
-  buildCISSecurityIntentPayload,
-  buildDeviceConfigurationPayload,
-  buildDriverUpdateProfilePayload,
-  buildSettingsCatalogPayload,
-  buildV2CompliancePayload,
-} from "./policyCreators";
+  POLICY_TYPE_SPECS,
+  getPolicyCacheEntries,
+  getPolicyEntryName,
+  getPolicyTypeSpecByEndpoint,
+} from "./policyTypeSpecs";
 import {
   getCachedTemplates,
   GroupTemplate,
@@ -84,9 +94,11 @@ import { getGraphErrorInfo, setTaskGraphError, type GraphErrorInfo } from "./gra
 import { recordCreatedObject } from "./createdObject";
 import { getTaskCategoryLabel } from "./categoryLabels";
 
-/**
- * Task prepared for batch execution
- */
+const MIN_ADAPTIVE_BATCH_SIZE = 2;
+const MAX_ADAPTIVE_DELAY_MS = 30_000;
+const GROUPS_ENDPOINT = "/groups";
+const FILTERS_ENDPOINT = "/deviceManagement/assignmentFilters";
+
 interface PreparedBatchTask {
   task: HydrationTask;
   request: BatchRequest;
@@ -94,67 +106,58 @@ interface PreparedBatchTask {
   warning?: string;
 }
 
-/**
- * Result of preparing a task for batch execution
- */
 type BatchPrepareResult =
   | { type: "batch"; data: PreparedBatchTask }
   | { type: "skip"; reason: string; skipKind: "noOp" | "blocked" }
   | { type: "sequential" };
 
-/**
- * Endpoint mapping for each task category
- */
-const CATEGORY_ENDPOINTS = {
-  groups: "/groups",
-  filters: "/deviceManagement/assignmentFilters",
-  compliance: "/deviceManagement/deviceCompliancePolicies",
-  conditionalAccess: CONDITIONAL_ACCESS_POLICIES_ENDPOINT,
-  settingsCatalog: "/deviceManagement/configurationPolicies",
-  deviceConfiguration: "/deviceManagement/deviceConfigurations",
-  groupPolicyConfiguration: "/deviceManagement/groupPolicyConfigurations",
-  securityIntent: "/deviceManagement/intents",
-  driverUpdate: "/deviceManagement/windowsDriverUpdateProfiles",
-  v2Compliance: "/deviceManagement/compliancePolicies",
-} as const;
-
-
-/**
- * Build result type for request body builders
- */
 type BuildBodyResult =
   | { type: "body"; body: Record<string, unknown>; apiVersion?: ApiVersion; endpoint?: string }
   | { type: "skip"; reason: string }
   | { type: "error"; reason: string };
 
-/**
- * Build request body for a group task
- */
+interface BaselineRequestResult {
+  body: Record<string, unknown>;
+  endpoint: string;
+  policyType: CISPolicyType;
+  warning?: string;
+}
+
+interface BaselineSkipResult {
+  skip: true;
+  reason: string;
+  skipKind?: "noOp" | "blocked";
+}
+
+type BaselineBuildResult = BaselineRequestResult | BaselineSkipResult | null;
+
+/** A create request whose outcome is not known, with the error that it got. */
+interface UnknownCreateOutcome {
+  item: PreparedBatchTask;
+  error: unknown;
+}
+
+interface AdaptiveThrottleState {
+  currentBatchDelay: number;
+  currentBatchSize: number;
+  consecutiveUnthrottledBatches: number;
+  readonly initialBatchSize: number;
+  readonly defaultBatchDelay: number;
+}
+
 function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): BuildBodyResult {
-  let template: GroupTemplate | DeviceGroup | undefined;
   const cachedGroups = getCachedTemplates("groups");
-
-  console.log(`[BatchExecutor:groups] Building body for "${task.itemName}"`);
-  console.log(`[BatchExecutor:groups] Cached groups available: ${cachedGroups ? (cachedGroups as unknown[]).length : 0}`);
-
-  if (cachedGroups && Array.isArray(cachedGroups)) {
-    template = (cachedGroups as GroupTemplate[]).find((g) => g.displayName === task.itemName);
-    if (template) {
-      console.log(`[BatchExecutor:groups] Found template in cache for "${task.itemName}"`);
-    }
-  }
+  const template: GroupTemplate | DeviceGroup | undefined = Array.isArray(cachedGroups)
+    ? (cachedGroups as GroupTemplate[]).find((group) => group.displayName === task.itemName)
+    : undefined;
 
   if (!template) {
     console.log(`[BatchExecutor:groups] ✗ No template found for "${task.itemName}"`);
     return { type: "error", reason: "Template not found" };
   }
-
-  // Check if already exists in cache - match with or without [IHD] prefix.
-  // Without a loaded cache, the sequential executor fails the task with the prefetch error.
   if (!context.cachedIntuneGroups) return { type: "error", reason: "Group cache is not loaded" };
-  console.log(`[BatchExecutor:groups] Checking existence in ${context.cachedIntuneGroups.length} cached groups`);
-  const existingGroup = findExistingGroup(context.cachedIntuneGroups, template.displayName);
-  if (existingGroup) {
+
+  if (findExistingGroup(context.cachedIntuneGroups, template.displayName)) {
     console.log(`[BatchExecutor:groups] ✗ Group already exists: "${task.itemName}"`);
     return { type: "skip", reason: "Group already exists" };
   }
@@ -165,77 +168,33 @@ function buildGroupRequestBody(task: HydrationTask, context: ExecutionContext): 
   }
 
   console.log(`[BatchExecutor:groups] ✓ Will create group: "${task.itemName}"`);
-
-  const groupBody = buildGroupCreateBody(template);
-  return {
-    type: "body",
-    body: {
-      ...groupBody,
-      description: normalizeHydrationMarkerSeparator(groupBody.description),
-    },
-  };
+  return { type: "body", body: { ...buildGroupCreateBody(template) } };
 }
 
-/**
- * Build request body for a filter task
- */
 function buildFilterRequestBody(task: HydrationTask, context: ExecutionContext): BuildBodyResult {
-  let template: FilterTemplate | DeviceFilter | undefined;
   const cachedFilterTemplates = getCachedTemplates("filters");
-
-  if (cachedFilterTemplates && Array.isArray(cachedFilterTemplates)) {
-    template = (cachedFilterTemplates as FilterTemplate[]).find((f) => f.displayName === task.itemName);
-  }
+  const template: FilterTemplate | DeviceFilter | undefined = Array.isArray(cachedFilterTemplates)
+    ? (cachedFilterTemplates as FilterTemplate[]).find((filter) => filter.displayName === task.itemName)
+    : undefined;
 
   if (!template) return { type: "error", reason: "Template not found" };
-
-  // Check if already exists in cache.
-  // Without a loaded cache, the sequential executor fails the task with the prefetch error.
   if (!context.cachedFilters) return { type: "error", reason: "Filter cache is not loaded" };
-  const existingFilter = findExistingFilter(context.cachedFilters, template.displayName);
-  if (existingFilter) return { type: "skip", reason: "Filter already exists" };
-
-  // Build full filter template
-  if (!("@odata.type" in template)) {
-    const simpleTemplate = template as FilterTemplate;
-    return {
-      type: "body",
-      body: {
-        "@odata.type": "#microsoft.graph.deviceAndAppManagementAssignmentFilter",
-        displayName: simpleTemplate.displayName,
-        description: addHydrationMarker(simpleTemplate.description),
-        platform: simpleTemplate.platform,
-        rule: simpleTemplate.rule,
-      },
-    };
+  if (findExistingFilter(context.cachedFilters, template.displayName)) {
+    return { type: "skip", reason: "Filter already exists" };
   }
 
-  const fullTemplate = template as DeviceFilter;
-  return {
-    type: "body",
-    body: {
-      ...fullTemplate,
-      description: addHydrationMarker(fullTemplate.description),
-    },
-  };
+  return { type: "body", body: { ...buildFilterCreateBody(template) } };
 }
 
-
-/**
- * Build request body for a conditional access task
- */
 function buildConditionalAccessRequestBody(task: HydrationTask): BuildBodyResult {
   const cachedPolicies = getCachedTemplates("conditionalAccess");
-  let template: ConditionalAccessTemplate | { displayName: string; [key: string]: unknown } | undefined;
-
-  if (cachedPolicies && Array.isArray(cachedPolicies)) {
-    template = (cachedPolicies as ConditionalAccessTemplate[]).find((p) => p.displayName === task.itemName);
-  }
+  const template = Array.isArray(cachedPolicies)
+    ? (cachedPolicies as ConditionalAccessTemplate[]).find((policy) => policy.displayName === task.itemName)
+    : undefined;
 
   if (!template) return { type: "error", reason: "Template not found" };
 
-  // CA policies must be created in disabled state
-  const plan = buildConditionalAccessCreatePlan(template as Record<string, unknown>);
+  const plan = buildConditionalAccessCreatePlan({ ...template });
   return {
     type: "body",
     body: plan.payload,
@@ -244,63 +203,36 @@ function buildConditionalAccessRequestBody(task: HydrationTask): BuildBodyResult
   };
 }
 
-/**
- * Result of building a baseline/CIS request body
- */
-interface BaselineRequestResult {
-  body: Record<string, unknown>;
-  endpoint: string;
-  policyType: CISPolicyType;
-  warning?: string;
-}
-
-/** Returned when a policy should be skipped (already exists or requires customization) */
-interface BaselineSkipResult {
-  skip: true;
-  reason: string;
-  skipKind?: "noOp" | "blocked";
-}
-
-type BaselineBuildResult = BaselineRequestResult | BaselineSkipResult | null;
-
-/**
- * Build request body for a baseline task (OpenIntuneBaseline)
- * Returns BaselineRequestResult on success, BaselineSkipResult if policy exists, null if template not found/unsupported
- */
 async function buildBaselineRequestBody(
   task: HydrationTask,
   context: ExecutionContext
 ): Promise<BaselineBuildResult> {
-  let template = findBaselineTemplate(task, context);
-  if (!template) {
+  const found = findBaselineTemplate(task, context);
+  if (!found) {
     console.log(`[BatchExecutor:baseline] ✗ No template found for "${task.itemName}"`);
     return null;
   }
 
-  template = resolveOIBOrganizationId(template, context.tenantId);
-
+  const template = resolveOIBOrganizationId(found, context.tenantId);
   const policyName = (template.name || template.displayName) as string;
+  const policyType =
+    getOIBPolicyType(template) ?? detectCISPolicyType(template as Record<string, unknown>);
+  console.log(
+    `[BatchExecutor] OIB policy "${policyName}" type: ${template._oibPolicyType || "(none)"} -> ${policyType}`
+  );
 
-  // Use _oibPolicyType from the manifest, fall back to detection for unknown folders
-  const policyType = getOIBPolicyType(template) ?? detectCISPolicyType(template as Record<string, unknown>);
-  console.log(`[BatchExecutor] OIB policy "${policyName}" type: ${template._oibPolicyType || "(none)"} -> ${policyType}`);
-
-  // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
-  // DriverUpdateProfiles, and V2Compliance.
-  // App Protection baselines need the dedicated sequential create path.
-  if (policyType === "V1Compliance" || policyType === "AppProtection") {
+  if (policyType === "AppProtection" || !POLICY_TYPE_SPECS[policyType].batchableInOib) {
     console.log(`[BatchExecutor] Skipping "${policyName}" - unsupported type for batching: ${policyType}`);
     return null;
   }
 
-  // Check if policy already exists in the prefetched tenant cache
-  const exists = await policyExistsInCache(policyType as PolicyExistsPolicyType, policyName, context, "[BatchExecutor]", { task, template });
+  const exists = await policyExistsInCache(policyType, policyName, context, "[BatchExecutor]", {
+    task,
+    template,
+  });
   if (exists === undefined) return null;
-  if (exists) {
-    return { skip: true, reason: `${policyType} "${policyName}" already exists` };
-  }
+  if (exists) return { skip: true, reason: `${policyType} "${policyName}" already exists` };
 
-  // Same rule as Import-IntuneBaseline: a template with an unfilled placeholder is not sent.
   const unfilledPlaceholders = findTemplatePlaceholders(template);
   if (unfilledPlaceholders.length > 0) {
     return {
@@ -310,57 +242,16 @@ async function buildBaselineRequestBody(
     };
   }
 
-  // Build the appropriate request body
-  let body: Record<string, unknown>;
-  let endpoint: string;
-  let warning: string | undefined;
-
-  switch (policyType) {
-    case "SettingsCatalog": {
-      const built = buildSettingsCatalogPayload(template as Record<string, unknown>);
-      body = built.body;
-      warning = built.warning;
-      endpoint = CATEGORY_ENDPOINTS.settingsCatalog;
-      break;
-    }
-
-    case "DeviceConfiguration":
-      body = buildDeviceConfigurationPayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.deviceConfiguration;
-      break;
-
-    case "GroupPolicyConfiguration":
-      body = buildCISGroupPolicyConfigurationPayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.groupPolicyConfiguration;
-      break;
-
-    case "SecurityIntent":
-      body = buildCISSecurityIntentPayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.securityIntent;
-      break;
-
-    case "DriverUpdateProfiles":
-      body = buildDriverUpdateProfilePayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.driverUpdate;
-      break;
-
-    case "V2Compliance":
-      body = buildV2CompliancePayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.v2Compliance;
-      break;
-
-    default:
-      console.log(`[BatchExecutor] No batch handler for type: ${policyType}`);
-      return null;
-  }
-
-  return { body, endpoint, policyType, ...(warning ? { warning } : {}) };
+  const spec = POLICY_TYPE_SPECS[policyType];
+  const built = spec.buildOibPayload(template as Record<string, unknown>);
+  return {
+    body: built.body,
+    endpoint: spec.endpoint,
+    policyType,
+    ...(built.warning ? { warning: built.warning } : {}),
+  };
 }
 
-/**
- * Build request body for a CIS baseline task
- * Returns BaselineRequestResult on success, BaselineSkipResult if policy exists, null if template not found/unsupported
- */
 async function buildCISBaselineRequestBody(
   task: HydrationTask,
   context: ExecutionContext,
@@ -373,23 +264,14 @@ async function buildCISBaselineRequestBody(
   }
 
   const template = resolveOIBOrganizationId(rawTemplate, context.tenantId);
-
   const policyName = (template.name || template.displayName) as string;
   const policyType = detectCISPolicyType(template as Record<string, unknown>);
+  const spec = POLICY_TYPE_SPECS[policyType];
+  if (!spec.batchableInCis) return null;
 
-  // Only batch SettingsCatalog, DeviceConfiguration, GroupPolicyConfiguration,
-  // SecurityIntent, and V2Compliance
-  if (policyType === "V1Compliance") {
-    return null;
-  }
-
-  // Check if policy already exists in the prefetched tenant cache before placeholder gating
-  // so reruns report already-customized tenant policies as existing rather than blocked.
-  const exists = await policyExistsInCache(policyType as PolicyExistsPolicyType, policyName, context, "[BatchExecutor] CIS");
+  const exists = await policyExistsInCache(policyType, policyName, context, "[BatchExecutor] CIS");
   if (exists === undefined) return null;
-  if (exists) {
-    return { skip: true, reason: `${policyType} "${policyName}" already exists` };
-  }
+  if (exists) return { skip: true, reason: `${policyType} "${policyName}" already exists` };
 
   const unfilledPlaceholders = findTemplatePlaceholders(template);
   if (unfilledPlaceholders.length > 0) {
@@ -400,46 +282,9 @@ async function buildCISBaselineRequestBody(
     };
   }
 
-  // Build the appropriate request body
-  let body: Record<string, unknown>;
-  let endpoint: string;
-  let warning: string | undefined;
-
-  switch (policyType) {
-    case "SettingsCatalog": {
-      const built = buildSettingsCatalogPayload(template as Record<string, unknown>);
-      body = built.body;
-      warning = built.warning;
-      endpoint = CATEGORY_ENDPOINTS.settingsCatalog;
-      break;
-    }
-
-    case "DeviceConfiguration":
-      body = buildCISDeviceConfigurationPayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.deviceConfiguration;
-      break;
-
-    case "GroupPolicyConfiguration":
-      body = buildCISGroupPolicyConfigurationPayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.groupPolicyConfiguration;
-      break;
-
-    case "SecurityIntent":
-      body = buildCISSecurityIntentPayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.securityIntent;
-      break;
-
-    case "V2Compliance":
-      body = buildV2CompliancePayload(template as Record<string, unknown>);
-      endpoint = CATEGORY_ENDPOINTS.v2Compliance;
-      break;
-
-    default:
-      return null;
-  }
-
+  const built = spec.buildCisPayload(template as Record<string, unknown>);
   const dedupName = isStrictPrefix() ? policyName : normalizeName(policyName);
-  const dedupKey = `${endpoint}::${dedupName}`;
+  const dedupKey = `${spec.endpoint}::${dedupName}`;
   if (seenCisBatchKeys?.has(dedupKey)) {
     return {
       skip: true,
@@ -449,110 +294,22 @@ async function buildCISBaselineRequestBody(
   }
   seenCisBatchKeys?.add(dedupKey);
 
-  return { body, endpoint, policyType, ...(warning ? { warning } : {}) };
+  return {
+    body: built.body,
+    endpoint: spec.endpoint,
+    policyType,
+    ...(built.warning ? { warning: built.warning } : {}),
+  };
 }
 
-/**
- * Prepare a task for batch execution
- * Returns batch result, skip result, or sequential marker
- */
-async function prepareTaskForBatch(
+function toBatchRequestResult(
   task: HydrationTask,
-  context: ExecutionContext,
   requestId: string,
-  seenCisBatchKeys?: Set<string>
-): Promise<BatchPrepareResult> {
-  let body: Record<string, unknown> | null = null;
-  let endpoint = "";
-  let apiVersion: ApiVersion = "beta";
-  let warning: string | undefined;
-
-  const licenseSkipReason = getLicenseSkipReason(task, context);
-  if (licenseSkipReason) {
-    return { type: "skip", reason: licenseSkipReason, skipKind: "blocked" };
-  }
-
-  switch (task.category) {
-    case "groups": {
-      const result = buildGroupRequestBody(task, context);
-      // An existing group goes to the sequential executor, which runs the update checks.
-      if (result.type === "skip" && context.updateExisting) return { type: "sequential" };
-      if (result.type === "skip") return { type: "skip", reason: result.reason, skipKind: "noOp" };
-      if (result.type === "error") return { type: "sequential" };
-      body = result.body;
-      endpoint = CATEGORY_ENDPOINTS.groups;
-      apiVersion = "v1.0";
-      break;
-    }
-
-    case "filters": {
-      const result = buildFilterRequestBody(task, context);
-      // An existing filter goes to the sequential executor, which runs the update checks.
-      if (result.type === "skip" && context.updateExisting) return { type: "sequential" };
-      if (result.type === "skip") return { type: "skip", reason: result.reason, skipKind: "noOp" };
-      if (result.type === "error") return { type: "sequential" };
-      body = result.body;
-      endpoint = CATEGORY_ENDPOINTS.filters;
-      break;
-    }
-
-    case "compliance": {
-      // Force sequential execution for compliance policies - batch endpoint is unreliable
-      // and frequently returns 504 Gateway Timeout even when policies are being created
-      console.log(`[BatchExecutor] Compliance policy "${task.itemName}" will use sequential execution (batch unreliable)`);
-      return { type: "sequential" };
-    }
-
-    case "conditionalAccess": {
-      // Check if policy already exists in the prefetched tenant cache
-      const exists = await policyExistsInCache("ConditionalAccess", task.itemName, context);
-      if (exists === undefined) return { type: "sequential" };
-      if (exists) {
-        return { type: "skip", reason: "Already exists", skipKind: "noOp" };
-      }
-
-      const result = buildConditionalAccessRequestBody(task);
-      if (result.type === "skip") return { type: "skip", reason: result.reason, skipKind: "blocked" };
-      if (result.type === "error") return { type: "sequential" };
-      body = result.body;
-      endpoint = result.endpoint || CATEGORY_ENDPOINTS.conditionalAccess;
-      apiVersion = result.apiVersion || "v1.0";
-      break;
-    }
-
-    case "baseline": {
-      const baselineResult = await buildBaselineRequestBody(task, context);
-      if (!baselineResult) return { type: "sequential" };
-      if ("skip" in baselineResult) return { type: "skip", reason: baselineResult.reason, skipKind: baselineResult.skipKind ?? "noOp" };
-      body = baselineResult.body;
-      endpoint = baselineResult.endpoint;
-      warning = baselineResult.warning;
-      break;
-    }
-
-    case "cisBaseline": {
-      console.log(`[BatchExecutor] Preparing CIS task: "${task.itemName}"`);
-      const cisResult = await buildCISBaselineRequestBody(task, context, seenCisBatchKeys);
-      if (!cisResult) {
-        console.log(`[BatchExecutor] CIS task "${task.itemName}" could not be prepared for batch`);
-        return { type: "sequential" };
-      }
-      if ("skip" in cisResult) return { type: "skip", reason: cisResult.reason, skipKind: cisResult.skipKind ?? "noOp" };
-      console.log(`[BatchExecutor] CIS task "${task.itemName}" prepared with endpoint: ${cisResult.endpoint}`);
-      body = cisResult.body;
-      endpoint = cisResult.endpoint;
-      warning = cisResult.warning;
-      break;
-    }
-
-    // For complex categories (appProtection, enrollment),
-    // fall back to sequential execution as they require special handling
-    default:
-      return { type: "sequential" };
-  }
-
-  if (!body) return { type: "sequential" };
-
+  endpoint: string,
+  body: Record<string, unknown>,
+  apiVersion: ApiVersion,
+  warning?: string
+): BatchPrepareResult {
   return {
     type: "batch",
     data: {
@@ -570,6 +327,171 @@ async function prepareTaskForBatch(
   };
 }
 
+function prepareGroupOrFilterTask(
+  task: HydrationTask,
+  context: ExecutionContext,
+  requestId: string,
+  endpoint: string,
+  apiVersion: ApiVersion,
+  builder: (t: HydrationTask, c: ExecutionContext) => BuildBodyResult
+): BatchPrepareResult {
+  const result = builder(task, context);
+  if (result.type === "skip" && context.updateExisting) return { type: "sequential" };
+  if (result.type === "skip") return { type: "skip", reason: result.reason, skipKind: "noOp" };
+  if (result.type === "error") return { type: "sequential" };
+  return toBatchRequestResult(task, requestId, endpoint, result.body, apiVersion);
+}
+
+async function prepareConditionalAccessTask(
+  task: HydrationTask,
+  context: ExecutionContext,
+  requestId: string
+): Promise<BatchPrepareResult> {
+  const exists = await policyExistsInCache("ConditionalAccess", task.itemName, context);
+  if (exists === undefined) return { type: "sequential" };
+  if (exists) return { type: "skip", reason: "Already exists", skipKind: "noOp" };
+
+  const result = buildConditionalAccessRequestBody(task);
+  if (result.type === "skip") return { type: "skip", reason: result.reason, skipKind: "blocked" };
+  if (result.type === "error") return { type: "sequential" };
+  return toBatchRequestResult(
+    task,
+    requestId,
+    result.endpoint || CONDITIONAL_ACCESS_POLICIES_ENDPOINT,
+    result.body,
+    result.apiVersion || "v1.0"
+  );
+}
+
+async function prepareBaselineFamilyTask(
+  task: HydrationTask,
+  requestId: string,
+  buildResult: BaselineBuildResult
+): Promise<BatchPrepareResult> {
+  if (!buildResult) return { type: "sequential" };
+  if ("skip" in buildResult) {
+    return { type: "skip", reason: buildResult.reason, skipKind: buildResult.skipKind ?? "noOp" };
+  }
+  return toBatchRequestResult(
+    task,
+    requestId,
+    buildResult.endpoint,
+    buildResult.body,
+    "beta",
+    buildResult.warning
+  );
+}
+
+async function prepareTaskForBatch(
+  task: HydrationTask,
+  context: ExecutionContext,
+  requestId: string,
+  seenCisBatchKeys?: Set<string>
+): Promise<BatchPrepareResult> {
+  const licenseSkipReason = getLicenseSkipReason(task, context);
+  if (licenseSkipReason) {
+    return { type: "skip", reason: licenseSkipReason, skipKind: "blocked" };
+  }
+
+  if (task.category === "groups") {
+    return prepareGroupOrFilterTask(task, context, requestId, GROUPS_ENDPOINT, "v1.0", buildGroupRequestBody);
+  }
+  if (task.category === "filters") {
+    return prepareGroupOrFilterTask(task, context, requestId, FILTERS_ENDPOINT, "beta", buildFilterRequestBody);
+  }
+  if (task.category === "conditionalAccess") {
+    return prepareConditionalAccessTask(task, context, requestId);
+  }
+  if (task.category === "baseline") {
+    return prepareBaselineFamilyTask(task, requestId, await buildBaselineRequestBody(task, context));
+  }
+  if (task.category === "cisBaseline") {
+    return prepareBaselineFamilyTask(
+      task,
+      requestId,
+      await buildCISBaselineRequestBody(task, context, seenCisBatchKeys)
+    );
+  }
+  return { type: "sequential" };
+}
+
+interface PartitionedBatchTasks {
+  batchableTasks: PreparedBatchTask[];
+  nonBatchableTasks: HydrationTask[];
+  skippedTasks: Array<{ task: HydrationTask; reason: string; skipKind: "noOp" | "blocked" }>;
+  cancelled: boolean;
+}
+
+async function partitionTasksForBatch(
+  tasks: HydrationTask[],
+  context: ExecutionContext,
+  results: ExecutionResult[]
+): Promise<PartitionedBatchTasks> {
+  const batchableTasks: PreparedBatchTask[] = [];
+  const nonBatchableTasks: HydrationTask[] = [];
+  const skippedTasks: Array<{ task: HydrationTask; reason: string; skipKind: "noOp" | "blocked" }> = [];
+  const seenCisBatchKeys = new Set<string>();
+
+  const categoryCounts = tasks.reduce<Record<string, number>>((acc, task) => {
+    acc[task.category] = (acc[task.category] || 0) + 1;
+    return acc;
+  }, {});
+
+  let currentCategory = "";
+  let categoryProcessed = 0;
+  let categoryTotal = 0;
+
+  for (const [index, task] of tasks.entries()) {
+    if ((await waitWhilePaused(context)) === "cancelled") {
+      markPendingTasksCancelled(tasks, results, context);
+      return { batchableTasks, nonBatchableTasks, skippedTasks, cancelled: true };
+    }
+
+    if (task.category !== currentCategory) {
+      currentCategory = task.category;
+      categoryTotal = categoryCounts[currentCategory] || 0;
+      categoryProcessed = 0;
+      emitStatus(context, `Preparing ${getTaskCategoryLabel(currentCategory)} (${categoryTotal} items)...`, "progress", "create");
+    }
+
+    categoryProcessed += 1;
+    if (categoryTotal > 25 && categoryProcessed % 25 === 0) {
+      emitStatus(
+        context,
+        `Preparing ${getTaskCategoryLabel(currentCategory)}: ${categoryProcessed}/${categoryTotal}...`,
+        "progress",
+        "create"
+      );
+    }
+
+    const prepared = await prepareTaskForBatch(task, context, `req-${index}`, seenCisBatchKeys);
+    if (prepared.type === "batch") batchableTasks.push(prepared.data);
+    else if (prepared.type === "skip") {
+      skippedTasks.push({ task, reason: prepared.reason, skipKind: prepared.skipKind });
+    } else {
+      nonBatchableTasks.push(task);
+    }
+  }
+
+  return { batchableTasks, nonBatchableTasks, skippedTasks, cancelled: false };
+}
+
+function emitSkippedBatchTasks(
+  skippedTasks: Array<{ task: HydrationTask; reason: string; skipKind: "noOp" | "blocked" }>,
+  results: ExecutionResult[],
+  context: ExecutionContext
+): void {
+  const skipTime = new Date();
+  for (const { task, reason: skipReason, skipKind } of skippedTasks) {
+    const reason = getExistingSkipReason(task, skipReason, context) ?? skipReason;
+    markTaskSkipped(task, skipKind, reason);
+    task.startTime = skipTime;
+    task.endTime = skipTime;
+    results.push({ task, success: false, skipped: true, skipKind, error: reason });
+    context.onTaskComplete?.(task);
+  }
+}
+
 /**
  * Execute tasks in batches
  * Groups tasks by API version and executes in chunks
@@ -580,92 +502,15 @@ export async function executeTasksInBatches(
 ): Promise<ExecutionResult[]> {
   const config = getBatchConfig();
   const results: ExecutionResult[] = [];
-  const batchableTasks: PreparedBatchTask[] = [];
-  const nonBatchableTasks: HydrationTask[] = [];
-  const skippedTasks: { task: HydrationTask; reason: string; skipKind: "noOp" | "blocked" }[] = [];
-  const seenCisBatchKeys = new Set<string>();
-
-  // Build a category summary for logging
-  const categoryCounts = tasks.reduce((acc, t) => {
-    acc[t.category] = (acc[t.category] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
   emitStatus(context, `Preparing ${tasks.length} items for batch creation...`, "progress", "create");
   console.log(`[BatchExecutor] Preparing ${tasks.length} tasks for batch execution (batch size: ${config.defaultBatchSize})`);
-  console.log(`[BatchExecutor] Task categories:`, categoryCounts);
-  console.log(`[BatchExecutor] Context cache: baselineTemplates=${context.cachedBaselineTemplates?.length ?? 'not set'}`);
 
-  // Separate tasks into: batchable, skipped, or needs sequential
-  let currentCategory = "";
-  let categoryProcessed = 0;
-  let categoryTotal = 0;
+  const partitioned = await partitionTasksForBatch(tasks, context, results);
+  if (partitioned.cancelled) return results;
 
-  for (const [i, task] of tasks.entries()) {
-    if ((await waitWhilePaused(context)) === "cancelled") {
-      markPendingTasksCancelled(tasks, results, context);
-      return results;
-    }
+  const { batchableTasks, nonBatchableTasks, skippedTasks } = partitioned;
+  emitSkippedBatchTasks(skippedTasks, results, context);
 
-    // Emit progress when entering a new category
-    if (task.category !== currentCategory) {
-      currentCategory = task.category;
-      categoryTotal = categoryCounts[currentCategory] || 0;
-      categoryProcessed = 0;
-      const friendlyName = getTaskCategoryLabel(currentCategory);
-      emitStatus(
-        context,
-        `Preparing ${friendlyName} (${categoryTotal} items)...`,
-        "progress",
-        "create"
-      );
-    }
-
-    categoryProcessed++;
-
-    // Emit progress every 25 items within large categories
-    if (categoryTotal > 25 && categoryProcessed % 25 === 0) {
-      const friendlyName = getTaskCategoryLabel(currentCategory);
-      emitStatus(
-        context,
-        `Preparing ${friendlyName}: ${categoryProcessed}/${categoryTotal}...`,
-        "progress",
-        "create"
-      );
-    }
-
-    console.log(`[BatchExecutor] Preparing task ${i + 1}/${tasks.length}: "${task.itemName}" (${task.category})`);
-    const prepared = await prepareTaskForBatch(task, context, `req-${i}`, seenCisBatchKeys);
-
-    switch (prepared.type) {
-      case "batch":
-        console.log(`[BatchExecutor] ✓ Task prepared: "${task.itemName}" -> ${prepared.data.request.url}`);
-        batchableTasks.push(prepared.data);
-        break;
-      case "skip":
-        console.log(`[BatchExecutor] ○ Task skipped: "${task.itemName}" - ${prepared.reason}`);
-        skippedTasks.push({ task, reason: prepared.reason, skipKind: prepared.skipKind });
-        break;
-      case "sequential":
-        console.log(`[BatchExecutor] ✗ Task needs sequential: "${task.itemName}"`);
-        nonBatchableTasks.push(task);
-        break;
-    }
-  }
-
-  // Immediately add skipped tasks to results
-  const skipTime = new Date();
-  for (const { task, reason: skipReason, skipKind } of skippedTasks) {
-    const reason = getExistingSkipReason(task, skipReason, context) ?? skipReason;
-    // Update task status and error reason before notifying
-    markTaskSkipped(task, skipKind, reason); // Set skip reason on task object for UI display
-    task.startTime = skipTime;
-    task.endTime = skipTime;
-    results.push({ task, success: false, skipped: true, skipKind, error: reason });
-    // Notify completion for skipped tasks
-    context.onTaskComplete?.(task);
-  }
-
-  console.log(`[BatchExecutor] Summary: ${batchableTasks.length} batched, ${skippedTasks.length} skipped, ${nonBatchableTasks.length} sequential`);
   const skipMsg = skippedTasks.length > 0 ? `, ${skippedTasks.length} duplicates skipped` : "";
   const seqMsg = nonBatchableTasks.length > 0 ? `, ${nonBatchableTasks.length} sequential` : "";
   emitStatus(
@@ -675,40 +520,485 @@ export async function executeTasksInBatches(
     "create"
   );
 
-  // Group batchable tasks by API version
-  const v1Tasks = batchableTasks.filter((t) => t.apiVersion === "v1.0");
-  const betaTasks = batchableTasks.filter((t) => t.apiVersion === "beta");
+  const v1Tasks = batchableTasks.filter((task) => task.apiVersion === "v1.0");
+  const betaTasks = batchableTasks.filter((task) => task.apiVersion === "beta");
 
-  // Execute v1.0 batches
   if (v1Tasks.length > 0) {
-    console.log(`[BatchExecutor] Executing ${v1Tasks.length} v1.0 tasks in batches`);
-    const v1Results = await executeBatchGroup(v1Tasks, context, "v1.0");
-    results.push(...v1Results);
+    results.push(...(await executeBatchGroup(v1Tasks, context, "v1.0")));
   }
-
-  // Execute beta batches
   if (betaTasks.length > 0) {
-    console.log(`[BatchExecutor] Executing ${betaTasks.length} beta tasks in batches`);
-    const betaResults = await executeBatchGroup(betaTasks, context, "beta");
-    results.push(...betaResults);
+    results.push(...(await executeBatchGroup(betaTasks, context, "beta")));
   }
 
-  // Execute non-batchable tasks sequentially (using existing engine logic)
-  if (nonBatchableTasks.length > 0) {
-    console.log(`[BatchExecutor] ${nonBatchableTasks.length} tasks will be executed sequentially`);
-    // These tasks need to go back through the sequential executor
-    // Mark them as needing sequential execution
-    for (const task of nonBatchableTasks) {
-      results.push({
-        task,
-        success: false,
-        skipped: false,
-        error: "NEEDS_SEQUENTIAL_EXECUTION",
-      });
+  for (const task of nonBatchableTasks) {
+    results.push({ task, success: false, skipped: false, error: "NEEDS_SEQUENTIAL_EXECUTION" });
+  }
+  return results;
+}
+
+function createAdaptiveThrottleState(
+  preparedTasks: PreparedBatchTask[],
+  config: ReturnType<typeof getBatchConfig>
+): AdaptiveThrottleState {
+  const initialBatchSize = preparedTasks.reduce(
+    (batchSize, preparedTask) =>
+      Math.min(
+        batchSize,
+        config.categoryBatchSizes?.[preparedTask.task.category] ?? config.defaultBatchSize
+      ),
+    config.defaultBatchSize
+  );
+  if (initialBatchSize < config.defaultBatchSize) {
+    console.log(`[BatchExecutor] Using reduced batch size ${initialBatchSize} for throttle-sensitive categories`);
+  }
+  return {
+    currentBatchDelay: config.delayBetweenBatches,
+    currentBatchSize: initialBatchSize,
+    consecutiveUnthrottledBatches: 0,
+    initialBatchSize,
+    defaultBatchDelay: config.delayBetweenBatches,
+  };
+}
+
+function updateAdaptiveThrottleState(
+  state: AdaptiveThrottleState,
+  batchThrottleCount: number,
+  chunkLength: number,
+  batchIndex: number,
+  context: ExecutionContext
+): void {
+  if (batchThrottleCount > 0) {
+    state.consecutiveUnthrottledBatches = 0;
+    state.currentBatchDelay = Math.min(state.currentBatchDelay * 2, MAX_ADAPTIVE_DELAY_MS);
+    console.log(
+      `[BatchExecutor] Throttling detected in batch ${batchIndex + 1} - ${batchThrottleCount}/${chunkLength} items throttled, increasing delay to ${state.currentBatchDelay}ms`
+    );
+    emitStatus(context, `Throttling detected - slowing down (delay ${state.currentBatchDelay}ms)`, "warning");
+
+    const throttleRatio = batchThrottleCount / chunkLength;
+    if (throttleRatio > 0.5 && state.currentBatchSize > MIN_ADAPTIVE_BATCH_SIZE) {
+      state.currentBatchSize = Math.max(Math.floor(state.currentBatchSize / 2), MIN_ADAPTIVE_BATCH_SIZE);
+      emitStatus(context, `Heavy throttling - reducing batch size to ${state.currentBatchSize}`, "warning");
+    }
+    return;
+  }
+
+  state.consecutiveUnthrottledBatches += 1;
+  if (state.consecutiveUnthrottledBatches < 2) return;
+
+  if (state.currentBatchDelay > state.defaultBatchDelay) {
+    state.currentBatchDelay = Math.max(Math.floor(state.currentBatchDelay / 2), state.defaultBatchDelay);
+  }
+  if (state.currentBatchSize < state.initialBatchSize) {
+    state.currentBatchSize = Math.min(
+      state.currentBatchSize + Math.floor(state.initialBatchSize / 4),
+      state.initialBatchSize
+    );
+  }
+}
+
+function completePreviewItems(
+  items: PreparedBatchTask[],
+  results: ExecutionResult[],
+  context: ExecutionContext
+): void {
+  for (const { task } of items) {
+    task.status = "success";
+    task.endTime = new Date();
+    results.push({ task, success: true, skipped: false });
+    context.onTaskComplete?.(task);
+  }
+}
+
+function getBatchRefusalSkipReason(
+  task: HydrationTask,
+  response: BatchResponse,
+  error: ReturnType<typeof extractBatchError>
+): string | null {
+  // Only a 400 response is a tenant refusal, as in the module (Get-TenantRefusalSkipReason).
+  if (response.status !== 400) return null;
+  const privatePreviewFeatureName = getPrivatePreviewFeatureName(error);
+  if (privatePreviewFeatureName) return getPrivatePreviewSkipReason(privatePreviewFeatureName);
+  if (task.category === "conditionalAccess") return getConditionalAccessBlockReason(error);
+  return null;
+}
+
+interface ProcessedBatchResponses {
+  pendingRetry: PreparedBatchTask[];
+  unknownOutcomes: UnknownCreateOutcome[];
+  retryAfterMs?: number;
+  throttledCount: number;
+}
+
+function handleTerminalBatchResponse(
+  item: PreparedBatchTask,
+  response: BatchResponse,
+  version: ApiVersion,
+  results: ExecutionResult[],
+  context: ExecutionContext
+): boolean {
+  const { task } = item;
+  const error = extractBatchError(response);
+  if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
+    logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
+  }
+
+  const skipReason = getBatchRefusalSkipReason(task, response, error);
+  const errorInfo = getGraphErrorInfo(error);
+  if (skipReason) {
+    markTaskSkipped(task, "blocked", skipReason);
+    setTaskGraphError(task, errorInfo);
+    task.endTime = new Date();
+    results.push({ task, success: false, skipped: true, skipKind: "blocked", error: skipReason, ...errorInfo });
+    context.onTaskComplete?.(task);
+    return false;
+  }
+
+  failPreparedTask(item, error.message, results, context, errorInfo);
+  return response.status === 429 || isThrottleErrorMessage(error.message);
+}
+
+function recordBatchResponseSuccess(
+  item: PreparedBatchTask,
+  response: BatchResponse,
+  results: ExecutionResult[],
+  context: ExecutionContext
+): void {
+  const { task } = item;
+  const createdId = (response.body as Record<string, unknown>)?.id as string | undefined;
+  task.status = "success";
+  if (item.warning) task.warning = item.warning;
+  task.endTime = new Date();
+  recordCreatedObject(task, createdId, context);
+  results.push({
+    task,
+    success: true,
+    skipped: false,
+    createdId,
+    ...(item.warning ? { warning: item.warning } : {}),
+  });
+  context.onTaskComplete?.(task);
+  updateCacheAfterCreate(item, response, context);
+}
+
+function recordBatchResponseUnknown(
+  item: PreparedBatchTask,
+  response: BatchResponse,
+  version: ApiVersion,
+  state: ProcessedBatchResponses
+): void {
+  const error = extractBatchError(response);
+  if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
+    logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
+  }
+  const graphError = Object.assign(new Error(error.message), { status: error.status, code: error.code });
+  state.unknownOutcomes.push({ item, error: graphError });
+}
+
+function processSingleBatchResponse(params: {
+  item: PreparedBatchTask;
+  response: BatchResponse | undefined;
+  retryCount: number;
+  version: ApiVersion;
+  results: ExecutionResult[];
+  context: ExecutionContext;
+  state: ProcessedBatchResponses;
+}): void {
+  const { item, response, retryCount, version, results, context, state } = params;
+  const { task } = item;
+
+  if (!response) {
+    state.unknownOutcomes.push({ item, error: new Error("No response received") });
+    return;
+  }
+
+  if (isBatchResponseSuccess(response.status)) {
+    recordBatchResponseSuccess(item, response, results, context);
+    return;
+  }
+
+  if (isBatchResponseConflict(response.status)) {
+    markTaskSkipped(task, "noOp", "Already exists");
+    task.endTime = new Date();
+    results.push({ task, success: false, skipped: true, skipKind: "noOp", error: "Already exists" });
+    context.onTaskComplete?.(task);
+    return;
+  }
+
+  if (isBatchResponseRetryable(response) && retryCount < MAX_RETRIES) {
+    const headerDelay = getRetryAfterFromBatchResponse(response.headers);
+    if (headerDelay !== undefined) {
+      state.retryAfterMs = Math.max(state.retryAfterMs ?? 0, headerDelay);
+    }
+    state.pendingRetry.push(item);
+    if (response.status === 429) state.throttledCount += 1;
+    console.log(`[BatchExecutor] Response ${response.status} for "${task.itemName}" -- queued for retry`);
+    return;
+  }
+
+  if (isBatchResponseOutcomeUnknown(response)) {
+    recordBatchResponseUnknown(item, response, version, state);
+    return;
+  }
+
+  if (handleTerminalBatchResponse(item, response, version, results, context)) {
+    state.throttledCount += 1;
+  }
+}
+
+function processBatchResponses(
+  currentItems: PreparedBatchTask[],
+  batchResult: BatchResult,
+  retryCount: number,
+  version: ApiVersion,
+  results: ExecutionResult[],
+  context: ExecutionContext
+): ProcessedBatchResponses {
+  const responseMap = new Map(batchResult.responses.map((response) => [response.id, response]));
+  const state: ProcessedBatchResponses = {
+    pendingRetry: [],
+    unknownOutcomes: [],
+    throttledCount: 0,
+  };
+
+  for (const item of currentItems) {
+    processSingleBatchResponse({
+      item,
+      response: responseMap.get(item.request.id),
+      retryCount,
+      version,
+      results,
+      context,
+      state,
+    });
+  }
+  return state;
+}
+
+async function handleOuterBatchError(params: {
+  error: unknown;
+  currentItems: PreparedBatchTask[];
+  remainingTasks: PreparedBatchTask[];
+  batchIndex: number;
+  outerRetryCount: number;
+  version: ApiVersion;
+  results: ExecutionResult[];
+  context: ExecutionContext;
+}): Promise<{ action: "retry" | "done" | "cancelled"; outerRetryCount: number; throttledDelta: number }> {
+  const { error, currentItems, remainingTasks, batchIndex, outerRetryCount, version, results, context } = params;
+
+  if (isRunCancelledError(error)) {
+    markPreparedTasksCancelled([...currentItems, ...remainingTasks], results, context);
+    return { action: "cancelled", outerRetryCount, throttledDelta: 0 };
+  }
+
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  const status = (error as { status?: unknown }).status;
+  const notProcessed = status === 429 || status === 503;
+
+  if (notProcessed && outerRetryCount < MAX_RETRIES) {
+    const delay = getRetryDelayMs(outerRetryCount, getErrorRetryAfterMs(error));
+    const nextRetry = outerRetryCount + 1;
+    console.warn(`[BatchExecutor] Batch ${batchIndex + 1} request got ${status}; retry ${nextRetry}/${MAX_RETRIES} in ${delay}ms`);
+    emitStatus(
+      context,
+      `Graph throttled the batch request (HTTP ${status}). Sending ${currentItems.length} items again in ${Math.ceil(delay / 1000)}s (attempt ${nextRetry}/${MAX_RETRIES})...`,
+      "warning"
+    );
+    if ((await sleepWithExecutionControl(delay, context)) === "cancelled") {
+      markPreparedTasksCancelled([...currentItems, ...remainingTasks], results, context);
+      return { action: "cancelled", outerRetryCount: nextRetry, throttledDelta: currentItems.length };
+    }
+    return { action: "retry", outerRetryCount: nextRetry, throttledDelta: currentItems.length };
+  }
+
+  console.error(`[BatchExecutor] Batch ${batchIndex + 1} request failed:`, errorMessage);
+  logConditionalAccessBatchRequestFailureDiagnostics(currentItems, errorMessage, version);
+
+  if (!notProcessed && isOutcomeUnknownError(error)) {
+    const outcome = await resolveUnknownCreateOutcomes(
+      currentItems.map((item) => ({ item, error })),
+      context,
+      version,
+      results,
+      MAX_RETRIES
+    );
+    if (outcome.status === "cancelled") {
+      markPreparedTasksCancelled(remainingTasks, results, context);
+      return { action: "cancelled", outerRetryCount, throttledDelta: 0 };
+    }
+    return { action: "done", outerRetryCount, throttledDelta: 0 };
+  }
+
+  const message = notProcessed
+    ? `${errorMessage} (Graph did not accept the batch request after ${MAX_RETRIES} retries. The items were not created.)`
+    : errorMessage;
+  const errorInfo = getGraphErrorInfo(error);
+  for (const item of currentItems) {
+    failPreparedTask(item, message, results, context, errorInfo);
+  }
+  return {
+    action: "done",
+    outerRetryCount,
+    throttledDelta: notProcessed ? currentItems.length : 0,
+  };
+}
+
+async function resolveDeferred503Creates(params: {
+  deferred503s: UnknownCreateOutcome[];
+  pendingRetry: PreparedBatchTask[];
+  remainingTasks: PreparedBatchTask[];
+  retryCount: number;
+  version: ApiVersion;
+  results: ExecutionResult[];
+  context: ExecutionContext;
+}): Promise<boolean> {
+  const { deferred503s, pendingRetry, remainingTasks, retryCount, version, results, context } = params;
+  if (deferred503s.length === 0) return false;
+  const outcome = await resolveUnknownCreateOutcomes(deferred503s, context, version, results, retryCount);
+  if (outcome.status === "cancelled") {
+    markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+    return true;
+  }
+  pendingRetry.push(...outcome.resend);
+  if (pendingRetry.length > 0 && (await waitWhilePaused(context)) === "cancelled") {
+    markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
+    return true;
+  }
+  return false;
+}
+
+async function scheduleBatchRetryAndVerification(params: {
+  processed: ProcessedBatchResponses;
+  remainingTasks: PreparedBatchTask[];
+  retryCount: number;
+  version: ApiVersion;
+  results: ExecutionResult[];
+  context: ExecutionContext;
+}): Promise<{ nextItems: PreparedBatchTask[]; retryCount: number; cancelled: boolean }> {
+  const { processed, remainingTasks, retryCount, version, results, context } = params;
+  const deferred503s: UnknownCreateOutcome[] = [];
+  const terminalUnknowns: UnknownCreateOutcome[] = [];
+
+  for (const entry of processed.unknownOutcomes) {
+    if (canResendCreateIfAbsent(entry.error, entry.item.request.body, retryCount)) {
+      deferred503s.push(entry);
+    } else {
+      terminalUnknowns.push(entry);
     }
   }
 
-  return results;
+  if (terminalUnknowns.length > 0) {
+    const outcome = await resolveUnknownCreateOutcomes(terminalUnknowns, context, version, results, retryCount);
+    if (outcome.status === "cancelled") {
+      markPreparedTasksCancelled(
+        [...processed.pendingRetry, ...deferred503s.map(({ item }) => item), ...remainingTasks],
+        results,
+        context
+      );
+      return { nextItems: [], retryCount, cancelled: true };
+    }
+  }
+
+  if (processed.pendingRetry.length === 0 && deferred503s.length === 0) {
+    return { nextItems: [], retryCount, cancelled: false };
+  }
+
+  const delay = getRetryDelayMs(retryCount, processed.retryAfterMs);
+  const nextRetryCount = retryCount + 1;
+  emitStatus(
+    context,
+    processed.pendingRetry.length > 0
+      ? `Retrying ${processed.pendingRetry.length} throttled requests (attempt ${nextRetryCount}/${MAX_RETRIES})...`
+      : `Waiting before checking ${deferred503s.length} failed create request(s) (attempt ${nextRetryCount}/${MAX_RETRIES})...`,
+    "warning"
+  );
+
+  if ((await sleepWithExecutionControl(delay, context)) === "cancelled") {
+    markPreparedTasksCancelled(
+      [...processed.pendingRetry, ...deferred503s.map(({ item }) => item), ...remainingTasks],
+      results,
+      context
+    );
+    return { nextItems: [], retryCount: nextRetryCount, cancelled: true };
+  }
+
+  const deferredCancelled = await resolveDeferred503Creates({
+    deferred503s,
+    pendingRetry: processed.pendingRetry,
+    remainingTasks,
+    retryCount,
+    version,
+    results,
+    context,
+  });
+  return {
+    nextItems: deferredCancelled ? [] : processed.pendingRetry,
+    retryCount: nextRetryCount,
+    cancelled: deferredCancelled,
+  };
+}
+
+async function executeBatchChunk(params: {
+  chunk: PreparedBatchTask[];
+  remainingTasks: PreparedBatchTask[];
+  batchIndex: number;
+  version: ApiVersion;
+  results: ExecutionResult[];
+  context: ExecutionContext;
+}): Promise<{ batchThrottleCount: number; cancelled: boolean }> {
+  const { chunk, remainingTasks, batchIndex, version, results, context } = params;
+  let currentItems = chunk;
+  let outerRetryCount = 0;
+  let retryCount = 0;
+  let batchThrottleCount = 0;
+
+  while (currentItems.length > 0) {
+    if (context.isPreview) {
+      completePreviewItems(currentItems, results, context);
+      return { batchThrottleCount, cancelled: false };
+    }
+
+    let batchResult: BatchResult;
+    try {
+      batchResult = await context.client.batch(
+        currentItems.map((item) => item.request),
+        version
+      );
+    } catch (error) {
+      const handled = await handleOuterBatchError({
+        error,
+        currentItems,
+        remainingTasks,
+        batchIndex,
+        outerRetryCount,
+        version,
+        results,
+        context,
+      });
+      outerRetryCount = handled.outerRetryCount;
+      batchThrottleCount += handled.throttledDelta;
+      if (handled.action === "retry") continue;
+      return { batchThrottleCount, cancelled: handled.action === "cancelled" };
+    }
+
+    const processed = processBatchResponses(currentItems, batchResult, retryCount, version, results, context);
+    batchThrottleCount += processed.throttledCount;
+
+    const scheduled = await scheduleBatchRetryAndVerification({
+      processed,
+      remainingTasks,
+      retryCount,
+      version,
+      results,
+      context,
+    });
+    retryCount = scheduled.retryCount;
+    if (scheduled.cancelled) return { batchThrottleCount, cancelled: true };
+    currentItems = scheduled.nextItems;
+  }
+
+  return { batchThrottleCount, cancelled: false };
 }
 
 /**
@@ -721,57 +1011,24 @@ async function executeBatchGroup(
 ): Promise<ExecutionResult[]> {
   const config = getBatchConfig();
   const results: ExecutionResult[] = [];
-
-  const initialBatchSize = preparedTasks.reduce(
-    (batchSize, preparedTask) => Math.min(
-      batchSize,
-      config.categoryBatchSizes?.[preparedTask.task.category] ?? config.defaultBatchSize
-    ),
-    config.defaultBatchSize
-  );
-  const usesCategoryBatchSize = initialBatchSize < config.defaultBatchSize;
-
-  // Adaptive throttle state - tracks across batches to dynamically adjust delay and size
-  let currentBatchDelay = config.delayBetweenBatches;
-  let currentBatchSize = initialBatchSize;
-  let consecutiveUnthrottledBatches = 0;
-  const MIN_BATCH_SIZE = 2;
-
-  // Re-chunk remaining tasks dynamically; start with initial sizing
+  const throttleState = createAdaptiveThrottleState(preparedTasks, config);
   let remainingTasks = [...preparedTasks];
-
-  if (usesCategoryBatchSize) {
-    console.log(`[BatchExecutor] Using reduced batch size ${initialBatchSize} for throttle-sensitive categories`);
-  }
-  console.log(`[BatchExecutor] Processing ${Math.ceil(remainingTasks.length / currentBatchSize)} batch(es) of ${version} requests (batch size: ${currentBatchSize})`);
-
   let batchIndex = 0;
+
   while (remainingTasks.length > 0) {
-    // Slice off the next chunk at the current adaptive batch size
-    const chunk = remainingTasks.slice(0, currentBatchSize);
-    remainingTasks = remainingTasks.slice(currentBatchSize);
-    const totalEstimatedBatches = batchIndex + 1 + Math.ceil(remainingTasks.length / currentBatchSize);
-    const i = batchIndex;
+    const chunk = remainingTasks.slice(0, throttleState.currentBatchSize);
+    remainingTasks = remainingTasks.slice(throttleState.currentBatchSize);
+    const totalEstimatedBatches =
+      batchIndex + 1 + Math.ceil(remainingTasks.length / throttleState.currentBatchSize);
 
-    // Check for cancellation
-    if (context.shouldCancel?.()) {
-      console.log(`[BatchExecutor] Execution cancelled`);
+    if (context.shouldCancel?.() || (await waitWhilePaused(context)) === "cancelled") {
       markPreparedTasksCancelled([...chunk, ...remainingTasks], results, context);
       break;
     }
 
-    // Check for pause
-    const pauseResult = await waitWhilePaused(context);
-    if (pauseResult === "cancelled") {
-      console.log(`[BatchExecutor] Execution cancelled while paused`);
-      markPreparedTasksCancelled([...chunk, ...remainingTasks], results, context);
-      break;
-    }
-
-    // Report batch progress to UI
     const batchProgress: BatchProgress = {
       isActive: true,
-      currentBatch: i + 1,
+      currentBatch: batchIndex + 1,
       totalBatches: totalEstimatedBatches,
       itemsInBatch: chunk.length,
       apiVersion: version,
@@ -779,337 +1036,44 @@ async function executeBatchGroup(
     };
     context.onBatchProgress?.(batchProgress);
 
-    // Notify task start for all tasks in batch
     for (const { task } of chunk) {
       task.status = "running";
       task.startTime = new Date();
       context.onTaskStart?.(task);
     }
 
-    console.log(`[BatchExecutor] Executing batch ${i + 1}/${totalEstimatedBatches} with ${chunk.length} requests`);
-
-    // Submit this chunk. Requests that Graph did not process, and 503 creates
-    // confirmed absent in the tenant, are sent again within MAX_RETRIES.
-    let currentItems = chunk;
-    // The outer $batch request and the requests inside it have separate retry budgets,
-    // so throttling of the outer request does not use up the retries of the inner ones.
-    let outerRetryCount = 0;
-    let retryCount = 0;
-    let batchThrottleCount = 0;
-
-    while (currentItems.length > 0) {
-      // Preview mode: simulate successful responses without making API calls
-      if (context.isPreview) {
-        for (const { task } of currentItems) {
-          task.status = "success";
-          task.endTime = new Date();
-          results.push({ task, success: true, skipped: false });
-          context.onTaskComplete?.(task);
-        }
-        currentItems = [];
-        break;
-      }
-
-      let batchResult: BatchResult;
-      try {
-        batchResult = await context.client.batch(
-          currentItems.map((t) => t.request),
-          version
-        );
-      } catch (error) {
-        if (isRunCancelledError(error)) {
-          markPreparedTasksCancelled([...currentItems, ...remainingTasks], results, context);
-          remainingTasks = [];
-          currentItems = [];
-          break;
-        }
-
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        const status = (error as { status?: unknown }).status;
-
-        // A 429 or 503 for the outer request means that Graph processed none of the
-        // requests in it, so the whole batch can be sent again.
-        const notProcessed = status === 429 || status === 503;
-        if (notProcessed) {
-          batchThrottleCount += currentItems.length;
-          if (outerRetryCount < MAX_RETRIES) {
-            const delay = getRetryDelayMs(outerRetryCount, getErrorRetryAfterMs(error));
-            outerRetryCount++;
-            console.warn(`[BatchExecutor] Batch ${i + 1} request got ${status}; retry ${outerRetryCount}/${MAX_RETRIES} in ${delay}ms`);
-            emitStatus(
-              context,
-              `Graph throttled the batch request (HTTP ${status}). Sending ${currentItems.length} items again in ${Math.ceil(delay / 1000)}s (attempt ${outerRetryCount}/${MAX_RETRIES})...`,
-              "warning"
-            );
-            if ((await sleepWithExecutionControl(delay, context)) === "cancelled") {
-              markPreparedTasksCancelled([...currentItems, ...remainingTasks], results, context);
-              remainingTasks = [];
-              currentItems = [];
-              break;
-            }
-            continue;
-          }
-        }
-
-        console.error(`[BatchExecutor] Batch ${i + 1} request failed:`, errorMessage);
-        logConditionalAccessBatchRequestFailureDiagnostics(currentItems, errorMessage, version);
-
-        if (!notProcessed && isOutcomeUnknownError(error)) {
-          // The outcome is unknown (network error, timeout, 5xx). Graph can have created
-          // some objects, so read the tenant instead of sending the creates again.
-          const outcome = await resolveUnknownCreateOutcomes(
-            currentItems.map((item) => ({ item, error })),
-            context,
-            version,
-            results,
-            MAX_RETRIES // No resend: the whole batch request failed.
-          );
-          if (outcome.status === "cancelled") {
-            markPreparedTasksCancelled(remainingTasks, results, context);
-            remainingTasks = [];
-          }
-        } else {
-          // Graph rejected the request, or throttling continued after the retries.
-          const message = notProcessed
-            ? `${errorMessage} (Graph did not accept the batch request after ${MAX_RETRIES} retries. The items were not created.)`
-            : errorMessage;
-          const errorInfo = getGraphErrorInfo(error);
-          for (const item of currentItems) {
-            failPreparedTask(item, message, results, context, errorInfo);
-          }
-        }
-        currentItems = [];
-        break;
-      }
-
-      // Map responses back to tasks
-      const responseMap = new Map<string, BatchResponse>();
-      for (const response of batchResult.responses) {
-        responseMap.set(response.id, response);
-      }
-
-      const pendingRetry: PreparedBatchTask[] = [];
-      const unknownOutcomes: UnknownCreateOutcome[] = [];
-      let retryAfterMs: number | undefined;
-
-      for (const item of currentItems) {
-        const { task, request } = item;
-        const response = responseMap.get(request.id);
-
-        if (!response) {
-          unknownOutcomes.push({ item, error: new Error("No response received") });
-          continue;
-        }
-
-        if (isBatchResponseSuccess(response.status)) {
-          const createdId = (response.body as Record<string, unknown>)?.id as string | undefined;
-          task.status = "success";
-          if (item.warning) task.warning = item.warning;
-          task.endTime = new Date();
-          recordCreatedObject(task, createdId, context);
-          results.push({
-            task,
-            success: true,
-            skipped: false,
-            createdId,
-            ...(item.warning ? { warning: item.warning } : {}),
-          });
-          context.onTaskComplete?.(task);
-
-          // Update caches
-          updateCacheAfterCreate(item, response, context);
-        } else if (isBatchResponseConflict(response.status)) {
-          markTaskSkipped(task, "noOp", "Already exists"); // Set skip reason on task object for UI display
-          task.endTime = new Date();
-          results.push({ task, success: false, skipped: true, skipKind: "noOp", error: "Already exists" });
-          context.onTaskComplete?.(task);
-        } else if (isBatchResponseRetryable(response) && retryCount < MAX_RETRIES) {
-          // 429, or 503 with Retry-After: Graph did not process the request
-          const headerDelay = getRetryAfterFromBatchResponse(response.headers);
-          if (headerDelay !== undefined) {
-            retryAfterMs = Math.max(retryAfterMs ?? 0, headerDelay);
-          }
-          pendingRetry.push(item);
-          if (response.status === 429) {
-            batchThrottleCount++;
-          }
-          console.log(`[BatchExecutor] Response ${response.status} for "${task.itemName}" -- queued for retry`);
-        } else if (isBatchResponseOutcomeUnknown(response)) {
-          // Other 5xx: Graph can have created the object. Read the tenant before any resend.
-          const error = extractBatchError(response);
-          if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
-            logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
-          }
-          // The same shape as a GraphClient error, so the task keeps the status and the code.
-          const graphError = Object.assign(new Error(error.message), { status: error.status, code: error.code });
-          unknownOutcomes.push({ item, error: graphError });
-        } else {
-          const error = extractBatchError(response);
-          if (shouldLogConditionalAccessCreateFailure(item, response, error)) {
-            logConditionalAccessCreateFailureDiagnostics(item, response, error, version);
-          }
-          // Only a 400 response is a tenant refusal, as in the module (Get-TenantRefusalSkipReason).
-          const privatePreviewFeatureName = getPrivatePreviewFeatureName(error);
-          const skipReason =
-            response.status !== 400
-              ? null
-              : privatePreviewFeatureName
-                ? getPrivatePreviewSkipReason(privatePreviewFeatureName)
-                : task.category === "conditionalAccess"
-                  ? getConditionalAccessBlockReason(error)
-                  : null;
-          const errorInfo = getGraphErrorInfo(error);
-          if (skipReason) {
-            markTaskSkipped(task, "blocked", skipReason);
-            setTaskGraphError(task, errorInfo);
-            task.endTime = new Date();
-            results.push({ task, success: false, skipped: true, skipKind: "blocked", error: skipReason, ...errorInfo });
-            context.onTaskComplete?.(task);
-            continue;
-          }
-          failPreparedTask(item, error.message, results, context, errorInfo);
-          // Count throttle failures that exhausted retries
-          if (response.status === 429 || isThrottleErrorMessage(error.message)) {
-            batchThrottleCount++;
-          }
-        }
-      }
-
-      const deferred503s: UnknownCreateOutcome[] = [];
-      const terminalUnknowns: UnknownCreateOutcome[] = [];
-      for (const entry of unknownOutcomes) {
-        if (canResendCreateIfAbsent(entry.error, entry.item.request.body, retryCount)) {
-          deferred503s.push(entry);
-        } else {
-          terminalUnknowns.push(entry);
-        }
-      }
-
-      if (terminalUnknowns.length > 0) {
-        const outcome = await resolveUnknownCreateOutcomes(
-          terminalUnknowns,
-          context,
-          version,
-          results,
-          retryCount
-        );
-        if (outcome.status === "cancelled") {
-          markPreparedTasksCancelled(
-            [...pendingRetry, ...deferred503s.map(({ item }) => item), ...remainingTasks],
-            results,
-            context
-          );
-          remainingTasks = [];
-          currentItems = [];
-          break;
-        }
-      }
-
-      if (pendingRetry.length > 0 || deferred503s.length > 0) {
-        const retriesUsed = retryCount;
-        const delay = getRetryDelayMs(retriesUsed, retryAfterMs);
-        retryCount++;
-        const waitingCount = pendingRetry.length + deferred503s.length;
-        console.log(`[BatchExecutor] ${waitingCount} responses need retry or verification (attempt ${retryCount}/${MAX_RETRIES}), waiting ${delay}ms`);
-        emitStatus(
-          context,
-          pendingRetry.length > 0
-            ? `Retrying ${pendingRetry.length} throttled requests (attempt ${retryCount}/${MAX_RETRIES})...`
-            : `Waiting before checking ${deferred503s.length} failed create request(s) (attempt ${retryCount}/${MAX_RETRIES})...`,
-          "warning"
-        );
-        const waitResult = await sleepWithExecutionControl(delay, context);
-        if (waitResult === "cancelled") {
-          console.log(`[BatchExecutor] Execution cancelled during retry backoff`);
-          markPreparedTasksCancelled(
-            [...pendingRetry, ...deferred503s.map(({ item }) => item), ...remainingTasks],
-            results,
-            context
-          );
-          remainingTasks = [];
-          currentItems = [];
-          break;
-        }
-
-        if (deferred503s.length > 0) {
-          const outcome = await resolveUnknownCreateOutcomes(
-            deferred503s,
-            context,
-            version,
-            results,
-            retriesUsed
-          );
-          if (outcome.status === "cancelled") {
-            markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
-            remainingTasks = [];
-            currentItems = [];
-            break;
-          }
-          pendingRetry.push(...outcome.resend);
-          if (pendingRetry.length > 0 && (await waitWhilePaused(context)) === "cancelled") {
-            markPreparedTasksCancelled([...pendingRetry, ...remainingTasks], results, context);
-            remainingTasks = [];
-            currentItems = [];
-            break;
-          }
-        }
-
-        currentItems = pendingRetry;
-      } else {
-        // All items handled, exit the retry loop
-        currentItems = [];
-      }
-    }
+    const chunkOutcome = await executeBatchChunk({
+      chunk,
+      remainingTasks,
+      batchIndex,
+      version,
+      results,
+      context,
+    });
+    if (chunkOutcome.cancelled) break;
 
     if (context.shouldCancel?.()) {
       markPreparedTasksCancelled(remainingTasks, results, context);
       break;
     }
 
-    // Adaptive throttle: adjust delay and batch size based on 429 counts
-    if (batchThrottleCount > 0) {
-      consecutiveUnthrottledBatches = 0;
-      const throttleRatio = batchThrottleCount / chunk.length;
+    updateAdaptiveThrottleState(
+      throttleState,
+      chunkOutcome.batchThrottleCount,
+      chunk.length,
+      batchIndex,
+      context
+    );
 
-      // Double the inter-batch delay when any throttling is detected
-      currentBatchDelay = Math.min(currentBatchDelay * 2, 30_000);
-      console.log(`[BatchExecutor] Throttling detected in batch ${i + 1} - ${batchThrottleCount}/${chunk.length} items throttled, increasing delay to ${currentBatchDelay}ms`);
-      emitStatus(context, `Throttling detected - slowing down (delay ${currentBatchDelay}ms)`, "warning");
-
-      // If >50% of items were throttled, also reduce batch size for remaining items
-      if (throttleRatio > 0.5 && currentBatchSize > MIN_BATCH_SIZE) {
-        currentBatchSize = Math.max(Math.floor(currentBatchSize / 2), MIN_BATCH_SIZE);
-        console.log(`[BatchExecutor] >50% throttled - reducing batch size to ${currentBatchSize}`);
-        emitStatus(context, `Heavy throttling - reducing batch size to ${currentBatchSize}`, "warning");
-      }
-    } else {
-      consecutiveUnthrottledBatches++;
-
-      // Gradually recover after 2 consecutive unthrottled batches
-      if (consecutiveUnthrottledBatches >= 2) {
-        if (currentBatchDelay > config.delayBetweenBatches) {
-          currentBatchDelay = Math.max(Math.floor(currentBatchDelay / 2), config.delayBetweenBatches);
-          console.log(`[BatchExecutor] Throttle recovery - reducing delay to ${currentBatchDelay}ms`);
-        }
-        if (currentBatchSize < initialBatchSize) {
-          currentBatchSize = Math.min(currentBatchSize + Math.floor(initialBatchSize / 4), initialBatchSize);
-          console.log(`[BatchExecutor] Throttle recovery - increasing batch size to ${currentBatchSize}`);
-        }
-      }
-    }
-
-    // Delay between batches (except when no remaining tasks)
     if (remainingTasks.length > 0) {
-      console.log(`[BatchExecutor] Waiting ${currentBatchDelay}ms before next batch`);
-      const waitResult = await sleepWithExecutionControl(currentBatchDelay, context);
+      const waitResult = await sleepWithExecutionControl(throttleState.currentBatchDelay, context);
       if (waitResult === "cancelled") {
-        console.log(`[BatchExecutor] Execution cancelled during inter-batch delay`);
         markPreparedTasksCancelled(remainingTasks, results, context);
         break;
       }
     }
 
-    batchIndex++;
+    batchIndex += 1;
   }
 
   return results;
@@ -1130,19 +1094,52 @@ function failPreparedTask(
   context.onTaskError?.(task, new Error(message));
 }
 
-/** A create request whose outcome is not known, with the error that it got. */
-interface UnknownCreateOutcome {
+function applyUnknownCreateDecision(params: {
   item: PreparedBatchTask;
   error: unknown;
+  found: Array<FoundObject | undefined> | undefined;
+  entryIndex: number;
+  retriesUsed: number;
+  results: ExecutionResult[];
+  resend: PreparedBatchTask[];
+  context: ExecutionContext;
+}): void {
+  const { item, error, found, entryIndex, retriesUsed, results, resend, context } = params;
+  const decision = decideUnknownCreate({
+    error,
+    body: item.request.body,
+    retriesUsed,
+    tenant: found ? { read: true, found: found[entryIndex] } : { read: false },
+  });
+
+  if (decision.action === "recovered") {
+    const { object } = decision;
+    console.log(`[BatchExecutor] "${item.task.itemName}" was created despite the error (ID: ${object.id})`);
+    item.task.status = "success";
+    if (item.warning) item.task.warning = item.warning;
+    item.task.endTime = new Date();
+    recordCreatedObject(item.task, object.id, context);
+    results.push({
+      task: item.task,
+      success: true,
+      skipped: false,
+      createdId: object.id,
+      ...(item.warning ? { warning: item.warning } : {}),
+    });
+    context.onTaskComplete?.(item.task);
+    updateCacheAfterCreate(item, { id: item.request.id, status: 201, body: object }, context);
+    return;
+  }
+
+  if (decision.action === "resend") {
+    console.log(`[BatchExecutor] "${item.task.itemName}" got 503 and was not found in the tenant -- queued for retry`);
+    resend.push(item);
+    return;
+  }
+
+  failPreparedTask(item, decision.error.message, results, context, getGraphErrorInfo(error));
 }
 
-/**
- * Find out which creates with an unknown outcome made an object. The tenant collection
- * of each endpoint is read once, and objects are matched by the name in the request body.
- * decideUnknownCreate then gives the result: a found object is a success with its ID, a create
- * that can be sent again is returned in `resend`, and every other create fails with an
- * "Outcome unknown" message. `retriesUsed` is the number of resends before these errors.
- */
 async function resolveUnknownCreateOutcomes(
   entries: UnknownCreateOutcome[],
   context: ExecutionContext,
@@ -1160,10 +1157,19 @@ async function resolveUnknownCreateOutcomes(
   const resend: PreparedBatchTask[] = [];
   const groups = [...byEndpoint.entries()];
   for (const [index, [endpoint, group]] of groups.entries()) {
-    emitStatus(context, `Checking the tenant for ${group.length} items with an unknown create result...`, "warning", "create");
+    emitStatus(
+      context,
+      `Checking the tenant for ${group.length} items with an unknown create result...`,
+      "warning",
+      "create"
+    );
     let found: Array<FoundObject | undefined> | undefined;
     try {
-      found = await context.client.findCreatedObjects(endpoint, group.map(({ item }) => item.request.body), version);
+      found = await context.client.findCreatedObjects(
+        endpoint,
+        group.map(({ item }) => item.request.body),
+        version
+      );
     } catch (readError) {
       if (isRunCancelledError(readError)) {
         markPreparedTasksCancelled(
@@ -1177,45 +1183,21 @@ async function resolveUnknownCreateOutcomes(
     }
 
     group.forEach(({ item, error }, entryIndex) => {
-      const decision = decideUnknownCreate({
+      applyUnknownCreateDecision({
+        item,
         error,
-        body: item.request.body,
+        found,
+        entryIndex,
         retriesUsed,
-        tenant: found ? { read: true, found: found[entryIndex] } : { read: false },
+        results,
+        resend,
+        context,
       });
-      if (decision.action === "recovered") {
-        const { object } = decision;
-        console.log(`[BatchExecutor] "${item.task.itemName}" was created despite the error (ID: ${object.id})`);
-        item.task.status = "success";
-        if (item.warning) item.task.warning = item.warning;
-        item.task.endTime = new Date();
-        recordCreatedObject(item.task, object.id, context);
-        results.push({
-          task: item.task,
-          success: true,
-          skipped: false,
-          createdId: object.id,
-          ...(item.warning ? { warning: item.warning } : {}),
-        });
-        context.onTaskComplete?.(item.task);
-        updateCacheAfterCreate(item, { id: item.request.id, status: 201, body: object }, context);
-        return;
-      }
-      if (decision.action === "resend") {
-        console.log(`[BatchExecutor] "${item.task.itemName}" got 503 and was not found in the tenant -- queued for retry`);
-        resend.push(item);
-        return;
-      }
-      failPreparedTask(item, decision.error.message, results, context, getGraphErrorInfo(error));
     });
   }
   return { status: "completed", resend };
 }
 
-/**
- * Check if an error message indicates throttling (429/TooManyRequests).
- * Used as a fallback when the HTTP status code is not directly 429.
- */
 function isThrottleErrorMessage(message: string): boolean {
   const lower = message.toLowerCase();
   return lower.includes("429") || lower.includes("toomanyrequests") || lower.includes("throttl");
@@ -1231,7 +1213,7 @@ function toCachedDeviceGroup(
   displayName: string,
   description: string,
   created: Record<string, unknown> | undefined,
-  sent: Record<string, unknown>,
+  sent: Record<string, unknown>
 ): DeviceGroup {
   const source = { ...sent, ...created };
   const group: DeviceGroup = {
@@ -1258,7 +1240,7 @@ function toCachedDeviceFilter(
   displayName: string,
   description: string,
   created: Record<string, unknown> | undefined,
-  sent: Record<string, unknown>,
+  sent: Record<string, unknown>
 ): DeviceFilter {
   const source = { ...sent, ...created };
   return {
@@ -1271,41 +1253,6 @@ function toCachedDeviceFilter(
   };
 }
 
-function updateEndpointCacheAfterCreate(
-  url: string,
-  context: ExecutionContext,
-  entry: { id: string; name?: string; displayName?: string; description?: string },
-): void {
-  const { id, name, displayName, description } = entry;
-  switch (url) {
-    case CATEGORY_ENDPOINTS.compliance:
-      context.cachedCompliancePolicies?.push({ id, displayName, description });
-      break;
-    case CATEGORY_ENDPOINTS.settingsCatalog:
-      if (name) context.cachedSettingsCatalogPolicies?.push({ id, name, description });
-      break;
-    case CATEGORY_ENDPOINTS.v2Compliance:
-      if (name) context.cachedV2CompliancePolicies?.push({ id, name, description });
-      break;
-    case CATEGORY_ENDPOINTS.deviceConfiguration:
-      context.cachedDeviceConfigurations?.push({ id, displayName, description });
-      break;
-    case CATEGORY_ENDPOINTS.driverUpdate:
-      if (displayName) context.cachedDriverUpdateProfiles?.push({ id, displayName, description });
-      break;
-    case CATEGORY_ENDPOINTS.groupPolicyConfiguration:
-      context.cachedGroupPolicyConfigurations?.push({ id, displayName, description });
-      break;
-    case CATEGORY_ENDPOINTS.securityIntent:
-      context.cachedSecurityIntents?.push({ id, displayName, description });
-      break;
-  }
-}
-
-/**
- * Update context caches after successful creation.
- * The cache is chosen from the endpoint that created the object.
- */
 function updateCacheAfterCreate(
   { task, request }: PreparedBatchTask,
   response: BatchResponse,
@@ -1336,7 +1283,7 @@ function updateCacheAfterCreate(
     return;
   }
 
-  updateEndpointCacheAfterCreate(request.url, context, { id, name, displayName, description });
+  getPolicyTypeSpecByEndpoint(request.url)?.pushToCache(context, { id, name, displayName, description });
 }
 
 const CATEGORY_EXECUTION_CAPABILITIES: Partial<
@@ -1367,32 +1314,65 @@ export function supportsParallelDelete(category: string): boolean {
   return CATEGORY_EXECUTION_CAPABILITIES[category as TaskCategory]?.parallelDelete === true;
 }
 
-type PolicyExistsPolicyType =
-  | "SettingsCatalog"
-  | "V2Compliance"
-  | "DeviceConfiguration"
-  | "GroupPolicyConfiguration"
-  | "SecurityIntent"
-  | "DriverUpdateProfiles"
-  | "ConditionalAccess";
+type PolicyExistsPolicyType = CISPolicyType | "ConditionalAccess";
 
-const POLICY_EXISTS_CACHE_KEYS: Record<PolicyExistsPolicyType, TenantCacheKey> = {
-  SettingsCatalog: "cachedSettingsCatalogPolicies",
-  V2Compliance: "cachedV2CompliancePolicies",
-  DeviceConfiguration: "cachedDeviceConfigurations",
-  GroupPolicyConfiguration: "cachedGroupPolicyConfigurations",
-  SecurityIntent: "cachedSecurityIntents",
-  DriverUpdateProfiles: "cachedDriverUpdateProfiles",
-  ConditionalAccess: "cachedConditionalAccessPolicies",
-};
+function findConditionalAccessInCache(
+  policyName: string,
+  policies: ExecutionContext["cachedConditionalAccessPolicies"]
+): { id: string; name?: string; displayName?: string } | undefined {
+  if (!policies) return undefined;
+  const lowerName = policyName.toLowerCase();
+  const normalizedPolicyName = normalizeName(policyName);
+  const direct = findByNamePrecedence(policies, lowerName, normalizedPolicyName, (p) => p.displayName, false);
+  if (direct) return direct;
+  const suffixed = policies.find((policy) => {
+    const policyLower = policy.displayName?.toLowerCase();
+    return (
+      policyLower === `${lowerName} [intune hydration kit]` ||
+      policyLower === `${lowerName} [imported by intune hydration kit]`
+    );
+  });
+  return suffixed ?? findHydrationConditionalAccessPolicy(policies, policyName) ?? undefined;
+}
+
+function findPolicyTypeInCache(
+  policyType: CISPolicyType,
+  policyName: string,
+  context: ExecutionContext,
+  logPrefix: string,
+  hasEvidence: boolean
+): { status: "unloaded" } | { status: "checked"; match?: { id: string; name?: string; displayName?: string } } {
+  const spec = POLICY_TYPE_SPECS[policyType];
+  const primaryCache = getPolicyCacheEntries(context, spec.cacheKey);
+  if (!primaryCache) {
+    console.warn(`${logPrefix} ${policyType} cache is not loaded - "${policyName}" goes to sequential execution`);
+    return { status: "unloaded" };
+  }
+
+  const lowerName = policyName.toLowerCase();
+  const normalizedName = normalizeName(policyName);
+  const useBaselineMatch = hasEvidence && Boolean(spec.baselineEvidenceType);
+  const primaryMatch = useBaselineMatch
+    ? findBaselineMatch(spec.baselineEvidenceType ?? policyType, policyName, primaryCache)
+    : findByNamePrecedence(primaryCache, lowerName, normalizedName, (item) => getPolicyEntryName(spec, item), false);
+  if (primaryMatch) return { status: "checked", match: primaryMatch };
+
+  if (spec.fallbackCacheKey) {
+    const fallbackCache = getPolicyCacheEntries(context, spec.fallbackCacheKey);
+    if (!fallbackCache) {
+      console.warn(`${logPrefix} SettingsCatalog cache is not loaded - "${policyName}" goes to sequential execution`);
+      return { status: "unloaded" };
+    }
+    const fallbackMatch = findByNamePrecedence(fallbackCache, lowerName, normalizedName, (item) => item.name, false);
+    return { status: "checked", match: fallbackMatch };
+  }
+
+  return { status: "checked", match: undefined };
+}
 
 /**
  * Check if a policy already exists in the prefetched tenant cache.
- * Cache matching uses exact > normalized precedence (no partial matching)
- * via findByNamePrecedence with allowPartialMatch=false.
- *
- * Returns undefined when the required cache was not loaded. The caller then sends
- * the task to the sequential executor, which fails it with the prefetch error.
+ * Returns undefined when a required cache was not loaded (caller falls back to sequential).
  */
 async function policyExistsInCache(
   policyType: PolicyExistsPolicyType,
@@ -1401,72 +1381,26 @@ async function policyExistsInCache(
   logPrefix = "[BatchExecutor]",
   evidence?: { task: HydrationTask; template: Record<string, unknown> }
 ): Promise<boolean | undefined> {
-  if (!context[POLICY_EXISTS_CACHE_KEYS[policyType]]) {
-    console.warn(`${logPrefix} ${policyType} cache is not loaded - "${policyName}" goes to sequential execution`);
-    return undefined;
+  if (policyType === "ConditionalAccess") {
+    if (!context.cachedConditionalAccessPolicies) {
+      console.warn(`${logPrefix} ConditionalAccess cache is not loaded - "${policyName}" goes to sequential execution`);
+      return undefined;
+    }
+    const match = findConditionalAccessInCache(policyName, context.cachedConditionalAccessPolicies);
+    if (!match) return false;
+    console.log(`${logPrefix} ConditionalAccess already exists (cache hit), skipping: "${policyName}"`);
+    return true;
   }
 
-  const lowerName = policyName.toLowerCase();
-  const normalizedPolicyName = normalizeName(policyName);
-  const byName = <T extends { name?: string; displayName?: string }>(items: T[] | undefined, getName: (item: T) => string | undefined) =>
-    findByNamePrecedence(items, lowerName, normalizedPolicyName, getName, false);
+  const lookup = findPolicyTypeInCache(policyType, policyName, context, logPrefix, Boolean(evidence));
+  if (lookup.status === "unloaded") return undefined;
+  if (!lookup.match) return false;
 
-  let existing: { id: string; name?: string; displayName?: string } | undefined;
-  switch (policyType) {
-    case "SettingsCatalog":
-      existing = evidence
-        ? findBaselineMatch(policyType, policyName, context.cachedSettingsCatalogPolicies)
-        : byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
-      break;
-    case "V2Compliance":
-      // V2 policies sometimes appear in the Settings Catalog cache too; fail closed if that cache did not load.
-      existing = byName(context.cachedV2CompliancePolicies, (p) => p.name);
-      if (!existing) {
-        if (!context.cachedSettingsCatalogPolicies) {
-          console.warn(`${logPrefix} SettingsCatalog cache is not loaded - "${policyName}" goes to sequential execution`);
-          return undefined;
-        }
-        existing = byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
-      }
-      break;
-    case "DeviceConfiguration":
-      existing = evidence
-        ? findBaselineMatch(policyType, policyName, context.cachedDeviceConfigurations)
-        : byName(context.cachedDeviceConfigurations, (p) => p.displayName);
-      break;
-    case "GroupPolicyConfiguration":
-      existing = byName(context.cachedGroupPolicyConfigurations, (p) => p.displayName);
-      break;
-    case "SecurityIntent":
-      existing = byName(context.cachedSecurityIntents, (p) => p.displayName);
-      break;
-    case "DriverUpdateProfiles":
-      existing = evidence
-        ? findBaselineMatch(policyType, policyName, context.cachedDriverUpdateProfiles)
-        : byName(context.cachedDriverUpdateProfiles, (p) => p.displayName);
-      break;
-    case "ConditionalAccess":
-      // CA policies are created with " [Intune Hydration Kit]" suffix - check
-      // both the original and the suffixed name in addition to standard matching
-      existing =
-        byName(context.cachedConditionalAccessPolicies, (p) => p.displayName) ??
-        context.cachedConditionalAccessPolicies?.find((p) => {
-          const policyLower = p.displayName?.toLowerCase();
-          return (
-            policyLower === `${lowerName} [intune hydration kit]` ||
-            policyLower === `${lowerName} [imported by intune hydration kit]`
-          );
-        }) ??
-        // A kit policy can carry the other marker format ("[IHD] X" and "X [Imported by ...]").
-        (context.cachedConditionalAccessPolicies
-          ? (findHydrationConditionalAccessPolicy(context.cachedConditionalAccessPolicies, policyName) ?? undefined)
-          : undefined);
-      break;
+  if (evidence) {
+    await recordBaselineMatch(evidence.task, evidence.template, lookup.match, policyType, context.client);
   }
-
-  if (!existing) return false;
-  if (evidence) await recordBaselineMatch(evidence.task, evidence.template, existing, policyType, context.client);
-  console.log(`${logPrefix} ${policyType} already exists (cache hit), skipping: "${policyName}" (matched: "${existing.name ?? existing.displayName}")`);
+  console.log(
+    `${logPrefix} ${policyType} already exists (cache hit), skipping: "${policyName}" (matched: "${lookup.match.name ?? lookup.match.displayName}")`
+  );
   return true;
 }
-

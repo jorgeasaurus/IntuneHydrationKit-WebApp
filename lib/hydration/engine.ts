@@ -53,11 +53,8 @@ import { executeNotificationTask } from "./taskExecutors/notificationTask";
 import { markTaskSkipped } from "./taskTransitions";
 import { executeBaselineTask } from "./taskExecutors/baselineTask";
 import { executeCISBaselineTask } from "./taskExecutors/cisBaselineTask";
-import { executeAppleUpdateTask } from "./taskExecutors/appleUpdateTask";
+import { executeSettingsCatalogCategoryTask } from "./taskExecutors/settingsCatalogCategoryTask";
 import { DEVICE_HEALTH_SCRIPTS_ENDPOINT, executeRemediationTask } from "./taskExecutors/remediationTask";
-import { executeSecurityBaselineTask } from "./taskExecutors/securityBaselineTask";
-import { executeEndpointPrivilegeManagementTask } from "./taskExecutors/endpointPrivilegeManagementTask";
-import { executeMaintenanceWindowTask } from "./taskExecutors/maintenanceWindowTask";
 import {
   WINDOWS_FEATURE_UPDATE_PROFILES_ENDPOINT,
   WINDOWS_QUALITY_UPDATE_POLICIES_ENDPOINT,
@@ -365,19 +362,13 @@ async function executeTask(
         result = await executeNotificationTask(task, context);
         break;
       case "appleUpdates":
-        result = await executeAppleUpdateTask(task, context);
+      case "securityBaselines":
+      case "endpointPrivilegeManagement":
+      case "maintenanceWindows":
+        result = await executeSettingsCatalogCategoryTask(task, context);
         break;
       case "remediations":
         result = await executeRemediationTask(task, context);
-        break;
-      case "securityBaselines":
-        result = await executeSecurityBaselineTask(task, context);
-        break;
-      case "endpointPrivilegeManagement":
-        result = await executeEndpointPrivilegeManagementTask(task, context);
-        break;
-      case "maintenanceWindows":
-        result = await executeMaintenanceWindowTask(task, context);
         break;
       case "windowsUpdates":
         result = await executeWindowsUpdateTask(task, context);

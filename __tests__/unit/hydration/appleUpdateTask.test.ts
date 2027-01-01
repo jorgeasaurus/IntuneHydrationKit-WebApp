@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { executeAppleUpdateTask, findAppleUpdateTemplate } from "@/lib/hydration/taskExecutors/appleUpdateTask";
+import {
+  executeSettingsCatalogCategoryTask,
+  findSettingsCatalogCategoryTemplate,
+} from "@/lib/hydration/taskExecutors/settingsCatalogCategoryTask";
 import { findTemplatePlaceholders } from "@/lib/hydration/templatePlaceholders";
 import { cacheTemplates, clearCategoryCache, fetchAppleUpdatePolicies, type AppleUpdateTemplate } from "@/lib/templates/loader";
 import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
@@ -113,7 +116,7 @@ describe("executeAppleUpdateTask (create)", () => {
     const client = createClient();
     const context = createContext(client);
 
-    const result = await executeAppleUpdateTask(createTask(template), context);
+    const result = await executeSettingsCatalogCategoryTask(createTask(template), context);
 
     expect(result).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
     expect(client.post).toHaveBeenCalledTimes(1);
@@ -139,7 +142,7 @@ describe("executeAppleUpdateTask (create)", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, "iOS", "Latest")),
       createContext(client, { isPreview: true })
     );
@@ -153,7 +156,7 @@ describe("executeAppleUpdateTask (create)", () => {
     const template = findLoaded(templates, "iOS", "Latest");
     const client = createClient();
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template),
       createContext(client, { cachedSettingsCatalogPolicies: [{ id: "old", name: template.name, description: "" }] })
     );
@@ -166,7 +169,7 @@ describe("executeAppleUpdateTask (create)", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, "macOS", "Targeted")),
       createContext(client, { isPreview })
     );
@@ -180,7 +183,7 @@ describe("executeAppleUpdateTask (create)", () => {
     const client = createClient();
     const task: HydrationTask = { id: "x", category: "appleUpdates", operation: "create", itemName: "Missing", status: "pending" };
 
-    const result = await executeAppleUpdateTask(task, createContext(client));
+    const result = await executeSettingsCatalogCategoryTask(task, createContext(client));
 
     expect(result).toMatchObject({ success: false, skipped: false, error: "Template not found" });
     expect(client.post).not.toHaveBeenCalled();
@@ -190,7 +193,7 @@ describe("executeAppleUpdateTask (create)", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, "macOS", "Latest")),
       createContext(client, { cachedSettingsCatalogPolicies: undefined })
     );
@@ -203,8 +206,8 @@ describe("executeAppleUpdateTask (create)", () => {
     const templates = await loadTemplates();
     const template = findLoaded(templates, "iOS", "Targeted");
 
-    expect(findAppleUpdateTemplate({ ...createTask(template), itemName: "other", templatePath: template._appleUpdateFilePath })).toBe(template);
-    expect(findAppleUpdateTemplate(createTask(template))).toBe(template);
+    expect(findSettingsCatalogCategoryTemplate("appleUpdates", { ...createTask(template), itemName: "other", templatePath: template._appleUpdateFilePath })).toBe(template);
+    expect(findSettingsCatalogCategoryTemplate("appleUpdates", createTask(template))).toBe(template);
   });
 });
 
@@ -225,7 +228,7 @@ describe("executeAppleUpdateTask (delete)", () => {
     const tenantPolicy = { id: "pol-1", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
@@ -240,7 +243,7 @@ describe("executeAppleUpdateTask (delete)", () => {
     const tenantPolicy = { id: "pol-2", name: template.name, description: "Created by an admin" };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
@@ -255,7 +258,7 @@ describe("executeAppleUpdateTask (delete)", () => {
     const tenantPolicy = { id: "pol-3", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy, [{ id: "assignment" }]);
 
-    const result = await executeAppleUpdateTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
