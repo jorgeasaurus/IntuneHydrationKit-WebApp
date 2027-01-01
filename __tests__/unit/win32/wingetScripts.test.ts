@@ -150,6 +150,10 @@ describe("WinGet wrapper scripts for a pinned version", () => {
         "$lockStream = Open-WinGetBootstrapLock -Path $lockPath",
         "Protect-WinGetBootstrapPath -Path $lockPath",
         "Assert-WinGetBootstrapPathSecure -Path $lockPath",
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetExe",
         "if (Test-WinGetExecutable -Path $machineWingetExe) {",
         "$null = Install-VCRedist -Architecture $bootstrapArchitecture",
         "-OutFile $bundlePath",
@@ -214,13 +218,48 @@ describe("WinGet wrapper scripts for a pinned version", () => {
       expect(script).toMatch(/if \(\$lockStream\) \{\r?\n\s+Remove-Item -Path \$stagingRoot/);
       expect(script).toContain("Another WinGet bootstrap did not finish in time");
       expect(script).toContain("Start-Sleep -Seconds 2");
+      expect(script).toContain("[System.Security.AccessControl.FileSystemRights](");
+      expect(script).toContain("[string]$Path,");
+      expect(script).toContain("[System.Security.AccessControl.FileSystemRights]$rights,");
+      expect(script).toContain("[int]4096,");
+      expect(script).toContain("[System.Security.AccessControl.FileSecurity]$security");
+      expect(script.indexOf("function Test-WinGetBootstrapPrivilegedSid {")).toBeLessThan(
+        script.indexOf("function Install-WinGetSystemBootstrap {"),
+      );
+      expect(script.indexOf("function Assert-WinGetBootstrapPathSecure {")).toBeLessThan(
+        script.indexOf("function Install-WinGetSystemBootstrap {"),
+      );
+
+      const systemStart = script.indexOf(
+        "throw 'winget.exe could not be located for this user context.",
+      );
+      const systemSteps = [
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetExe",
+        "if (Test-WinGetExecutable -Path $machineWingetExe) {",
+        "$null = Install-WinGetSystemBootstrap",
+        "Assert-WinGetBootstrapPathSecure -Path $programFilesRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $hydrationRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetRoot",
+        "Assert-WinGetBootstrapPathSecure -Path $machineWingetExe",
+        "if (Test-WinGetExecutable -Path $machineWingetExe) {",
+      ];
+      let systemPosition = systemStart;
+      expect(systemStart).toBeGreaterThan(-1);
+      for (const step of systemSteps) {
+        const next = script.indexOf(step, systemPosition);
+        expect(next, step).toBeGreaterThan(systemPosition);
+        systemPosition = next;
+      }
     }
   });
 
-  it("matches the PowerShell module bootstrap fragment from module PR 201", () => {
-    // Pinned copy of IntuneHydrationKit Reference/Install-WinGetPackage-Sample.ps1 at dcd8d08.
+  it("matches the PowerShell module bootstrap fragment from module PR 202", () => {
+    // Pinned copy of IntuneHydrationKit Reference/Install-WinGetPackage-Sample.ps1 at 02a3b25.
     const sample = readFileSync(
-      path.join(__dirname, "fixtures", "module-Install-WinGetPackage-Sample-dcd8d08.ps1"),
+      path.join(__dirname, "fixtures", "module-Install-WinGetPackage-Sample-02a3b25.ps1"),
       "utf8",
     );
     const extract = (script: string) => {
@@ -578,8 +617,8 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
       .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem", "$true")
       .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'")
       .replace(
-        /        function Assert-WinGetBootstrapPathSecure \{[\s\S]*?^        \}/m,
-        "        function Assert-WinGetBootstrapPathSecure {\n            param([string]$Path)\n            $script:Events.Add('assert path')\n        }",
+        /    function Assert-WinGetBootstrapPathSecure \{[\s\S]*?^    \}/m,
+        "    function Assert-WinGetBootstrapPathSecure {\n        param([string]$Path)\n        $script:Events.Add('assert path')\n    }",
       )
       .replace(
         /        function Protect-WinGetBootstrapPath \{[\s\S]*?^        \}/m,
@@ -655,7 +694,15 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
           "assert path",
           "assert path",
           "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
           "protect lock",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
           "assert path",
           "download vc_redist.x64.exe",
           "signature vc_redist.x64.exe",
@@ -663,6 +710,10 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
           "download Microsoft.DesktopAppInstaller.msixbundle",
           "signature Microsoft.DesktopAppInstaller.msixbundle",
           "signature AppInstaller_x64.msix",
+          "assert path",
+          "assert path",
+          "assert path",
+          "assert path",
         ],
         stagingGone: true,
         winget: "stub x64",
@@ -684,8 +735,8 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
       .replace("[System.Security.Principal.WindowsIdentity]::GetCurrent().IsSystem", "$true")
       .replace("$versionOutput = & $Path --version 2>&1", "$global:LASTEXITCODE = 0; $versionOutput = 'v1.0'")
       .replace(
-        /        function Assert-WinGetBootstrapPathSecure \{[\s\S]*?^        \}/m,
-        "        function Assert-WinGetBootstrapPathSecure {\n            param([string]$Path)\n            $script:Events.Add('assert path')\n        }",
+        /    function Assert-WinGetBootstrapPathSecure \{[\s\S]*?^    \}/m,
+        "    function Assert-WinGetBootstrapPathSecure {\n        param([string]$Path)\n        $script:Events.Add('assert path')\n    }",
       )
       .replace(
         /        function Protect-WinGetBootstrapPath \{[\s\S]*?^        \}/m,
@@ -733,7 +784,7 @@ describe.skipIf(!pwshAvailable && !process.env.CI)(
     const sidStart = script.indexOf("function Test-WinGetBootstrapPrivilegedSid {");
     const sidEnd = script.indexOf("function Assert-WinGetBootstrapPathSecure {", sidStart);
     const assertStart = sidEnd;
-    const assertEnd = script.indexOf("function Protect-WinGetBootstrapPath {", assertStart);
+    const assertEnd = script.indexOf("function Install-WinGetSystemBootstrap {", assertStart);
     expect(sidStart).toBeGreaterThan(-1);
     expect(assertEnd).toBeGreaterThan(assertStart);
 
