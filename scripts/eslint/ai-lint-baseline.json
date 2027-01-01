@@ -11,7 +11,7 @@
     "nonNullAssertions": 17,
     "unionDefaultSwitches": 10,
     "maxDepthGt4": 4,
-    "cognitiveComplexityGt15": 51,
+    "cognitiveComplexityGt15": 59,
     "functionLinesOverLimit": 39
   },
   "files": {
@@ -101,7 +101,7 @@
     },
     "lib/graph/win32Apps.ts": {
       "unsafeTypeCasts": 1,
-      "cognitiveComplexityGt15": 1
+      "cognitiveComplexityGt15": 2
     },
     "lib/hydration/baselineEvidence.ts": {
       "cognitiveComplexityGt15": 1
@@ -110,7 +110,7 @@
       "unsafeTypeCasts": 2,
       "unionDefaultSwitches": 2,
       "maxDepthGt4": 1,
-      "cognitiveComplexityGt15": 3,
+      "cognitiveComplexityGt15": 4,
       "functionLinesOverLimit": 3
     },
     "lib/hydration/cleaners.ts": {
@@ -124,7 +124,7 @@
       "functionLinesOverLimit": 1
     },
     "lib/hydration/deleteResolver.ts": {
-      "cognitiveComplexityGt15": 1
+      "cognitiveComplexityGt15": 2
     },
     "lib/hydration/drift/compare.ts": {
       "unsafeTypeCasts": 4,
@@ -150,7 +150,7 @@
       "nonNullAssertions": 4
     },
     "lib/hydration/reporter.ts": {
-      "cognitiveComplexityGt15": 1
+      "cognitiveComplexityGt15": 4
     },
     "lib/hydration/taskExecutors/baselineTask.ts": {
       "cognitiveComplexityGt15": 1,
@@ -162,7 +162,7 @@
       "functionLinesOverLimit": 1
     },
     "lib/hydration/taskExecutors/cloudPkiTask.ts": {
-      "cognitiveComplexityGt15": 4,
+      "cognitiveComplexityGt15": 5,
       "functionLinesOverLimit": 3
     },
     "lib/hydration/taskExecutors/complianceTask.ts": {
@@ -207,7 +207,7 @@
       "functionLinesOverLimit": 1
     },
     "lib/templates/loader.ts": {
-      "cognitiveComplexityGt15": 1
+      "cognitiveComplexityGt15": 2
     },
     "lib/utils/retry.ts": {
       "cognitiveComplexityGt15": 1

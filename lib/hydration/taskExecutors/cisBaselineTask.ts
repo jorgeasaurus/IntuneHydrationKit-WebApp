@@ -153,10 +153,14 @@ export async function executeCISBaselineTask(
         case "V2Compliance": {
           // Settings Catalog compliance -> /compliancePolicies
           const v2CompliancePolicies = requireTenantCache(context, "cachedV2CompliancePolicies");
-          // V2 policies can also appear in the Settings Catalog list
+          // V2 policies can also appear in the Settings Catalog list; fail closed if that cache did not load.
           const existingV2Policy =
             findExistingByName(v2CompliancePolicies, policyName, (policy) => policy.name) ??
-            findExistingByName(context.cachedSettingsCatalogPolicies ?? [], policyName, (policy) => policy.name);
+            findExistingByName(
+              requireTenantCache(context, "cachedSettingsCatalogPolicies"),
+              policyName,
+              (policy) => policy.name
+            );
           if (existingV2Policy) {
             return alreadyExists(task, "V2 Compliance policy", policyName);
           }

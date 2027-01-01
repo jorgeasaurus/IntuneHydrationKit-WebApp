@@ -1358,10 +1358,15 @@ async function policyExistsInCache(
         : byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
       break;
     case "V2Compliance":
-      // V2 policies sometimes appear in the Settings Catalog cache too
-      existing =
-        byName(context.cachedV2CompliancePolicies, (p) => p.name) ??
-        byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
+      // V2 policies sometimes appear in the Settings Catalog cache too; fail closed if that cache did not load.
+      existing = byName(context.cachedV2CompliancePolicies, (p) => p.name);
+      if (!existing) {
+        if (!context.cachedSettingsCatalogPolicies) {
+          console.warn(`${logPrefix} SettingsCatalog cache is not loaded - "${policyName}" goes to sequential execution`);
+          return undefined;
+        }
+        existing = byName(context.cachedSettingsCatalogPolicies, (p) => p.name);
+      }
       break;
     case "DeviceConfiguration":
       existing = evidence

@@ -47,7 +47,8 @@ function getLayerFromRelativePath(relPath) {
 function resolveImportLayer(relFilename, specifier) {
   if (typeof specifier !== "string") return null;
   if (specifier.startsWith("@/")) {
-    return getLayerFromRelativePath(specifier.slice(2));
+    const normalizedAlias = path.posix.normalize(specifier.slice(2));
+    return getLayerFromRelativePath(normalizedAlias);
   }
   if (specifier.startsWith(".")) {
     const resolved = path.posix.normalize(

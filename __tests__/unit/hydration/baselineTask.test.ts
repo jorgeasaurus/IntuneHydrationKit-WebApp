@@ -469,4 +469,31 @@ describe("executeBaselineTask", () => {
       error: "Already exists",
     });
   });
+
+  it("fails closed for V2Compliance when absent from V2 cache and Settings Catalog cache did not load", async () => {
+    const policyName = "[IHD] Win - OIB - V2 Compliance Unverified";
+    mockGetCachedTemplates.mockReturnValue([
+      {
+        name: policyName,
+        _oibPolicyType: "V2Compliance",
+      },
+    ]);
+    const client = createClient();
+
+    const result = await executeBaselineTask(createTask(policyName), {
+      client,
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: false,
+      cachedV2CompliancePolicies: [],
+      prefetchErrors: { cachedSettingsCatalogPolicies: "[503] Service Unavailable" },
+    });
+
+    expect(result).toMatchObject({
+      success: false,
+      skipped: false,
+      error: expect.stringContaining("Settings Catalog policies"),
+    });
+    expect(client.post).not.toHaveBeenCalled();
+  });
 });

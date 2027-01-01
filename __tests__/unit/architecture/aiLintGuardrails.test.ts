@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { Linter } from "eslint";
@@ -7,6 +8,7 @@ import { aiLintPlugin } from "@/scripts/eslint/ai-lint-plugin.mjs";
 import {
   analyzeSnippet,
   collectProductionMetrics,
+  compareBaselineMonotonicity,
   compareRatchetBaseline,
   validateBaselineMetadata,
 } from "@/scripts/eslint/ai-lint-metrics.mjs";
@@ -139,6 +141,11 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
       "layer-boundaries",
       "components/wizard/Panel.tsx",
     );
+    const compToGraphAliasedDotDot = lintWithRule(
+      `import { createGraphClient } from "@/components/../lib/graph/client";`,
+      "layer-boundaries",
+      "components/wizard/Panel.tsx",
+    );
     const compReexportGraph = lintWithRule(
       `export { createGraphClient } from "@/lib/graph/client";
        export * from "@/lib/graph/groups";`,
@@ -185,6 +192,7 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
 
     expect(compToGraph).toHaveLength(1);
     expect(compToGraphRel).toHaveLength(1);
+    expect(compToGraphAliasedDotDot).toHaveLength(1);
     expect(compReexportGraph).toHaveLength(2);
     expect(compDynamicGraph).toHaveLength(1);
     expect(graphToHydrationTypes).toHaveLength(1);
@@ -277,6 +285,89 @@ describe("ai-lint AST metric detectors mutation self-tests", () => {
       expect(good.unsafeTypeCasts).toBe(0);
       expect(good.nonNullAssertions).toBe(0);
       expect(good.unionDefaultSwitches).toBe(0);
+
+      // Distinguishes numeric vs string literals ("1" vs 1) and tracks boolean literal members.
+      const mixedCollision = analyzeSnippet(
+        `type Mixed = 1 | "1";
+         export function mixed(value: Mixed) {
+           switch (value) {
+             case 1: return "num";
+             default: return "other";
+           }
+         }`,
+        "mixed.ts",
+      );
+      expect(mixedCollision.unionDefaultSwitches).toBe(1);
+
+      const boolSwitch = analyzeSnippet(
+        `export function boolIncomplete(flag: boolean) {
+           switch (flag) {
+             case true: return 1;
+             default: return 0;
+           }
+         }
+         export function boolComplete(flag: boolean) {
+           switch (flag) {
+             case true: return 1;
+             case false: return 0;
+           }
+         }`,
+        "boolSwitch.ts",
+      );
+      expect(boolSwitch.unionDefaultSwitches).toBe(1);
+    },
+    15_000,
+  );
+
+  it(
+    "counts logical operator sequences in non-condition expressions without double-counting if/loop conditions",
+    () => {
+      const exprLogical = analyzeSnippet(
+        `export function exprHeavy(a: boolean, b: boolean, c: boolean, d: boolean) {
+           const x1 = a && b || c && d || a && c;
+           const x2 = a && b || c && d || a && c;
+           const x3 = a && b || c && d || a && c;
+           return (x1 && x2 || x3 && a);
+         }`,
+        "exprLogical.ts",
+      );
+      expect(exprLogical.cognitiveComplexityGt15).toBe(1);
+
+      // 7 sequential `if (a && b)` statements = 7 * (1 if + 1 logical seq) = 14 CC (<= 15).
+      // Double-counting logical conditions would score 7 * 3 = 21 CC (> 15).
+      const sevenConditionChecks = analyzeSnippet(
+        `export function sevenChecks(a: boolean, b: boolean) {
+           let n = 0;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           while (a && b) break;
+           for (let i = 0; i < 1 && a; i += 1) n += 1;
+           return n;
+         }`,
+        "sevenChecks.ts",
+      );
+      expect(sevenConditionChecks.cognitiveComplexityGt15).toBe(0);
+
+      // Adding one more `if (a && b)` brings CC to 16 (> 15), confirming exact boundary accounting.
+      const eightConditionChecks = analyzeSnippet(
+        `export function eightChecks(a: boolean, b: boolean) {
+           let n = 0;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           if (a && b) n += 1;
+           while (a && b) break;
+           for (let i = 0; i < 1 && a; i += 1) n += 1;
+           return n;
+         }`,
+        "eightChecks.ts",
+      );
+      expect(eightConditionChecks.cognitiveComplexityGt15).toBe(1);
     },
     15_000,
   );
@@ -423,6 +514,174 @@ describe("ai-lint AST metric detectors mutation self-tests", () => {
     expect(metadataErrors).toHaveLength(2);
     expect(metadataErrors[0]).toContain("thresholds.maxCognitiveComplexity");
     expect(metadataErrors[1]).toContain("totals.unsafeTypeCasts");
+
+    const baseManifest = {
+      thresholds: {
+        maxCognitiveComplexity: 15,
+        maxNestingDepth: 4,
+        tsMaxFunctionLines: 80,
+        tsxMaxFunctionLines: 150,
+      },
+      files: {
+        "lib/legacy.ts": { unsafeTypeCasts: 2, nonNullAssertions: 1 },
+      },
+    };
+    expect(
+      compareBaselineMonotonicity(baseManifest, {
+        ...baseManifest,
+        files: { "lib/legacy.ts": { unsafeTypeCasts: 1, nonNullAssertions: 1 } },
+      }),
+    ).toEqual([]);
+    const monoViolations = compareBaselineMonotonicity(baseManifest, {
+      thresholds: { ...baseManifest.thresholds, maxCognitiveComplexity: 20 },
+      files: {
+        "lib/legacy.ts": { unsafeTypeCasts: 3, nonNullAssertions: 1 },
+        "lib/added.ts": { nonNullAssertions: 1 },
+      },
+    });
+    expect(monoViolations).toHaveLength(3);
+    expect(monoViolations[0]).toContain("thresholds.maxCognitiveComplexity");
+    expect(monoViolations[1]).toContain("lib/legacy.ts: unsafeTypeCasts ceiling raised");
+    expect(monoViolations[2]).toContain("lib/added.ts: new baseline entry added");
+  });
+});
+
+type GitRunner = (args: string[]) => string;
+
+type BaseBaselineResult =
+  | { status: "loaded"; manifest: BaselineManifest }
+  | { status: "skipped"; reason: string };
+
+function resolveBaseBranchBaseline(options?: {
+  githubBaseRef?: string;
+  runGit?: GitRunner;
+}): BaseBaselineResult {
+  const githubBaseRef =
+    options && "githubBaseRef" in options
+      ? options.githubBaseRef
+      : process.env.GITHUB_BASE_REF;
+  const baseRef = githubBaseRef ? `origin/${githubBaseRef}` : "origin/dev";
+  const runGit: GitRunner =
+    options?.runGit ??
+    ((args) =>
+      execFileSync("git", args, {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }));
+
+  let mergeBase: string;
+  try {
+    mergeBase = runGit(["merge-base", "HEAD", baseRef]).trim();
+  } catch (error) {
+    if (githubBaseRef) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Unable to resolve git merge-base against ${baseRef} in PR CI (GITHUB_BASE_REF=${githubBaseRef}). ` +
+          `Ensure actions/checkout uses fetch-depth: 0 so base branch history is available. (${detail})`,
+      );
+    }
+    return { status: "skipped", reason: `Base ref ${baseRef} is not available locally` };
+  }
+
+  if (!mergeBase) {
+    if (githubBaseRef) {
+      throw new Error(
+        `git merge-base HEAD ${baseRef} returned empty output in PR CI (GITHUB_BASE_REF=${githubBaseRef}). ` +
+          `Ensure actions/checkout uses fetch-depth: 0.`,
+      );
+    }
+    return { status: "skipped", reason: `No merge-base found for ${baseRef}` };
+  }
+
+  const baselineTreeEntry = runGit([
+    "ls-tree",
+    "--name-only",
+    mergeBase,
+    "--",
+    "scripts/eslint/ai-lint-baseline.json",
+  ]).trim();
+  if (!baselineTreeEntry) {
+    return {
+      status: "skipped",
+      reason: `Merge-base ${mergeBase.slice(0, 8)} predates scripts/eslint/ai-lint-baseline.json`,
+    };
+  }
+
+  const raw = runGit(["show", `${mergeBase}:scripts/eslint/ai-lint-baseline.json`]);
+  return { status: "loaded", manifest: JSON.parse(raw) as BaselineManifest };
+}
+
+describe("ai-lint base-branch baseline resolution", () => {
+  it("fails loudly when GITHUB_BASE_REF is set in PR CI and merge-base cannot be resolved", () => {
+    expect(() =>
+      resolveBaseBranchBaseline({
+        githubBaseRef: "dev",
+        runGit: () => {
+          throw new Error("fatal: Not a valid object name origin/dev");
+        },
+      }),
+    ).toThrow(/fetch-depth: 0/);
+
+    expect(() =>
+      resolveBaseBranchBaseline({
+        githubBaseRef: "dev",
+        runGit: () => "",
+      }),
+    ).toThrow(/fetch-depth: 0/);
+  });
+
+  it("skips cleanly when merge-base predates ai-lint-baseline.json or when base ref is unavailable locally", () => {
+    const predatesBaseline = resolveBaseBranchBaseline({
+      githubBaseRef: "dev",
+      runGit: (args) => {
+        if (args[0] === "merge-base") return "abc1234567890\n";
+        if (args[0] === "ls-tree") return "";
+        throw new Error(`Unexpected git call: ${args.join(" ")}`);
+      },
+    });
+    expect(predatesBaseline.status).toBe("skipped");
+
+    const localMissingRef = resolveBaseBranchBaseline({
+      githubBaseRef: undefined,
+      runGit: () => {
+        throw new Error("fatal: Not a valid object name origin/dev");
+      },
+    });
+    expect(localMissingRef.status).toBe("skipped");
+  });
+
+  it("loads the base-branch baseline manifest when present at merge-base", () => {
+    const manifest: BaselineManifest = {
+      schemaVersion: 1,
+      thresholds: {
+        maxCognitiveComplexity: 15,
+        maxNestingDepth: 4,
+        tsMaxFunctionLines: 80,
+        tsxMaxFunctionLines: 150,
+      },
+      totals: {
+        unsafeTypeCasts: 0,
+        nonNullAssertions: 0,
+        unionDefaultSwitches: 0,
+        maxDepthGt4: 0,
+        cognitiveComplexityGt15: 0,
+        functionLinesOverLimit: 0,
+      },
+      files: {},
+    };
+
+    const loaded = resolveBaseBranchBaseline({
+      githubBaseRef: "dev",
+      runGit: (args) => {
+        if (args[0] === "merge-base") return "abc1234567890\n";
+        if (args[0] === "ls-tree") return "scripts/eslint/ai-lint-baseline.json\n";
+        if (args[0] === "show") return JSON.stringify(manifest);
+        throw new Error(`Unexpected git call: ${args.join(" ")}`);
+      },
+    });
+
+    expect(loaded).toEqual({ status: "loaded", manifest });
   });
 });
 
@@ -441,4 +700,18 @@ describe("ai-lint monotonic production baseline ratchet", () => {
     },
     30_000,
   );
+
+  it("never raises ceilings or adds new file entries compared to the base branch baseline", (ctx) => {
+    if (process.env.IHK_ALLOW_AI_LINT_BASELINE_INCREASE === "1") {
+      ctx.skip("IHK_ALLOW_AI_LINT_BASELINE_INCREASE=1 opt-in enabled");
+      return;
+    }
+    const baseResult = resolveBaseBranchBaseline();
+    if (baseResult.status === "skipped") {
+      ctx.skip(baseResult.reason);
+      return;
+    }
+    const currentManifest = JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as BaselineManifest;
+    expect(compareBaselineMonotonicity(baseResult.manifest, currentManifest)).toEqual([]);
+  });
 });

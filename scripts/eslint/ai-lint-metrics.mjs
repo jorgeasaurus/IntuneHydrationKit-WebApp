@@ -31,37 +31,52 @@ export function computeFunctionMetrics(fnNode, sourceFile) {
   let complexity = 0;
   let maxDepth = 0;
 
-  function countLogicalSequences(expr) {
+  function isLogicalOperator(kind) {
+    return (
+      kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      kind === ts.SyntaxKind.BarBarToken ||
+      kind === ts.SyntaxKind.QuestionQuestionToken
+    );
+  }
+
+  function visitLogicalExpression(expr, nesting) {
     const ops = [];
-    function walk(node) {
+    const nonLogicalLeaves = [];
+    function collect(node) {
       if (!node || ts.isFunctionLike(node)) return;
       if (ts.isParenthesizedExpression(node)) {
-        walk(node.expression);
+        collect(node.expression);
         return;
       }
-      if (
-        ts.isBinaryExpression(node) &&
-        (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-          node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-          node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
-      ) {
-        walk(node.left);
+      if (ts.isBinaryExpression(node) && isLogicalOperator(node.operatorToken.kind)) {
+        collect(node.left);
         ops.push(node.operatorToken.kind);
-        walk(node.right);
+        collect(node.right);
+        return;
       }
+      nonLogicalLeaves.push(node);
     }
-    walk(expr);
-    if (ops.length === 0) return 0;
-    let inc = 1;
-    for (let i = 1; i < ops.length; i += 1) {
-      if (ops[i] !== ops[i - 1]) inc += 1;
+    collect(expr);
+    if (ops.length > 0) {
+      let inc = 1;
+      for (let i = 1; i < ops.length; i += 1) {
+        if (ops[i] !== ops[i - 1]) inc += 1;
+      }
+      complexity += inc;
     }
-    return inc;
+    for (const leaf of nonLogicalLeaves) {
+      visit(leaf, nesting, false);
+    }
   }
 
   function visit(node, nesting, isElseIf = false) {
     if (!node) return;
     if (node !== fnNode && ts.isFunctionLike(node)) return;
+
+    if (ts.isBinaryExpression(node) && isLogicalOperator(node.operatorToken.kind)) {
+      visitLogicalExpression(node, nesting);
+      return;
+    }
 
     if (ts.isIfStatement(node)) {
       if (isElseIf) {
@@ -70,7 +85,7 @@ export function computeFunctionMetrics(fnNode, sourceFile) {
         complexity += 1 + nesting;
         if (nesting + 1 > maxDepth) maxDepth = nesting + 1;
       }
-      complexity += countLogicalSequences(node.expression);
+      visit(node.expression, nesting, false);
       visit(node.thenStatement, nesting + 1, false);
       if (node.elseStatement) {
         if (ts.isIfStatement(node.elseStatement)) {
@@ -86,7 +101,11 @@ export function computeFunctionMetrics(fnNode, sourceFile) {
     if (ts.isSwitchStatement(node)) {
       complexity += 1 + nesting;
       if (nesting + 1 > maxDepth) maxDepth = nesting + 1;
+      visit(node.expression, nesting, false);
       for (const clause of node.caseBlock.clauses) {
+        if (ts.isCaseClause(clause)) {
+          visit(clause.expression, nesting + 1, false);
+        }
         for (const stmt of clause.statements) {
           visit(stmt, nesting + 1, false);
         }
@@ -103,11 +122,14 @@ export function computeFunctionMetrics(fnNode, sourceFile) {
     ) {
       complexity += 1 + nesting;
       if (nesting + 1 > maxDepth) maxDepth = nesting + 1;
-      if ("condition" in node && node.condition) {
-        complexity += countLogicalSequences(node.condition);
-      }
-      if (ts.isWhileStatement(node) && node.expression) {
-        complexity += countLogicalSequences(node.expression);
+      if (ts.isForStatement(node)) {
+        visit(node.initializer, nesting, false);
+        visit(node.condition, nesting, false);
+        visit(node.incrementor, nesting, false);
+      } else if (ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+        visit(node.expression, nesting, false);
+      } else if (ts.isWhileStatement(node) || ts.isDoStatement(node)) {
+        visit(node.expression, nesting, false);
       }
       visit(node.statement, nesting + 1, false);
       return;
@@ -123,7 +145,7 @@ export function computeFunctionMetrics(fnNode, sourceFile) {
     if (ts.isConditionalExpression(node)) {
       complexity += 1 + nesting;
       if (nesting + 1 > maxDepth) maxDepth = nesting + 1;
-      complexity += countLogicalSequences(node.condition);
+      visit(node.condition, nesting, false);
       visit(node.whenTrue, nesting + 1, false);
       visit(node.whenFalse, nesting + 1, false);
       return;
@@ -193,6 +215,15 @@ export function analyzeSourceFile(sourceFile, checker) {
     }
 
     if (checker && ts.isSwitchStatement(node)) {
+      const getLiteralKey = (type) => {
+        if (type.isStringLiteral()) return `string:${type.value}`;
+        if (type.isNumberLiteral()) return `number:${type.value}`;
+        if (type.flags & ts.TypeFlags.BooleanLiteral) {
+          return `boolean:${type.intrinsicName ?? checker.typeToString(type)}`;
+        }
+        return null;
+      };
+
       const exprType = checker.getTypeAtLocation(node.expression);
       const isUnionOrEnum =
         exprType.isUnion() ||
@@ -202,16 +233,17 @@ export function analyzeSourceFile(sourceFile, checker) {
       if (isUnionOrEnum) {
         const unionMembers = exprType.isUnion() ? exprType.types : [exprType];
         const literalMembers = unionMembers
-          .filter((member) => member.isStringLiteral() || member.isNumberLiteral())
-          .map((member) => String(member.value));
+          .map(getLiteralKey)
+          .filter((key) => key !== null);
 
         if (literalMembers.length >= 2) {
           const handled = new Set();
           for (const clause of node.caseBlock.clauses) {
             if (ts.isCaseClause(clause)) {
               const caseType = checker.getTypeAtLocation(clause.expression);
-              if (caseType.isStringLiteral() || caseType.isNumberLiteral()) {
-                handled.add(String(caseType.value));
+              const caseKey = getLiteralKey(caseType);
+              if (caseKey !== null) {
+                handled.add(caseKey);
               }
             }
           }
@@ -411,6 +443,53 @@ export function validateBaselineMetadata(manifest) {
     }
   }
   return errors;
+}
+
+/**
+ * Verify that `currentManifest` never loosens thresholds, never adds new file entries,
+ * and never raises any per-file metric ceiling relative to `baseManifest`.
+ */
+export function compareBaselineMonotonicity(baseManifest, currentManifest) {
+  const violations = [];
+  const thresholdKeys = [
+    "maxCognitiveComplexity",
+    "maxNestingDepth",
+    "tsMaxFunctionLines",
+    "tsxMaxFunctionLines",
+  ];
+
+  for (const key of thresholdKeys) {
+    const baseVal = baseManifest.thresholds?.[key];
+    const currentVal = currentManifest.thresholds?.[key];
+    if (typeof baseVal === "number" && typeof currentVal === "number" && currentVal > baseVal) {
+      violations.push(
+        `thresholds.${key} loosened from ${baseVal} to ${currentVal}`,
+      );
+    }
+  }
+
+  const baseFiles = baseManifest.files ?? {};
+  const currentFiles = currentManifest.files ?? {};
+  for (const [file, counts] of Object.entries(currentFiles)) {
+    const baseCounts = baseFiles[file];
+    if (!baseCounts) {
+      violations.push(
+        `${file}: new baseline entry added (not present on base branch)`,
+      );
+      continue;
+    }
+    for (const metric of RATCHET_METRICS) {
+      const currentVal = counts[metric] ?? 0;
+      const baseVal = baseCounts[metric] ?? 0;
+      if (currentVal > baseVal) {
+        violations.push(
+          `${file}: ${metric} ceiling raised from ${baseVal} to ${currentVal}`,
+        );
+      }
+    }
+  }
+
+  return violations;
 }
 
 const __filename = fileURLToPath(import.meta.url);
