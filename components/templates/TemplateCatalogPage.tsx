@@ -150,7 +150,10 @@ function CatalogCategorySection({
       </button>
       {categorySummary?.helpUrl ? (
         <div className="border-b border-border/60 bg-black/10 px-6 pb-4">
-          <DescriptionHelp href={categorySummary.helpUrl} />
+          <DescriptionHelp
+            href={categorySummary.helpUrl}
+            ariaLabel={`Learn more about ${categorySummary.label}`}
+          />
         </div>
       ) : null}
 

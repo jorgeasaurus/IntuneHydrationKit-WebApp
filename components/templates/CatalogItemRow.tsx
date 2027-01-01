@@ -142,7 +142,11 @@ export const CatalogItemRow = memo(function CatalogItemRow({
           </AccordionTrigger>
           {item.helpUrl ? (
             <div className="pb-3">
-              <DescriptionHelp href={item.helpUrl} />
+              <DescriptionHelp
+                href={item.helpUrl}
+                label="Assignment guidance"
+                ariaLabel={`Assignment guidance for ${item.displayName}`}
+              />
             </div>
           ) : null}
         </div>

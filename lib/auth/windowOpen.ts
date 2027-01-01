@@ -36,10 +36,22 @@ export function ensureNativeWindowOpen(): void {
       : recoverWindowOpenFromFrame());
   if (!nativeOpen) return;
 
-  Object.defineProperty(window, "open", {
-    configurable: true,
-    enumerable: true,
-    writable: true,
-    value: nativeOpen,
-  });
+  const current = Object.getOwnPropertyDescriptor(window, "open");
+  try {
+    if (current && current.configurable === false) {
+      if (current.writable) {
+        window.open = nativeOpen;
+      }
+      return;
+    }
+
+    Object.defineProperty(window, "open", {
+      configurable: true,
+      enumerable: current?.enumerable ?? true,
+      writable: true,
+      value: nativeOpen,
+    });
+  } catch {
+    // Leave an unrepairable window.open alone rather than throwing during sign-in.
+  }
 }

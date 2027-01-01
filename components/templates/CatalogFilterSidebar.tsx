@@ -159,7 +159,10 @@ export function CatalogFilterSidebar({
               <p className="mt-2 leading-6">{activeCategorySummary.description}</p>
               {activeCategorySummary.helpUrl ? (
                 <p className="mt-2">
-                  <DescriptionHelp href={activeCategorySummary.helpUrl} />
+                  <DescriptionHelp
+                    href={activeCategorySummary.helpUrl}
+                    ariaLabel={`Learn more about ${activeCategorySummary.label}`}
+                  />
                 </p>
               ) : null}
             </div>

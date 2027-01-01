@@ -181,7 +181,9 @@ function CategoryHeader({
           </span>
         </div>
         <p className="text-sm text-muted-foreground">{target.description}</p>
-        {target.helpUrl ? <DescriptionHelp href={target.helpUrl} /> : null}
+        {target.helpUrl ? (
+          <DescriptionHelp href={target.helpUrl} ariaLabel={`Learn more about ${target.label}`} />
+        ) : null}
       </div>
       <button
         type="button"

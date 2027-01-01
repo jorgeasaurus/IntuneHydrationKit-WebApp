@@ -220,7 +220,13 @@ export function TemplateDetailPage({ item, payload, winGetApp }: TemplateDetailP
                 <p className="max-w-3xl text-base leading-7 text-muted-foreground">
                   {item.description}
                 </p>
-                {item.helpUrl ? <DescriptionHelp href={item.helpUrl} /> : null}
+                {item.helpUrl ? (
+                  <DescriptionHelp
+                    href={item.helpUrl}
+                    label="Assignment guidance"
+                    ariaLabel={`Assignment guidance for ${item.displayName}`}
+                  />
+                ) : null}
                 <div className="flex flex-wrap items-center gap-3">
                   <CopyLinkButton />
                 </div>

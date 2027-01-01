@@ -25,6 +25,7 @@ export function CatalogCategoryGrid({
               ? "border-foreground/50 bg-background/95 ring-1 ring-foreground/20"
               : ""
           }`}
+          onClick={() => onSelectCategory(category.id)}
         >
           <button
             type="button"
@@ -32,7 +33,7 @@ export function CatalogCategoryGrid({
             aria-describedby={`template-category-${category.id}-description`}
             aria-pressed={activeCategory === category.id}
             onClick={() => onSelectCategory(category.id)}
-            className="relative flex w-full flex-col items-start justify-start space-y-3 text-left"
+            className="relative flex w-full flex-1 flex-col items-start justify-start space-y-3 text-left"
           >
             <div className="text-lg font-semibold text-foreground">{category.label}</div>
             <p
@@ -43,8 +44,14 @@ export function CatalogCategoryGrid({
             </p>
           </button>
           {category.helpUrl ? (
-            <div className="mt-3">
-              <DescriptionHelp href={category.helpUrl} />
+            <div
+              className="mt-3"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <DescriptionHelp
+                href={category.helpUrl}
+                ariaLabel={`Learn more about ${category.label}`}
+              />
             </div>
           ) : null}
         </div>
