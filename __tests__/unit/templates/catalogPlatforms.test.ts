@@ -118,7 +118,7 @@ describe("template catalog platforms", () => {
       "Do not assign overlapping Defender or OpenIntuneBaseline policies"
     );
     expect(esp?.description).toContain("Userless devices can stall on the default Enrollment Status Page.");
-    expect(esp?.helpUrl).toContain("setup-status-page");
+    expect(esp?.helpUrl).toContain("#enrollment-status-page");
     expect(esp?.description).not.toContain("SkipUserStatusPage set to 1");
   });
 

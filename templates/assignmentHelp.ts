@@ -8,8 +8,7 @@ export const PROJECT_README_BASE =
   "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/dev/README.md";
 
 export const MDE_BASELINE_HELP_URL = `${PROJECT_README_BASE}#microsoft-security-baselines`;
-export const ESP_HELP_URL =
-  "https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page";
+export const ESP_HELP_URL = `${PROJECT_README_BASE}#enrollment-status-page`;
 
 export const MDE_BASELINE_ASSIGNMENT_WARNING =
   "Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies. They share settings and Intune reports conflicts.";

@@ -120,7 +120,7 @@ describe("assignment help", () => {
     );
     expect(ESP_USERLESS_DEVICE_NOTE).not.toContain("SkipUserStatusPage set to 1");
     expect(MDE_BASELINE_HELP_URL).toContain("#microsoft-security-baselines");
-    expect(ESP_HELP_URL).toContain("setup-status-page");
+    expect(ESP_HELP_URL).toContain("#enrollment-status-page");
   });
 
   it("lists every OpenIntuneBaseline template whose setting definition IDs overlap the MDE baseline", () => {
