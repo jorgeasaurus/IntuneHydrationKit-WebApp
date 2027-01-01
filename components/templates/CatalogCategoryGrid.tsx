@@ -32,7 +32,10 @@ export function CatalogCategoryGrid({
             aria-label={`Show ${category.label} templates`}
             aria-describedby={`template-category-${category.id}-description`}
             aria-pressed={activeCategory === category.id}
-            onClick={() => onSelectCategory(category.id)}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelectCategory(category.id);
+            }}
             className="relative flex w-full flex-1 flex-col items-start justify-start space-y-3 text-left"
           >
             <div className="text-lg font-semibold text-foreground">{category.label}</div>
