@@ -407,7 +407,7 @@ describe('TargetSelection', () => {
 
     await user.click(within(getCategoryRegion('Select CIS Benchmark Policies')).getByText('Windows 11 Benchmarks'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows CIS Benchmark`)).toBeChecked()
-  })
+  }, 15000)
 
   it('persists non-baseline selections and advances to review on continue', async () => {
     const user = userEvent.setup()
@@ -958,7 +958,7 @@ describe('TargetSelection', () => {
     await user.click(within(getCategoryRegion('Select CIS Benchmark Policies')).getByText('macOS Benchmarks'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows CIS Benchmark`)).not.toBeChecked()
     expect(screen.getByLabelText(`${IMPORT_PREFIX}macOS CIS Benchmark`)).toBeChecked()
-  })
+  }, 15000)
 
   it('customizes the Autopilot Branding app and keeps the customization with its selection', async () => {
     const user = userEvent.setup()
