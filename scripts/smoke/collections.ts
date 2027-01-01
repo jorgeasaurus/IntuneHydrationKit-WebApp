@@ -16,6 +16,7 @@ export const GRAPH_COLLECTIONS = [
   "/deviceManagement/windowsDriverUpdateProfiles",
   "/deviceManagement/windowsAutopilotDeploymentProfiles",
   "/deviceManagement/deviceEnrollmentConfigurations",
+  "/deviceManagement/depOnboardingSettings",
   "/deviceManagement/notificationMessageTemplates",
   "/deviceManagement/deviceHealthScripts",
   "/deviceManagement/windowsFeatureUpdateProfiles",

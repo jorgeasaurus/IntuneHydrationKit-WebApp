@@ -189,6 +189,7 @@ describe("lib/graph/enrollment", () => {
       if (url === "/deviceManagement/deviceEnrollmentConfigurations") {
         return [makeEspProfile({ displayName: "[IHD] - Intune Default Enrollment Status Page" })];
       }
+      if (url === "/deviceManagement/depOnboardingSettings") return [];
       return [
         { id: "settings-id", name: "[IHD] Device prep", description: HYDRATION_MARKER, technologies: "mdm" },
         { id: "prep-id", name: "[IHD] Device prep", description: HYDRATION_MARKER, technologies: "enrollment" },

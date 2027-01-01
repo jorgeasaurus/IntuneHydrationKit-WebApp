@@ -25,10 +25,6 @@
     "webAppOnlyGraphScopes": [],
     "moduleOnlyFeatures": [
       {
-        "name": "Apple ADE enrollment profiles (Templates/Enrollment/iOS-ADE-Enrollment-Profile.json, macOS-ADE-Enrollment-Profile.json)",
-        "reason": "The pinned module commit includes Apple ADE enrollment profile templates. Web app support is tracked in issue #232. Until then the template sync does not copy those files (EXCLUDED_FILES in scripts/lib/templateCatalog.js)."
-      },
-      {
         "name": "Service principal authentication and settings file",
         "reason": "The web app uses delegated sign-in in the browser. It cannot keep a client secret."
       },

@@ -22,6 +22,8 @@ const MOBILE_APPS = "/deviceAppManagement/mobileApps";
 const CONDITIONAL_ACCESS = "/identity/conditionalAccess/policies";
 const CONTENT_PATH = /^\/deviceAppManagement\/mobileApps\/([^/]+)\/microsoft\.graph\.win32LobApp\/contentVersions(?:\/([^/]+)(?:\/files(?:\/([^/]+)(?:\/(commit|renewUpload))?)?)?)?$/;
 const DEVICE_PREPARATION_TARGET = /^\/deviceManagement\/configurationPolicies\('([^']+)'\)\/(retrieve|set)EnrollmentTimeDeviceMembershipTarget$/;
+const DEP_ENROLLMENT_PROFILES = /^\/deviceManagement\/depOnboardingSettings\/([^/]+)\/enrollmentProfiles(?:\/([^/]+))?$/;
+const DEP_ONBOARDING = "/deviceManagement/depOnboardingSettings";
 const BLOB_HOST = "fakestorage.blob.core.windows.net";
 
 /** Child collections that a create may write under an object that the same run created. */
@@ -201,6 +203,11 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
   const objects: Record<string, TenantObject[]> = Object.fromEntries(
     GRAPH_COLLECTIONS.map((path) => [path, structuredClone(state?.objects[path] ?? [])])
   );
+  const depEnrollmentProfiles = new Map<string, TenantObject[]>();
+  for (const [path, items] of Object.entries(state?.objects ?? {})) {
+    const nested = DEP_ENROLLMENT_PROFILES.exec(path);
+    if (nested && !nested[2]) depEnrollmentProfiles.set(nested[1], structuredClone(items));
+  }
   const organizations = structuredClone(state?.organizations ?? [{ id: FAKE_TENANT_ID, displayName: "Smoke Fake Tenant" }]);
   const subscribedSkus = structuredClone(state?.subscribedSkus ?? DEFAULT_SUBSCRIBED_SKUS);
   const requests: RecordedRequest[] = [];
@@ -227,6 +234,28 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
    * The device group of a device preparation policy. As in a live tenant, Intune does not find a group that
    * the run created until the third request. Like Graph, the read is a GET and the write is a POST.
    */
+  function handleDepEnrollmentProfiles(method: string, [, tokenId, profileId]: string[], body: unknown): FakeResponse {
+    const tokens = objects[DEP_ONBOARDING] ?? [];
+    if (!tokens.some((token) => token.id === tokenId)) return notFound();
+    const items = depEnrollmentProfiles.get(tokenId) ?? [];
+    if (!depEnrollmentProfiles.has(tokenId)) depEnrollmentProfiles.set(tokenId, items);
+    const item = profileId ? items.find((candidate) => candidate.id === profileId) : undefined;
+
+    if (method === "GET" && !profileId) return { status: 200, body: { value: items } };
+    if (method === "GET" && profileId) return item ? { status: 200, body: item } : notFound();
+    if (method === "POST" && !profileId) {
+      const created = { ...(body as Record<string, unknown>), id: `new-${nextNew++}` };
+      items.push(created);
+      return { status: 201, body: created };
+    }
+    if (method === "DELETE" && profileId) {
+      if (!item) return notFound();
+      items.splice(items.indexOf(item), 1);
+      return { status: 204 };
+    }
+    throw new Error(`unsupported ${method} /deviceManagement/depOnboardingSettings/${tokenId}/enrollmentProfiles${profileId ? `/${profileId}` : ""}`);
+  }
+
   function handleDevicePreparationTarget(method: string, [, policyId, action]: string[], body: unknown): FakeResponse {
     if (method !== (action === "set" ? "POST" : "GET")) {
       return { status: 400, body: { error: { code: "BadRequest", message: "No method match route template" } } };
@@ -338,6 +367,8 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
     if (content) return handleContent(method, content, body);
     const target = DEVICE_PREPARATION_TARGET.exec(path);
     if (target) return handleDevicePreparationTarget(method, target, body);
+    const depProfiles = DEP_ENROLLMENT_PROFILES.exec(path);
+    if (depProfiles) return handleDepEnrollmentProfiles(method, depProfiles, body);
 
     const collection = GRAPH_COLLECTIONS.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
     if (!collection) throw new Error(`no collection for ${path}`);
@@ -446,7 +477,15 @@ export function createFakeGraphTenant(state?: FakeTenantState): FakeGraphTenant 
         schema: "smoke-fake-tenant.v1",
         organizations,
         subscribedSkus,
-        objects,
+        objects: {
+          ...objects,
+          ...Object.fromEntries(
+            [...depEnrollmentProfiles.entries()].map(([tokenId, items]) => [
+              `${DEP_ONBOARDING}/${tokenId}/enrollmentProfiles`,
+              items,
+            ])
+          ),
+        },
         seededIds: [...seeded],
         nextSeed,
         nextNew,

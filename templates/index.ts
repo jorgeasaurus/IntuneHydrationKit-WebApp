@@ -64,7 +64,7 @@ export const TEMPLATE_METADATA = {
   },
   enrollment: {
     displayName: "Enrollment Profiles",
-    description: `Windows Autopilot, ESP, and Device Preparation profiles. ${ESP_USERLESS_DEVICE_NOTE}`,
+    description: `Windows Autopilot, ESP, Device Preparation, and Apple ADE profiles. ${ESP_USERLESS_DEVICE_NOTE}`,
     count: templateCatalog.enrollment.length,
     icon: "Download",
   },

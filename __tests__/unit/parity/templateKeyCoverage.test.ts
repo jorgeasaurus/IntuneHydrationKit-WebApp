@@ -43,6 +43,8 @@ const GRAPH_REQUIRE_PROPERTIES: Record<string, string> = {
   requirePinAfterBiometricChange: "androidManagedAppProtection property.",
   requireHealthyDeviceReport: "windows10CompliancePolicy property.",
   requireNoPendingSystemUpdates: "Android Enterprise compliance policy property.",
+  requireCompanyPortalOnSetupAssistantEnrolledDevices: "depIOSEnrollmentProfile and depMacOSEnrollmentProfile property.",
+  requiresUserAuthentication: "depIOSEnrollmentProfile and depMacOSEnrollmentProfile property.",
 };
 
 function keysOf(files: string[]): Set<string> {

@@ -132,7 +132,9 @@
     "Enrollment/Windows-Autopilot-Device-Preparation-UserDriven.json",
     "Enrollment/Windows-Autopilot-Profile.json",
     "Enrollment/Windows-ESP-Profile.json",
-    "Enrollment/Windows-Self-Deploy-Autopilot-Profile.json"
+    "Enrollment/Windows-Self-Deploy-Autopilot-Profile.json",
+    "Enrollment/iOS-ADE-Enrollment-Profile.json",
+    "Enrollment/macOS-ADE-Enrollment-Profile.json"
   ],
   "notification": [
     "Notifications/Final-Warning.json",

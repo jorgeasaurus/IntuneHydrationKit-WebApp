@@ -32,6 +32,7 @@ import {
   findEnrollmentProfileForDelete,
   getEnrollmentProfileName,
   getEnrollmentProfileType,
+  listDepOnboardingSettings,
 } from "@/lib/graph/enrollment";
 import {
   NOTIFICATION_TEMPLATES_ENDPOINT,
@@ -597,10 +598,16 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
   const template = Array.isArray(templates)
     ? (templates as EnrollmentProfile[]).find((profile) => getEnrollmentProfileName(profile) === task.itemName)
     : undefined;
+  const profileType = template ? getEnrollmentProfileType(template) : undefined;
+  const depTokens =
+    profileType === "depIos" || profileType === "depMacos" || !profileType
+      ? await resolveDepTokensForDelete(context)
+      : undefined;
   const candidate = await findEnrollmentProfileForDelete(
     context.client,
     task.itemName,
-    template && getEnrollmentProfileType(template)
+    profileType,
+    depTokens
   );
   if (!candidate) return null;
   const url = `${candidate.basePath}/${candidate.id}`;
@@ -612,9 +619,27 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
       label: candidate.label,
       url,
       apiVersion: "beta",
-      assignmentsUrl: `${url}/assignments`,
+      assignmentsUrl: candidate.hasAssignments === false ? null : `${url}/assignments`,
     },
   };
+}
+
+async function resolveDepTokensForDelete(context: ExecutionContext): Promise<Array<{ id: string }>> {
+  if (context.depOnboardingSettings && "tokens" in context.depOnboardingSettings) {
+    return context.depOnboardingSettings.tokens;
+  }
+  if (context.depOnboardingSettings && "error" in context.depOnboardingSettings) {
+    throw new Error(context.depOnboardingSettings.error);
+  }
+  try {
+    const tokens = await listDepOnboardingSettings(context.client);
+    context.depOnboardingSettings = { tokens };
+    return tokens;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    context.depOnboardingSettings = { error: message };
+    throw error;
+  }
 }
 
 /**

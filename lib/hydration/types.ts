@@ -92,6 +92,13 @@ export interface ExecutionContext {
    * that needs it as an owner. `error` is the reason when it could not be read or created.
    */
   groupOwnerServicePrincipal?: { id: string } | { error: string };
+  /**
+   * Apple Business Manager enrollment token ids, read one time per run. Only ids are kept.
+   * `error` is the Graph message when depOnboardingSettings could not be read.
+   */
+  depOnboardingSettings?: { tokens: Array<{ id: string }> } | { error: string };
+  /** True after the run has already logged that no ABM token exists. */
+  depTokenSkipAnnounced?: boolean;
   // License flags for conditional skipping
   hasConditionalAccessLicense?: boolean;
   hasPremiumP2License?: boolean;

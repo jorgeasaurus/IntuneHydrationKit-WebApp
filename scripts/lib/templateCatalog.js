@@ -65,14 +65,6 @@ const EXCLUDED_FILES = [
     reason:
       "Needs tenant authorization for the AccountRecovery private preview. The module ships the file but always skips it at import; the web app removed it in 2.x (CHANGELOG, Removed).",
   },
-  {
-    path: "IntuneTemplates/Enrollment/iOS-ADE-Enrollment-Profile.json",
-    reason: "The web app has no Apple ADE enrollment profile support yet. Support is tracked in issue #232.",
-  },
-  {
-    path: "IntuneTemplates/Enrollment/macOS-ADE-Enrollment-Profile.json",
-    reason: "The web app has no Apple ADE enrollment profile support yet. Support is tracked in issue #232.",
-  },
 ];
 
 /**
