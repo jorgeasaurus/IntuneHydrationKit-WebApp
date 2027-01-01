@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The WinGet install and uninstall scripts serialize SYSTEM bootstrap with the named mutex `Global\IntuneHydrationKit-WinGetBootstrap`, keep the Program Files lock file for scripts that were already deployed, check the Microsoft signature of the extracted App Installer package, and delete staging files only after this process owns the mutex. This matches the PowerShell module bootstrap from module PR #198.
 - Document that the Microsoft Defender for Endpoint security baseline must not be assigned to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies, because those templates share setting definition IDs with the baseline and Intune reports conflicts. Document that the default Enrollment Status Page blocks required Win32 apps on userless devices because the device stays in the AccountSetup phase, and that those devices should be excluded from the default ESP assignment or given a custom OMA-URI profile that sets `./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage` to Boolean true.
 
 ### Added
