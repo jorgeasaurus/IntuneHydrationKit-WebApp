@@ -22,14 +22,6 @@ import {
   type CISBaselineManifest,
 } from "@/lib/templates/loader";
 import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
-import {
-  appendHelpNote,
-  ESP_USERLESS_DEVICE_NOTE,
-  isEspEnrollmentProfile,
-  isMdeSecurityBaseline,
-  isOibPolicyOverlappingMdeBaseline,
-  MDE_BASELINE_ASSIGNMENT_WARNING,
-} from "@/templates/assignmentHelp";
 import type { CategoryItem } from "@/components/wizard/targetSelectionModel";
 import { getWin32AppTemplates } from "@/templates";
 
@@ -78,11 +70,9 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
     }
     case "enrollment": {
       const profiles = await fetchEnrollmentProfiles();
-      return (profiles as Array<{ displayName?: string; name?: string; description?: string; "@odata.type"?: string }>).map(p => ({
+      return (profiles as Array<{ displayName?: string; name?: string; description?: string }>).map(p => ({
         displayName: p.displayName || p.name || "Unknown Profile",
-        description: isEspEnrollmentProfile(p)
-          ? appendHelpNote(p.description ?? "", ESP_USERLESS_DEVICE_NOTE)
-          : p.description,
+        description: p.description,
         subtype: "Autopilot",
       }));
     }
@@ -114,9 +104,7 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
       const policies = await fetchSecurityBaselinePolicies();
       return policies.map(p => ({
         displayName: p.displayName,
-        description: isMdeSecurityBaseline(`${p.displayName} ${p.name ?? ""}`)
-          ? appendHelpNote(p.description ?? "", MDE_BASELINE_ASSIGNMENT_WARNING)
-          : p.description,
+        description: p.description,
         subtype: "Windows",
       }));
     }
@@ -174,9 +162,7 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
 function baselineManifestItems(manifest: OIBManifest): CategoryItem[] {
   return manifest.files.map(f => ({
     displayName: f.path,
-    description: isOibPolicyOverlappingMdeBaseline(`${f.path} ${f.displayName}`, f.platform)
-      ? appendHelpNote(f.displayName, MDE_BASELINE_ASSIGNMENT_WARNING)
-      : f.displayName,
+    description: f.displayName,
     subtype: `${f.platform} - ${f.policyType || "Config"}`,
   }));
 }
