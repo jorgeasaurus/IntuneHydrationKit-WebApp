@@ -11,6 +11,7 @@ export interface Target {
   id: TaskCategory;
   label: string;
   description: string;
+  helpUrl?: string;
   count: number;
   hasSubcategories?: boolean;
 }
@@ -36,6 +37,7 @@ export const TARGETS: Target[] = Object.entries(TEMPLATE_METADATA).map(([key, me
   id: key as TaskCategory,
   label: meta.displayName,
   description: meta.description,
+  helpUrl: "helpUrl" in meta ? meta.helpUrl : undefined,
   count: meta.count,
   hasSubcategories: "hasSubcategories" in meta ? meta.hasSubcategories : false,
 }));

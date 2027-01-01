@@ -4,6 +4,7 @@ import { Filter, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DescriptionHelp } from "@/components/templates/DescriptionHelp";
 import type { TemplateDocumentationCategorySummary } from "@/lib/templates/catalog";
 import type { TaskCategory } from "@/types/hydration";
 
@@ -156,6 +157,11 @@ export function CatalogFilterSidebar({
             <div className="rounded-2xl border border-border/70 bg-black/20 p-4 text-sm text-muted-foreground">
               <div className="font-semibold text-foreground">{activeCategorySummary.label}</div>
               <p className="mt-2 leading-6">{activeCategorySummary.description}</p>
+              {activeCategorySummary.helpUrl ? (
+                <p className="mt-2">
+                  <DescriptionHelp href={activeCategorySummary.helpUrl} />
+                </p>
+              ) : null}
             </div>
           ) : (
             <div className="rounded-2xl border border-border/70 bg-black/20 p-4 text-sm leading-6 text-muted-foreground">

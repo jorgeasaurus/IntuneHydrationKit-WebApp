@@ -63,6 +63,10 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 
 The Enrollment category has 6 templates: the four Windows Autopilot, ESP, and Device Preparation profiles, plus `[IHD] iOS and iPadOS ADE Enrollment Profile` and `[IHD] macOS ADE Enrollment Profile`. The Apple profiles are created in `beta/deviceManagement/depOnboardingSettings/{id}/enrollmentProfiles`. The app reads the Apple Business Manager enrollment token (`depOnboardingSettings`) once per run and never stores the token. When the tenant has no token, every ADE profile is skipped with `No DEP token configured` and nothing is written. Preview mode uses the same lookup and writes nothing. These profiles need Intune Plan 1 and an Apple Business Manager enrollment token.
 
+#### Enrollment Status Page
+
+For userless devices (bulk provisioning package or shared devices) the default ESP blocks required Win32 apps because the device stays in the AccountSetup phase. Exclude those devices from the default ESP assignment, or deploy a custom OMA-URI profile setting `./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage` to Boolean true. See [Windows Autopilot Enrollment Status Page](https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page).
+
 #### Custom compliance policies
 
 The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Copy, FileCode2, Loader2 } from "lucide-react";
 import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
+import { DescriptionHelp } from "@/components/templates/DescriptionHelp";
 import { HighlightedJson } from "@/components/templates/HighlightedJson";
 import { getTemplatePath, type TemplateDocumentationItem } from "@/lib/templates/catalog";
 import {
@@ -139,6 +140,11 @@ export const CatalogItemRow = memo(function CatalogItemRow({
               ) : null}
             </div>
           </AccordionTrigger>
+          {item.helpUrl ? (
+            <div className="pb-3">
+              <DescriptionHelp href={item.helpUrl} />
+            </div>
+          ) : null}
         </div>
         <Link
           href={getTemplatePath(item)}

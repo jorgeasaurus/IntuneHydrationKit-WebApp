@@ -103,22 +103,22 @@ describe("template catalog platforms", () => {
       (item) => item.category === "enrollment" && item.displayName.includes("Enrollment Status Page")
     );
 
-    expect(mdeBaseline?.description).toContain("They share settings and Intune reports conflicts.");
-    expect(oibBitLocker?.description).toContain("They share settings and Intune reports conflicts.");
-    expect(oibFirewall?.description).toContain("They share settings and Intune reports conflicts.");
+    expect(mdeBaseline?.description).toContain("Do not assign overlapping Defender or OpenIntuneBaseline policies");
+    expect(mdeBaseline?.helpUrl).toContain("#microsoft-security-baselines");
+    expect(oibBitLocker?.description).toContain("Do not assign overlapping Defender or OpenIntuneBaseline policies");
+    expect(oibBitLocker?.helpUrl).toContain("#microsoft-security-baselines");
+    expect(oibFirewall?.description).toContain("Do not assign overlapping Defender or OpenIntuneBaseline policies");
     expect(oibDefenderSecurityExperience?.description).not.toContain(
-      "They share settings and Intune reports conflicts."
+      "Do not assign overlapping Defender or OpenIntuneBaseline policies"
     );
     expect(oibDefenderUpdateRing?.description).not.toContain(
-      "They share settings and Intune reports conflicts."
+      "Do not assign overlapping Defender or OpenIntuneBaseline policies"
     );
     expect(oibComplianceBitLocker?.description).not.toContain(
-      "They share settings and Intune reports conflicts."
+      "Do not assign overlapping Defender or OpenIntuneBaseline policies"
     );
-    expect(esp?.description).toContain("AccountSetup phase");
-    expect(esp?.description).toContain(
-      "./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage"
-    );
+    expect(esp?.description).toContain("Userless devices can stall on the default Enrollment Status Page.");
+    expect(esp?.helpUrl).toContain("setup-status-page");
     expect(esp?.description).not.toContain("SkipUserStatusPage set to 1");
   });
 

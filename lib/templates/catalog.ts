@@ -26,13 +26,16 @@ import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
 import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import {
   appendHelpNote,
-  ESP_USERLESS_DEVICE_NOTE,
+  ESP_HELP_URL,
+  ESP_USERLESS_DEVICE_SUMMARY,
   isEspEnrollmentProfile,
   isMdeSecurityBaseline,
   isOibPolicyOverlappingMdeBaseline,
-  MDE_BASELINE_ASSIGNMENT_WARNING,
+  MDE_BASELINE_ASSIGNMENT_SUMMARY,
+  MDE_BASELINE_HELP_URL,
+  PROJECT_README_BASE,
 } from "@/templates/assignmentHelp";
-import { getWin32AppTemplates, NOT_OFFERED_WINGET_APPS } from "@/templates/win32Apps";
+import { getWin32AppTemplates } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
 import { TASK_CATEGORIES, type TaskCategory } from "@/types/hydration";
 
@@ -40,6 +43,7 @@ export interface TemplateDocumentationCategorySummary {
   id: TaskCategory;
   label: string;
   description: string;
+  helpUrl?: string;
   count: number;
 }
 
@@ -77,6 +81,7 @@ export interface TemplateDocumentationItem {
   categoryLabel: string;
   displayName: string;
   description: string;
+  helpUrl?: string;
   subcategory?: string;
   platform?: TemplatePlatform;
   itemType: string;
@@ -97,7 +102,7 @@ export const TEMPLATE_DOCUMENTATION_CATEGORY_ORDER = TASK_CATEGORIES;
 
 const CATEGORY_METADATA: Record<
   TaskCategory,
-  { label: string; description: string }
+  { label: string; description: string; helpUrl?: string }
 > = {
   groups: {
     label: "Groups",
@@ -117,9 +122,7 @@ const CATEGORY_METADATA: Record<
   },
   win32Apps: {
     label: "Win32 Apps",
-    description:
-      "Packaged Windows applications that install through Intune. WinGet catalog apps are opt-in. " +
-      `Not offered, because the newest catalog version has no machine-scope x64 installer: ${NOT_OFFERED_WINGET_APPS.map((app) => app.displayName).join(", ")}.`,
+    description: "Packaged Windows applications that install through Intune. WinGet catalog apps are opt-in.",
   },
   conditionalAccess: {
     label: "Conditional Access",
@@ -127,7 +130,8 @@ const CATEGORY_METADATA: Record<
   },
   enrollment: {
     label: "Enrollment",
-    description: `Autopilot, ESP, device preparation, and Apple ADE profiles used during onboarding. Apple ADE profiles need an Apple Business Manager enrollment token. ${ESP_USERLESS_DEVICE_NOTE}`,
+    description: `Autopilot, ESP, device preparation, and Apple ADE profiles used during onboarding. ${ESP_USERLESS_DEVICE_SUMMARY}`,
+    helpUrl: ESP_HELP_URL,
   },
   notification: {
     label: "Notifications",
@@ -135,7 +139,8 @@ const CATEGORY_METADATA: Record<
   },
   baseline: {
     label: "OpenIntuneBaseline",
-    description: `Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
+    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, and BYOD. ${MDE_BASELINE_ASSIGNMENT_SUMMARY}`,
+    helpUrl: MDE_BASELINE_HELP_URL,
   },
   cisBaseline: {
     label: "CIS Baselines",
@@ -143,50 +148,38 @@ const CATEGORY_METADATA: Record<
   },
   appleUpdates: {
     label: "Apple Software Updates",
-    description:
-      "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS. " +
-      "Targeted version templates need a target OS version and deadline before import.",
+    description: "Declarative device management software update enforcement for macOS and iOS/iPadOS.",
   },
   remediations: {
     label: "Windows Remediations",
-    description:
-      "Detection and remediation script packages (device health scripts) for Windows, created unassigned. " +
-      "Requires Windows Enterprise E3/E5, Education A3/A5, or VDA licensing.",
+    description: "Unassigned Windows detection and remediation script packages.",
+    helpUrl: `${PROJECT_README_BASE}#windows-remediations`,
   },
   securityBaselines: {
     label: "Microsoft Security Baselines",
     description:
-      "Unassigned Microsoft security baselines for Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) " +
-      "with the Microsoft default values, linked to their baseline templates. " +
-      "The Defender for Endpoint baseline requires Defender for Endpoint Plan 1 or Plan 2 or Defender for Business and is skipped without it. " +
-      MDE_BASELINE_ASSIGNMENT_WARNING,
+      "Unassigned Microsoft 365 Apps and Defender for Endpoint security baselines with Microsoft default values.",
+    helpUrl: MDE_BASELINE_HELP_URL,
   },
   endpointPrivilegeManagement: {
     label: "Endpoint Privilege Management",
-    description:
-      "Windows Endpoint Privilege Management (EPM) elevation settings (deny unmanaged elevations by default) and a user-confirmed elevation rule template. " +
-      "The elevation rule template keeps REPLACE_FILE_NAME and REPLACE_FILE_SHA256_HASH placeholders and is skipped until customized. " +
-      "Requires the Endpoint Privilege Management add-on, Microsoft Intune Suite, or Microsoft 365 E5.",
+    description: "Unassigned Endpoint Privilege Management elevation settings and rules.",
+    helpUrl: `${PROJECT_README_BASE}#endpoint-privilege-management`,
   },
   maintenanceWindows: {
     label: "Windows Maintenance Windows",
-    description:
-      "Settings Catalog maintenance windows for Windows OS and driver updates. " +
-      "Requires Intune Plan 1 and Windows 11, version 24H2 with KB5077181 (build 26100.7840) or later.",
+    description: "Windows update maintenance window policies for OS and driver updates.",
+    helpUrl: `${PROJECT_README_BASE}#windows-update-maintenance-windows`,
   },
   windowsUpdates: {
     label: "Windows Updates",
-    description:
-      "Windows feature update policies that hold devices on a Windows 11 version until an administrator changes them, and Windows quality update policies (standard and hotpatch), created unassigned. " +
-      "Hotpatch needs Windows 11 Enterprise 24H2 or later with virtualization-based security (VBS) running. " +
-      "Requires a Windows Autopatch entitlement (Windows Enterprise E3/E5, Education A3/A5, Microsoft 365 Business Premium, or Microsoft 365 F3).",
+    description: "Unassigned Windows feature update and quality update policies.",
+    helpUrl: `${PROJECT_README_BASE}#windows-feature-and-quality-updates`,
   },
   cloudPki: {
     label: "Cloud PKI Certificates",
-    description:
-      "Microsoft Cloud PKI root and issuing certification authorities with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android Enterprise fully managed. " +
-      "CA and trusted certificate references are resolved at runtime with no stored private keys or secrets. " +
-      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on or Microsoft 365 E5).",
+    description: "Microsoft Cloud PKI certification authorities and SCEP certificate profiles.",
+    helpUrl: `${PROJECT_README_BASE}#cloud-pki-cas-and-scep-certificate-profiles`,
   },
 };
 
@@ -310,6 +303,7 @@ function getCategorySummary(
     id: category,
     label: CATEGORY_METADATA[category].label,
     description: CATEGORY_METADATA[category].description,
+    helpUrl: CATEGORY_METADATA[category].helpUrl,
     count: items.length,
   };
 }
@@ -395,7 +389,7 @@ function enrollmentItemDescription(profile: Record<string, unknown>): string {
     "Enrollment profile imported by Intune Hydration Kit."
   );
   return isEspEnrollmentProfile(profile)
-    ? appendHelpNote(description, ESP_USERLESS_DEVICE_NOTE)
+    ? appendHelpNote(description, ESP_USERLESS_DEVICE_SUMMARY)
     : description;
 }
 
@@ -409,7 +403,7 @@ function securityBaselineItemDescription(policy: {
     "Microsoft security baseline imported by Intune Hydration Kit."
   );
   return isMdeSecurityBaseline(`${policy._securityBaselineFilePath} ${policy.name}`)
-    ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_WARNING)
+    ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_SUMMARY)
     : description;
 }
 
@@ -560,6 +554,7 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
       categoryLabel: CATEGORY_METADATA.enrollment.label,
       displayName,
       description: enrollmentItemDescription(profile),
+      helpUrl: isEspEnrollmentProfile(profile) ? ESP_HELP_URL : undefined,
       platform: pickPlatform(displayName, profile["@odata.type"] as string | undefined) ?? "Windows",
       itemType: formatGraphType(profile["@odata.type"] as string | undefined) || "Enrollment Profile",
       payloadSource: inlinePayloadSource(profile),
@@ -607,8 +602,11 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
       categoryLabel: CATEGORY_METADATA.baseline.label,
       displayName: file.displayName,
       description: isOibPolicyOverlappingMdeBaseline(`${file.path} ${file.displayName}`, file.platform)
-        ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_WARNING)
+        ? appendHelpNote(description, MDE_BASELINE_ASSIGNMENT_SUMMARY)
         : description,
+      helpUrl: isOibPolicyOverlappingMdeBaseline(`${file.path} ${file.displayName}`, file.platform)
+        ? MDE_BASELINE_HELP_URL
+        : undefined,
       subcategory: oibSourceLabels[file.platform] ?? file.platform,
       platform:
         OIB_PLATFORM_LABELS[file.platform] ?? pickPlatform(file.displayName),
@@ -676,6 +674,9 @@ export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocume
     categoryLabel: CATEGORY_METADATA.securityBaselines.label,
     displayName: policy.name,
     description: securityBaselineItemDescription(policy),
+    helpUrl: isMdeSecurityBaseline(`${policy._securityBaselineFilePath} ${policy.name}`)
+      ? MDE_BASELINE_HELP_URL
+      : undefined,
     platform: "Windows",
     itemType: "Settings Catalog",
     sourcePath: policy._securityBaselineFilePath,

@@ -1,6 +1,7 @@
 "use client";
 
 import type { TemplateDocumentationCategorySummary } from "@/lib/templates/catalog";
+import { DescriptionHelp } from "@/components/templates/DescriptionHelp";
 import type { TaskCategory } from "@/types/hydration";
 
 interface CatalogCategoryGridProps {
@@ -17,20 +18,22 @@ export function CatalogCategoryGrid({
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {categories.map((category) => (
-        <button
+        <div
           key={category.id}
-          type="button"
-          aria-label={`Show ${category.label} templates`}
-          aria-describedby={`template-category-${category.id}-description`}
-          aria-pressed={activeCategory === category.id}
-          onClick={() => onSelectCategory(category.id)}
           className={`group relative flex h-full flex-col items-start justify-start rounded-2xl border border-border/70 bg-background/75 p-5 text-left shadow-xl shadow-black/10 transition-colors hover:border-foreground/30 hover:bg-background/90 ${
             activeCategory === category.id
               ? "border-foreground/50 bg-background/95 ring-1 ring-foreground/20"
               : ""
           }`}
         >
-          <div className="relative w-full space-y-3">
+          <button
+            type="button"
+            aria-label={`Show ${category.label} templates`}
+            aria-describedby={`template-category-${category.id}-description`}
+            aria-pressed={activeCategory === category.id}
+            onClick={() => onSelectCategory(category.id)}
+            className="relative flex w-full flex-col items-start justify-start space-y-3 text-left"
+          >
             <div className="text-lg font-semibold text-foreground">{category.label}</div>
             <p
               id={`template-category-${category.id}-description`}
@@ -38,8 +41,13 @@ export function CatalogCategoryGrid({
             >
               {category.description}
             </p>
-          </div>
-        </button>
+          </button>
+          {category.helpUrl ? (
+            <div className="mt-3">
+              <DescriptionHelp href={category.helpUrl} />
+            </div>
+          ) : null}
+        </div>
       ))}
     </div>
   );

@@ -10,6 +10,7 @@ import { AUTOPILOT_BRANDING_WIN32_APP, getWin32AppTemplateByName } from "@/templ
 import { WinGetCatalogNotes, WinGetVersionPicker } from "@/components/wizard/WinGetVersionPicker";
 import { useWinGetVersionCatalog } from "@/components/wizard/winGetVersionChoices";
 import { AutopilotBrandingCustomizeControl } from "@/components/wizard/AutopilotBrandingCustomizeDialog";
+import { DescriptionHelp } from "@/components/templates/DescriptionHelp";
 import {
   baselineFileMatchesSearch,
   cisFileMatchesSearch,
@@ -180,6 +181,7 @@ function CategoryHeader({
           </span>
         </div>
         <p className="text-sm text-muted-foreground">{target.description}</p>
+        {target.helpUrl ? <DescriptionHelp href={target.helpUrl} /> : null}
       </div>
       <button
         type="button"
