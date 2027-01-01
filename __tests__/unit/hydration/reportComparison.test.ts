@@ -130,6 +130,7 @@ describe("local report comparison", () => {
       ["EnrollmentProfile", "enrollment"], ["EnrollmentTemplate", "enrollment"],
       ["AutopilotDeploymentProfile", "enrollment"], ["AutopilotDevicePreparation", "enrollment"],
       ["EnrollmentStatusPage", "enrollment"], ["MacOSDEPEnrollmentProfile", "enrollment"],
+      ["IOSDEPEnrollmentProfile", "enrollment"],
       ["BaselinePolicy", "baseline"], ["BYOD/AppProtection", "baseline"],
       ["MACOS/IntuneManagement", "baseline"], ["IOS/IntuneManagement", "baseline"],
       ["WINDOWS/IntuneManagement", "baseline"],

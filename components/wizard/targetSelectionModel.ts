@@ -122,8 +122,8 @@ export const PLATFORM_CATEGORIES: Record<OSPlatformFilterId, TaskCategory[]> = {
     "windowsUpdates",
     "cloudPki",
   ],
-  macos: ["groups", "filters", "baseline", "compliance", "cisBaseline", "appleUpdates", "cloudPki"],
-  ios: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline", "appleUpdates", "cloudPki"],
+  macos: ["groups", "filters", "baseline", "compliance", "enrollment", "cisBaseline", "appleUpdates", "cloudPki"],
+  ios: ["groups", "filters", "baseline", "compliance", "enrollment", "appProtection", "cisBaseline", "appleUpdates", "cloudPki"],
   android: ["groups", "filters", "baseline", "compliance", "appProtection", "cisBaseline", "cloudPki"],
   linux: ["groups", "filters", "compliance", "cisBaseline"],
 };

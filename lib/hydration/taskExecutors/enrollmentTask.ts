@@ -12,8 +12,12 @@ import {
   findDevicePreparationPolicyByName,
   getEnrollmentProfileType,
   getEnrollmentProfileName,
+  isDepEnrollmentProfile,
+  listDepOnboardingSettings,
   DevicePreparationPolicySummary,
   EnrollmentProfile,
+  NO_DEP_TOKEN_SKIP_REASON,
+  NO_DEP_TOKEN_STATUS_MESSAGE,
 } from "@/lib/graph/enrollment";
 import {
   findDevicePreparationGroup,
@@ -39,6 +43,33 @@ function findEnrollmentTemplate(itemName: string): EnrollmentProfile | undefined
 
 function getMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function resolveDepTokens(context: ExecutionContext): Promise<Array<{ id: string }>> {
+  if (context.depOnboardingSettings && "tokens" in context.depOnboardingSettings) {
+    return context.depOnboardingSettings.tokens;
+  }
+  if (context.depOnboardingSettings && "error" in context.depOnboardingSettings) {
+    throw new Error(context.depOnboardingSettings.error);
+  }
+  try {
+    const tokens = await listDepOnboardingSettings(context.client);
+    context.depOnboardingSettings = { tokens };
+    return tokens;
+  } catch (error) {
+    if (isRunCancelledError(error)) throw error;
+    const message = getMessage(error);
+    context.depOnboardingSettings = { error: message };
+    throw error;
+  }
+}
+
+function skipMissingDepToken(task: HydrationTask, context: ExecutionContext): ExecutionResult {
+  if (!context.depTokenSkipAnnounced) {
+    context.depTokenSkipAnnounced = true;
+    emitStatus(context, NO_DEP_TOKEN_STATUS_MESSAGE, "warning", "execute");
+  }
+  return { task, success: false, skipped: true, skipKind: "blocked", error: NO_DEP_TOKEN_SKIP_REASON };
 }
 
 /**
@@ -116,6 +147,19 @@ export async function executeEnrollmentTask(
   const profileName = getEnrollmentProfileName(template) || task.itemName;
 
   if (mode === "create") {
+    if (isDepEnrollmentProfile(template)) {
+      const tokens = await resolveDepTokens(context);
+      if (tokens.length === 0) return skipMissingDepToken(task, context);
+      if (await enrollmentProfileExists(client, template, tokens)) {
+        return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
+      }
+      if (isPreview) {
+        return { task, success: true, skipped: false };
+      }
+      const created = await createEnrollmentProfile(client, template, tokens[0].id);
+      return { task, success: true, skipped: false, createdId: created.id };
+    }
+
     if (profileType === "devicePreparation") {
       const normalizedProfileName = profileName.toLowerCase().trim();
       let settingsCatalogPolicies = context.cachedSettingsCatalogPolicies;

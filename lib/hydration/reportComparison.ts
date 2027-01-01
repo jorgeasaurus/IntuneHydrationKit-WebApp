@@ -50,6 +50,7 @@ const POWERSHELL_CATEGORY_KEYS: Record<string, TaskCategory> = {
   AutopilotDevicePreparation: "enrollment",
   EnrollmentStatusPage: "enrollment",
   MacOSDEPEnrollmentProfile: "enrollment",
+  IOSDEPEnrollmentProfile: "enrollment",
   NotificationTemplate: "notification",
   NotificationTemplateLocalizedMessage: "notification",
   BaselinePolicy: "baseline",

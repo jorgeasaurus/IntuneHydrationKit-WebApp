@@ -813,7 +813,7 @@ describe("template loader", () => {
         description: "Imported by Intune Hydration Kit",
       })
     );
-    expect(warnSpy).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(4);
   });
 
   it("skips notification templates that do not define a display name", async () => {

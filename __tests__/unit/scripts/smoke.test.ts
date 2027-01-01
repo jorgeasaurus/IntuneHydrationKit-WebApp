@@ -248,9 +248,10 @@ describe("smoke runner", () => {
         id: null,
       });
     }
-    expect(run.phases.create.results.items.filter((item) => item.outcome === "skipped-gated" && item.subCode === null).map((item) => item.message)).toEqual(
-      Array(4).fill("Requires Premium P2 license")
-    );
+    const gatedWithoutSubCode = run.phases.create.results.items.filter((item) => item.outcome === "skipped-gated" && item.subCode === null);
+    expect(gatedWithoutSubCode.filter((item) => item.message === "Requires Premium P2 license")).toHaveLength(4);
+    expect(gatedWithoutSubCode.filter((item) => item.message === "No DEP token configured")).toHaveLength(2);
+    expect(run.phases.create.requests.filter((request) => request.method === "GET" && request.path === "/deviceManagement/depOnboardingSettings")).toHaveLength(1);
     // The Autopilot device preparation group gets its service principal owner in the create request.
     const groupCreates = run.phases.create.requests.filter((request) => request.method === "POST" && request.path === "/groups");
     const withOwner = groupCreates.filter((request) => "owners@odata.bind" in (request.body as Record<string, unknown>));
@@ -279,9 +280,9 @@ describe("smoke runner", () => {
       expect.objectContaining({ category: "complianceTemplates", rawName: `${PREFIX}Windows Custom Compliance Script` }),
       expect.objectContaining({ category: "complianceTemplates", rawName: `${PREFIX}macOS Custom Compliance Script` }),
     ]);
-    // The six templates that were never created are "Not found" in the delete.
+    // The eight templates that were never created are "Not found" in the delete.
     const gatedNames = run.phases.create.results.items.filter((item) => item.outcome === "skipped-gated").map((item) => item.name);
-    expect(gatedNames).toHaveLength(6);
+    expect(gatedNames).toHaveLength(8);
     for (const phase of ["delete-plan", "delete"] as const) {
       const notDeleted = run.phases[phase].results.items.filter((item) => item.outcome !== (phase === "delete" ? "deleted" : "would-delete"));
       expect(notDeleted.map((item) => [item.name, item.outcome, item.message])).toEqual(gatedNames.map((name) => [name, "skipped-other", "Not found in tenant"]));
@@ -612,6 +613,7 @@ describe("smoke runner", () => {
       [AGENT_LICENSE_SKIP_REASON, "skipped-gated"],
       [RETIRED_AGENT_CONDITION_SKIP_REASON, "skipped-gated"],
       [getPrivatePreviewSkipReason("SecureAccountRecovery"), "skipped-gated"],
+      ["No DEP token configured", "skipped-gated"],
     ])("a blocked skip for %j is %s, also as a preview", (reason, outcome) => {
       expect(getSmokeOutcome(blocked(reason), false)).toBe(outcome);
       expect(getSmokeOutcome(blocked(`Would skip: ${reason}`), true)).toBe(outcome);

@@ -127,7 +127,7 @@ const CATEGORY_METADATA: Record<
   },
   enrollment: {
     label: "Enrollment",
-    description: `Autopilot, ESP, and device preparation profiles used during onboarding. ${ESP_USERLESS_DEVICE_NOTE}`,
+    description: `Autopilot, ESP, device preparation, and Apple ADE profiles used during onboarding. Apple ADE profiles need an Apple Business Manager enrollment token. ${ESP_USERLESS_DEVICE_NOTE}`,
   },
   notification: {
     label: "Notifications",
