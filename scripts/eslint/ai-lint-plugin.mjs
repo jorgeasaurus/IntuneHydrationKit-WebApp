@@ -3,6 +3,11 @@
  * Enforces deterministic anti-AI-slop and architectural layer-boundary guardrails.
  */
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PLUGIN_REPO_ROOT = path
+  .resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+  .replace(/\\/g, "/");
 
 const LAYER_ORDER_FORBIDDEN = {
   types: ["lib/graph", "lib/hydration", "hooks", "components", "app"],
@@ -16,9 +21,13 @@ const TIMER_FUNCTIONS = new Set(["setTimeout", "setInterval"]);
 const TIMER_GLOBALS = new Set(["window", "globalThis"]);
 
 function toRepoRelativePosix(filename, cwd) {
-  const normalizedCwd = (cwd || process.cwd()).replace(/\\/g, "/");
   const normalizedFile = filename.replace(/\\/g, "/");
   if (path.isAbsolute(filename)) {
+    const relFromRepo = path.posix.relative(PLUGIN_REPO_ROOT, normalizedFile);
+    if (relFromRepo && !relFromRepo.startsWith("..") && !path.posix.isAbsolute(relFromRepo)) {
+      return relFromRepo.replace(/^\.\//, "");
+    }
+    const normalizedCwd = (cwd || process.cwd()).replace(/\\/g, "/");
     return path.posix.relative(normalizedCwd, normalizedFile).replace(/^\.\//, "");
   }
   return normalizedFile.replace(/^\.\//, "");

@@ -489,6 +489,37 @@ describe("detectConflicts", () => {
     }
   });
 
+  it("marks V2Compliance baseline policies as unchecked when absent from V2 cache and Settings Catalog cache failed to load", async () => {
+    const v2Name = "[IHD] Baseline V2 Compliance";
+    cacheTemplates("baseline", [
+      { name: v2Name, _oibPolicyType: "V2Compliance", _oibFilePath: "WINDOWS/v2-missing-sc.json" },
+    ]);
+    const client = createClient(async () => ({}));
+    try {
+      const report = await detectConflicts(
+        [{ ...task("baseline", v2Name), templatePath: "WINDOWS/v2-missing-sc.json" }],
+        context(client, {
+          cachedV2CompliancePolicies: [],
+          prefetchErrors: { cachedSettingsCatalogPolicies: "[503] Service Unavailable" },
+        })
+      );
+
+      expect(report.checked).toBe(0);
+      expect(report.conflicts).toEqual([]);
+      expect(report.unchecked).toEqual([
+        {
+          category: "baseline",
+          itemName: v2Name,
+          reason:
+            "Could not read the existing Settings Catalog policies from the tenant ([503] Service Unavailable).",
+        },
+      ]);
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("baseline");
+    }
+  });
+
   it("reports cannot compare when the object read fails", async () => {
     const client = createClient(async () => {
       throw new Error("[500] Internal Server Error");

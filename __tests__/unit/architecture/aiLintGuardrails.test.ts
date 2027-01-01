@@ -176,6 +176,12 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
       "/tmp/types/repo/components/wizard/Panel.tsx",
       { cwd: "/tmp/types/repo" },
     );
+    const runFromSubdirectory = lintWithRule(
+      `import { createGraphClient } from "@/lib/graph/client";`,
+      "layer-boundaries",
+      path.join(REPO_ROOT, "components/wizard/Panel.tsx"),
+      { cwd: path.join(REPO_ROOT, "components") },
+    );
 
     expect(compToGraph).toHaveLength(1);
     expect(compToGraphRel).toHaveLength(1);
@@ -186,6 +192,7 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
     expect(hooksToComponents).toHaveLength(1);
     expect(typesToLib).toHaveLength(1);
     expect(checkoutUnderTypesDir).toHaveLength(1);
+    expect(runFromSubdirectory).toHaveLength(1);
 
     const validCompToHook = lintWithRule(
       `import { useDriftScan } from "@/hooks/useDriftScan";`,

@@ -296,15 +296,21 @@ function resolveBaseline(task: HydrationTask, context: ExecutionContext): Existi
         kind: "compliance",
         readType: "CompliancePolicies",
       });
-    case "V2Compliance":
-      return resolveIn(
+    case "V2Compliance": {
+      const v2Result = resolveIn(
         "cachedV2CompliancePolicies",
         "V2Compliance",
-        context.cachedV2CompliancePolicies
-          ? [...context.cachedV2CompliancePolicies, ...(context.cachedSettingsCatalogPolicies ?? [])]
-          : undefined,
+        context.cachedV2CompliancePolicies,
         { reason: "Settings Catalog compliance settings are not compared." }
       );
+      if (v2Result.status !== "notFound") return v2Result;
+      return resolveIn(
+        "cachedSettingsCatalogPolicies",
+        "V2Compliance",
+        context.cachedSettingsCatalogPolicies,
+        { reason: "Settings Catalog compliance settings are not compared." }
+      );
+    }
     case "AppProtection": {
       const platformType =
         template["@odata.type"] === "#microsoft.graph.iosManagedAppProtection"
