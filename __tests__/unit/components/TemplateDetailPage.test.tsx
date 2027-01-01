@@ -105,6 +105,36 @@ describe('/templates/[id]', () => {
     expect(document.getElementById('template-json')?.textContent).toContain('"@odata.type"')
   })
 
+  it('shows the full Defender, ESP, and Cloud PKI notes on the detail page', async () => {
+    const defenderId =
+      'security-baselines--securitybaselines-windows-intunemanagement-settingscatalog-win-security-baseline-microsoft-defender-for-endpoint-version-24h1'
+    const espId = 'enrollment--intune-default-enrollment-status-page'
+    const cloudPkiId = 'cloud-pki--certificates-cloudpki-cloud-pki-root-ca'
+
+    const { unmount: unmountDefender } = render(await TemplatePage(params(defenderId)))
+    expect(screen.getByText(/Do not assign the Microsoft Defender for Endpoint security baseline/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Learn more about/ })).toHaveAttribute(
+      'href',
+      'https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#microsoft-security-baselines'
+    )
+    unmountDefender()
+
+    const { unmount: unmountEsp } = render(await TemplatePage(params(espId)))
+    expect(screen.getByText(/SkipUserStatusPage/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Learn more about/ })).toHaveAttribute(
+      'href',
+      'https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#enrollment-status-page'
+    )
+    unmountEsp()
+
+    render(await TemplatePage(params(cloudPkiId)))
+    expect(screen.getByText(/Requires the Microsoft Cloud PKI license/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Learn more about/ })).toHaveAttribute(
+      'href',
+      'https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#cloud-pki-cas-and-scep-certificate-profiles'
+    )
+  })
+
   it('renders Win32 wrapper scripts under their own heading', async () => {
     render(await TemplatePage(params('win32-apps--7-zip')))
 

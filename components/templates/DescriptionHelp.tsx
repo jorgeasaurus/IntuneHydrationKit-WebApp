@@ -12,11 +12,13 @@ export function DescriptionHelp({
 }: DescriptionHelpProps) {
   if (!href) return null;
 
+  const external = href.startsWith("http://") || href.startsWith("https://");
+
   return (
     <a
       href={href}
-      target="_blank"
-      rel="noopener noreferrer"
+      target={external ? "_blank" : undefined}
+      rel={external ? "noopener noreferrer" : undefined}
       aria-label={ariaLabel ?? label}
       className="text-sm font-medium text-hydrate underline-offset-4 hover:underline"
     >

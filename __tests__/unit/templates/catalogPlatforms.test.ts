@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -83,20 +83,16 @@ describe("template catalog platforms", () => {
       expect(text.length, entry.name).toBeLessThanOrEqual(180);
       if (!entry.helpUrl) continue;
       expect(text.split(/(?<=[.!?])\s+/), entry.name).toHaveLength(1);
-      const url = new URL(entry.helpUrl);
-      if (url.hostname === "github.com") {
-        const match = url.pathname.match(
-          /^\/jorgeasaurus\/IntuneHydrationKit-WebApp\/(?:blob|tree)\/dev\/(.+)$/
-        );
-        expect(match, entry.helpUrl).not.toBeNull();
-        const file = decodeURIComponent(match![1]);
-        expect(existsSync(path.join(process.cwd(), file)), entry.helpUrl).toBe(true);
-        if (url.hash) {
-          expect(anchors.has(url.hash.slice(1)), entry.helpUrl).toBe(true);
-        }
-      } else {
-        expect(url.protocol).toBe("https:");
+      if (entry.helpUrl.startsWith("/templates/")) {
+        expect(entry.helpUrl, entry.name).toMatch(/^\/templates\/[a-z0-9-]+$/);
+        continue;
       }
+      const url = new URL(entry.helpUrl);
+      expect(url.hostname, entry.helpUrl).toBe("github.com");
+      expect(url.pathname, entry.helpUrl).toBe(
+        "/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md"
+      );
+      expect(anchors.has(url.hash.slice(1)), entry.helpUrl).toBe(true);
     }
   });
 
@@ -164,9 +160,10 @@ describe("template catalog platforms", () => {
     );
 
     expect(mdeBaseline?.description).toContain("must not share devices");
-    expect(mdeBaseline?.helpUrl).toContain("#microsoft-security-baselines");
+    expect(mdeBaseline?.helpUrl).toBe(`/templates/${mdeBaseline?.slug}`);
+    expect(mdeBaseline?.searchDescription).toContain("Do not assign the Microsoft Defender for Endpoint security baseline");
     expect(oibBitLocker?.description).toContain("must not share devices");
-    expect(oibBitLocker?.helpUrl).toContain("#microsoft-security-baselines");
+    expect(oibBitLocker?.helpUrl).toBe(`/templates/${oibBitLocker?.slug}`);
     expect(oibFirewall?.description).toContain("must not share devices");
     expect(oibDefenderSecurityExperience?.description).not.toContain(
       "must not share devices"
@@ -178,7 +175,8 @@ describe("template catalog platforms", () => {
       "must not share devices"
     );
     expect(esp?.description).toContain("can stall on userless devices");
-    expect(esp?.helpUrl).toContain("#enrollment-status-page");
+    expect(esp?.helpUrl).toBe(`/templates/${esp?.slug}`);
+    expect(esp?.searchDescription).toContain("SkipUserStatusPage");
     expect(esp?.description).not.toContain("SkipUserStatusPage set to 1");
   });
 
