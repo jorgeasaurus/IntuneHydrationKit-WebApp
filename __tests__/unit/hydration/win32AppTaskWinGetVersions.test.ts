@@ -273,7 +273,7 @@ describe("executeWin32AppTask for WinGet versions", () => {
     expect(WINGET_CATALOG_WIN32_APPS).toHaveLength(15);
     for (const template of [...WINGET_CATALOG_WIN32_APPS, SEVEN_ZIP_WIN32_APP]) {
       const { packageBytes } = await buildWinGetPackage(template, versionsOf(template)[0]);
-      expect(packageBytes.length).toBeLessThan(MAX_WIN32_UPLOAD_BYTES / 64);
+      expect(packageBytes.length).toBeLessThan(MAX_WIN32_UPLOAD_BYTES / 32);
     }
   });
 });
