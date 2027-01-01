@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.6.157] - 2027-01-01
+
+### Fixed
+
+- Sign-in restores the browser `window.open` function before MSAL opens the Microsoft popup, so a replaced `window.open` cannot fail every sign-in with `open is not a function`.
+
+### Changed
+
+- Catalog and wizard category descriptions are one short sentence. Longer assignment notes, license requirements, and setup details are on the linked README or Microsoft Learn page.
+
 ## [2.6.156] - 2027-01-01
 
 ### Changed

@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CatalogCategoryGrid } from "@/components/templates/CatalogCategoryGrid";
 import { CatalogFilterSidebar } from "@/components/templates/CatalogFilterSidebar";
 import { CatalogItemRow, type CatalogPayloadState } from "@/components/templates/CatalogItemRow";
+import { DescriptionHelp } from "@/components/templates/DescriptionHelp";
 import { copyTextToClipboard } from "@/components/templates/clipboard";
 import {
   getPlatformFilterOrder,
@@ -147,6 +148,14 @@ function CatalogCategorySection({
           </div>
         </div>
       </button>
+      {categorySummary?.helpUrl ? (
+        <div className="border-b border-border/60 bg-black/10 px-6 pb-4">
+          <DescriptionHelp
+            href={categorySummary.helpUrl}
+            ariaLabel={`Learn more about ${categorySummary.label}`}
+          />
+        </div>
+      ) : null}
 
       {isOpen ? (
         <CardContent className="p-0">

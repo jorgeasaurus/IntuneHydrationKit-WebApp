@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { matchesTemplateSearch } from "@/lib/templates/presentation";
 import {
   getPlatformFilterOrder,
   loadTemplateDocumentationCatalog,
@@ -9,6 +10,21 @@ import {
 } from "@/lib/templates/catalog";
 
 describe("template catalog platforms", () => {
+  it("keeps original description keywords searchable after shortening", async () => {
+    const catalog = await loadTemplateDocumentationCatalog();
+    const android = catalog.items.find(
+      (item) => item.displayName.includes("Android Enterprise Basic Data Protection")
+    )!;
+    expect(android.description).not.toContain("attestation");
+    expect(matchesTemplateSearch(android, "attestation")).toBe(true);
+
+    const esp = catalog.items.find(
+      (item) => item.category === "enrollment" && item.displayName.includes("Enrollment Status Page")
+    )!;
+    expect(esp.description).not.toContain("SkipUserStatusPage");
+    expect(matchesTemplateSearch(esp, "SkipUserStatusPage")).toBe(true);
+  });
+
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
@@ -38,6 +54,50 @@ describe("template catalog platforms", () => {
       "Linux",
       "Identity",
     ]);
+  });
+
+  it("shows long descriptions as one short sentence with a link to existing details", async () => {
+    const catalog = await loadTemplateDocumentationCatalog();
+    const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
+    const anchors = new Set(
+      readme
+        .split("\n")
+        .filter((line) => /^#{1,6} /.test(line))
+        .map((line) =>
+          line
+            .replace(/^#{1,6} /, "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}_ -]/gu, "")
+            .replace(/ /g, "-")
+        )
+    );
+    const entries = [
+      ...catalog.categories.map((category) => ({ name: category.label, ...category })),
+      ...catalog.items.map((item) => ({ name: item.displayName, ...item })),
+    ];
+    for (const entry of entries) {
+      const text = entry.description
+        .replace(/\s*(?:-\s*)?Imported by Intune Hydration Kit\.?\s*$/, "")
+        .trim();
+      expect(text.length, entry.name).toBeLessThanOrEqual(180);
+      if (!entry.helpUrl) continue;
+      expect(text.split(/(?<=[.!?])\s+/), entry.name).toHaveLength(1);
+      const url = new URL(entry.helpUrl);
+      if (url.hostname === "github.com") {
+        const match = url.pathname.match(
+          /^\/jorgeasaurus\/IntuneHydrationKit-WebApp\/(?:blob|tree)\/dev\/(.+)$/
+        );
+        expect(match, entry.helpUrl).not.toBeNull();
+        const file = decodeURIComponent(match![1]);
+        expect(existsSync(path.join(process.cwd(), file)), entry.helpUrl).toBe(true);
+        if (url.hash) {
+          expect(anchors.has(url.hash.slice(1)), entry.helpUrl).toBe(true);
+        }
+      } else {
+        expect(url.protocol).toBe("https:");
+      }
+    }
   });
 
   it("maps OIB BYOD and Windows 365 folders to device platforms", async () => {
@@ -103,22 +163,22 @@ describe("template catalog platforms", () => {
       (item) => item.category === "enrollment" && item.displayName.includes("Enrollment Status Page")
     );
 
-    expect(mdeBaseline?.description).toContain("They share settings and Intune reports conflicts.");
-    expect(oibBitLocker?.description).toContain("They share settings and Intune reports conflicts.");
-    expect(oibFirewall?.description).toContain("They share settings and Intune reports conflicts.");
+    expect(mdeBaseline?.description).toContain("must not share devices");
+    expect(mdeBaseline?.helpUrl).toContain("#microsoft-security-baselines");
+    expect(oibBitLocker?.description).toContain("must not share devices");
+    expect(oibBitLocker?.helpUrl).toContain("#microsoft-security-baselines");
+    expect(oibFirewall?.description).toContain("must not share devices");
     expect(oibDefenderSecurityExperience?.description).not.toContain(
-      "They share settings and Intune reports conflicts."
+      "must not share devices"
     );
     expect(oibDefenderUpdateRing?.description).not.toContain(
-      "They share settings and Intune reports conflicts."
+      "must not share devices"
     );
     expect(oibComplianceBitLocker?.description).not.toContain(
-      "They share settings and Intune reports conflicts."
+      "must not share devices"
     );
-    expect(esp?.description).toContain("AccountSetup phase");
-    expect(esp?.description).toContain(
-      "./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage"
-    );
+    expect(esp?.description).toContain("can stall on userless devices");
+    expect(esp?.helpUrl).toContain("#enrollment-status-page");
     expect(esp?.description).not.toContain("SkipUserStatusPage set to 1");
   });
 

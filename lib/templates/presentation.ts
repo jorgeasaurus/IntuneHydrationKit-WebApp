@@ -156,6 +156,7 @@ export function matchesTemplateSearch(item: TemplateDocumentationItem, query: st
   const haystack = [
     item.displayName,
     item.description,
+    item.searchDescription,
     item.subcategory,
     item.platform,
     item.itemType,

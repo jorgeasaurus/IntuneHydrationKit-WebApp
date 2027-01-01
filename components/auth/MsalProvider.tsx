@@ -8,6 +8,7 @@ import {
   subscribeMsalInitialized,
 } from "@/lib/auth/msalConfig";
 import { consumeInactivitySignOutNotice, signOutForInactivity } from "@/lib/auth/authUtils";
+import { ensureNativeWindowOpen } from "@/lib/auth/windowOpen";
 import { AuthUnavailableContext } from "@/components/auth/AuthAvailability";
 import {
   getExecutionState,
@@ -139,6 +140,7 @@ export function MsalProvider({ children }: MsalProviderProps) {
   });
 
   useEffect(() => {
+    ensureNativeWindowOpen();
     if (configurationError) {
       console.error("[MSAL] Failed to initialize:", new Error(configurationError));
       return;

@@ -11,6 +11,7 @@ import {
   initializeMsal,
 } from "./msalConfig";
 import { markLeavingForSignOut, notifySignOut } from "./sessionEvents";
+import { ensureNativeWindowOpen } from "./windowOpen";
 import {
   INACTIVITY_SIGN_OUT_NOTICE_KEY,
   TENANT_SESSION_STORAGE_KEYS,
@@ -68,6 +69,7 @@ export async function getAccessToken(extraScopes?: readonly string[]): Promise<s
   } catch (error) {
     if (error instanceof InteractionRequiredAuthError || error instanceof BrowserAuthError) {
       try {
+        ensureNativeWindowOpen();
         const response = await msalInstance.acquireTokenPopup({
           ...tokenRequest,
           account,
@@ -119,6 +121,7 @@ export async function signIn(): Promise<AccountInfo> {
   // Public pages render before MSAL finishes startup, so wait for initialization here.
   await initializeMsal();
   const authority = getAuthorityUrl("common");
+  ensureNativeWindowOpen();
 
   const response = await msalInstance.loginPopup({
     ...loginRequest,
@@ -178,6 +181,7 @@ export async function signOut(): Promise<void> {
   let waitTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (account) {
+      ensureNativeWindowOpen();
       await Promise.race([
         msalInstance.logoutPopup({
           account,

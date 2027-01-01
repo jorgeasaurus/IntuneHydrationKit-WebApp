@@ -85,6 +85,10 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 
 The Enrollment category has 6 templates: the four Windows Autopilot, ESP, and Device Preparation profiles, plus `[IHD] iOS and iPadOS ADE Enrollment Profile` and `[IHD] macOS ADE Enrollment Profile`. The Apple profiles are created in `beta/deviceManagement/depOnboardingSettings/{id}/enrollmentProfiles`. The app reads the Apple Business Manager enrollment token (`depOnboardingSettings`) once per run and never stores the token. When the tenant has no token, every ADE profile is skipped with `No DEP token configured` and nothing is written. Preview mode uses the same lookup and writes nothing. These profiles need Intune Plan 1 and an Apple Business Manager enrollment token.
 
+#### Enrollment Status Page
+
+For userless devices (bulk provisioning package or shared devices) the default ESP blocks required Win32 apps because the device stays in the AccountSetup phase. Exclude those devices from the default ESP assignment, or deploy a custom OMA-URI profile setting `./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage` to Boolean true. See [Windows Autopilot Enrollment Status Page](https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page).
+
 #### Custom compliance policies
 
 The Compliance category has 11 templates, including two custom compliance policies. `[IHD] Windows Custom Compliance` runs a PowerShell discovery script. `[IHD] macOS Custom Compliance` runs a Bash discovery script that reports FileVault, Application Firewall, Gatekeeper, and System Integrity Protection state. Before the app creates each policy, it creates or reuses the policy's discovery script under **Devices > Compliance > Scripts** (`deviceComplianceScripts`, with platform `macOS` for the macOS script). A strict prefix delete removes the script after the policies that use it. Both need Intune Plan 1. A device evaluates the macOS rules only after it runs the script, so a real Mac is needed to test compliance results.
@@ -139,6 +143,10 @@ The app imports two Windows feature update policies: `[IHD] Windows 11 25H2 Feat
 The app also imports two Windows quality update policies: `[IHD] Windows Quality Updates - Standard` (hotpatch off: monthly and out-of-band updates install with a restart) and `[IHD] Windows Quality Updates - Hotpatch` (hotpatch on: eligible devices install monthly security updates without a restart, and take a baseline update with a restart each quarter). Both approve security updates right away and non-security updates after 7 days. The app creates them unassigned under **Devices > Windows > Windows updates > Quality updates** (see [Configure hotpatch updates](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-hotpatch)). Hotpatch needs Windows 11 Enterprise 24H2 or later, virtualization-based security (VBS) running, and on Arm64 devices CHPE turned off; devices that do not qualify get the standard cumulative update.
 
 Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5/F3 (including Microsoft 365 E3/E5/F3), Windows Education A3/A5, Windows VDA E3/E5, Microsoft 365 Business Premium, or Windows 365 Enterprise. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
+
+#### Apple software updates
+
+The Apple Software Updates category has 4 declarative device management (DDM) templates: Enforce Latest Version and Enforce Targeted Version for iOS/iPadOS (17.0 or later) and macOS (14.0 or later). Enforce Latest Version installs the latest release 7 days after Apple releases it, at 02:00 device local time. Enforce Targeted Version requires a Target OS Version (for example 26.2) and a Target Date Time in device local time (yyyy-MM-ddTHH:mm:ss) before import; do not assign it alongside Enforce Latest Version. These templates replace the retired Apple MDM software update policies.
 
 #### Win32 apps and WinGet bootstrap
 
