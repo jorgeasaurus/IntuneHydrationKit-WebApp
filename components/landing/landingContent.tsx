@@ -264,7 +264,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
   {
     question: "What licenses are required?",
     answer:
-      "At minimum, you need an Intune license. Conditional Access requires Entra ID P1. Risk-based Conditional Access policies require Premium P2. Driver Update profiles require Windows E3/E5. Remediations require Windows Enterprise E3/E5, Education A3/A5, or VDA. Feature and quality updates require a Windows Autopatch entitlement. Endpoint Privilege Management requires the EPM add-on, Intune Suite, or Microsoft 365 E5. Cloud PKI requires the Cloud PKI add-on or Microsoft 365 E5. The Defender for Endpoint security baseline requires Defender for Endpoint Plan 1 or Plan 2, or Defender for Business. Apple ADE profiles require an Apple Business Manager enrollment token.",
+      "At minimum, you need an Intune license. Conditional Access requires Entra ID P1. Risk-based Conditional Access policies require Premium P2. Driver Update profiles require Windows E3/E5. Remediations require Windows Enterprise E3/E5, Education A3/A5, or VDA. Feature and quality updates require a Windows Autopatch entitlement. Endpoint Privilege Management requires the EPM add-on, Intune Suite, or Microsoft 365 E5. Cloud PKI requires the Cloud PKI add-on, Intune Suite, or Microsoft 365 E5. The Defender for Endpoint security baseline requires Defender for Endpoint Plan 1 or Plan 2, or Defender for Business. Apple ADE profiles require an Apple Business Manager enrollment token.",
   },
   {
     question: "Can I undo or rollback changes?",

@@ -186,7 +186,7 @@ const CATEGORY_METADATA: Record<
     description:
       "Microsoft Cloud PKI root and issuing certification authorities with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android Enterprise fully managed. " +
       "CA and trusted certificate references are resolved at runtime with no stored private keys or secrets. " +
-      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on or Microsoft 365 E5).",
+      "Requires the Microsoft Cloud PKI license (Cloud PKI add-on, Microsoft Intune Suite, or Microsoft 365 E5).",
   },
 };
 
