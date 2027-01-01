@@ -66,7 +66,8 @@ function selectAllMatchingSearch(
 
   const additions = collectSearchAdditions(options.categoryItems, search);
   if (options.baselineManifest && matchingTargetIdSet.has("baseline")) {
-    additions.baseline = getBaselinePolicyPathsMatchingSearch(options.baselineManifest.files, search);
+    const manifestMatches = getBaselinePolicyPathsMatchingSearch(options.baselineManifest.files, search);
+    additions.baseline = [...new Set([...(additions.baseline ?? []), ...manifestMatches])];
   }
   if (Object.keys(additions).length > 0) {
     options.setSelectedItems((prev) => mergeSelectionAdditions(prev, additions));
@@ -212,7 +213,8 @@ function deselectAllMatchingSearch(
     const matchingPolicySet = new Set(
       getBaselinePolicyPathsMatchingSearch(options.baselineManifest.files, search)
     );
-    newSelected.baseline = subtractSet(options.selectedItems.baseline, matchingPolicySet);
+    const baselineAfterCategoryPass = newSelected.baseline ?? options.selectedItems.baseline;
+    newSelected.baseline = subtractSet(baselineAfterCategoryPass, matchingPolicySet);
   }
   options.setSelectedItems((prev) => ({ ...prev, ...newSelected }));
 
