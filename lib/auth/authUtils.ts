@@ -16,6 +16,7 @@ import {
   INACTIVITY_SIGN_OUT_NOTICE_KEY,
   TENANT_SESSION_STORAGE_KEYS,
 } from "@/lib/storageKeys";
+import { handleOptionalBrowserApiError } from "@/lib/utils/errors";
 
 /**
  * Get the active account from MSAL.
@@ -161,8 +162,9 @@ function clearSessionData(): void {
   for (const key of TENANT_SESSION_STORAGE_KEYS) {
     try {
       sessionStorage.removeItem(key);
-    } catch {
+    } catch (error) {
       // Blocked storage holds no tenant session data.
+      handleOptionalBrowserApiError("sessionStorage.removeItem(signOut)", error);
     }
   }
   notifySignOut();

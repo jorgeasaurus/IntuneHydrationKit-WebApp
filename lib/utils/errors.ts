@@ -9,3 +9,14 @@ export function isQuotaError(error: unknown): boolean {
     code === 1014
   );
 }
+
+/**
+ * Explicitly acknowledge an expected failure from an optional browser API
+ * (such as blocked/full storage, Wake Lock refusal, or mobile Notification restrictions)
+ * where continuing without the enhancement is the intended fallback.
+ */
+export function handleOptionalBrowserApiError(operation: string, error: unknown): void {
+  if (process.env.NODE_ENV === "development") {
+    console.debug(`[OptionalBrowserAPI] ${operation} unavailable:`, error);
+  }
+}

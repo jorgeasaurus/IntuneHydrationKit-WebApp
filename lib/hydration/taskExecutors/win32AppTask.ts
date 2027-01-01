@@ -31,6 +31,7 @@ import { isNotFoundError } from "@/lib/graph/client";
 import { DELETE_REASONS, deleteResolutionResult, readAssignmentCount } from "../deleteResolver";
 import { isAuthSessionError, isRunCancelledError, RunCancelledError } from "@/lib/utils/retry";
 import { getGraphErrorInfo } from "@/lib/hydration/graphError";
+import { handleOptionalBrowserApiError } from "@/lib/utils/errors";
 import { RECENT_WIN32_APPS_STORAGE_KEY } from "@/lib/storageKeys";
 import { sleepWithExecutionControl } from "../utils";
 
@@ -118,8 +119,9 @@ function writeRecentWin32Apps(apps: Record<string, RecentWin32App>): void {
 
   try {
     sessionStorage.setItem(RECENT_WIN32_APPS_STORAGE_KEY, JSON.stringify(apps));
-  } catch {
+  } catch (error) {
     // A missing session hint only falls back to the Graph collection lookup.
+    handleOptionalBrowserApiError("sessionStorage.setItem(recentWin32Apps)", error);
   }
 }
 

@@ -33,8 +33,8 @@ interface ScopeProfileSelectionOptions {
 
 const KNOWN_TARGETS = new Set<string>(TARGETS.map((target) => target.id));
 
-function isKnownTarget(value: string): value is TaskCategory {
-  return KNOWN_TARGETS.has(value);
+function filterKnownTargets(values: readonly string[]): TaskCategory[] {
+  return values.filter((value): value is TaskCategory => KNOWN_TARGETS.has(value));
 }
 
 /** The category name that the target selection step shows. */
@@ -81,7 +81,7 @@ export function useScopeProfileSelection(options: ScopeProfileSelectionOptions) 
   const resolveAndApply = async (selection: ScopeSelection): Promise<DroppedProfileItem[] | null> => {
     options.invalidatePendingSelectionUpdates();
     const isCurrent = options.startSelectionUpdate();
-    const known = selection.targets.filter(isKnownTarget);
+    const known = filterKnownTargets(selection.targets);
     const regular = known.filter((target) => target !== "baseline" && target !== "cisBaseline");
     const catalog: Record<string, ReadonlySet<string>> = {};
 
@@ -112,7 +112,7 @@ export function useScopeProfileSelection(options: ScopeProfileSelectionOptions) 
     options.invalidatePendingSelectionUpdates();
 
     const resolved = resolveSelection(selection, catalog);
-    const targets = resolved.selection.targets.filter(isKnownTarget);
+    const targets = filterKnownTargets(resolved.selection.targets);
     const nextItems: Record<string, Set<string>> = {};
     for (const target of targets) {
       if (target !== "cisBaseline") nextItems[target] = new Set(resolved.selection.items[target]);

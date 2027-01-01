@@ -5,8 +5,7 @@
 import { GraphClient } from "./client";
 import { AppProtectionPolicy, TenantAppProtectionPolicy } from "@/types/graph";
 import { DEFAULT_SCOPE_TAG_IDS } from "./endpoints";
-import { addHydrationMarker, isRunVisibleName, namesMatch } from "@/lib/utils/hydrationMarker";
-import { isAuthSessionError, isRunCancelledError } from "@/lib/utils/retry";
+import { addHydrationMarker } from "@/lib/utils/hydrationMarker";
 
 export type AppProtectionPlatform = "iOS" | "android";
 
@@ -227,20 +226,6 @@ export async function getAllAppProtectionPolicies(
   return [...taggedIosPolicies, ...taggedAndroidPolicies];
 }
 
-/**
- * Get an app protection policy by display name
- */
-async function getAppProtectionPolicyByName(
-  client: GraphClient,
-  displayName: string
-): Promise<TenantAppProtectionPolicy | null> {
-  const policies = await getAllAppProtectionPolicies(client);
-  const found = policies.find(
-    (policy) => isRunVisibleName(policy.displayName) && namesMatch(policy.displayName, displayName)
-  );
-  return found || null;
-}
-
 export function getAllowedCreateFields(platform: AppProtectionPlatform): Set<string> {
   return platform === "iOS" ? IOS_CREATE_FIELDS : ANDROID_CREATE_FIELDS;
 }
@@ -323,83 +308,23 @@ function normalizeAppProtectionPolicyForCreate(
   return normalized as AppProtectionPolicy;
 }
 
-async function createAppProtectionPolicyWithRecovery(
-  client: GraphClient,
-  endpoint: string,
-  policyBody: AppProtectionPolicy
-): Promise<AppProtectionPolicy> {
-  try {
-    return await client.post<AppProtectionPolicy>(endpoint, policyBody);
-  } catch (error) {
-    if (isRunCancelledError(error) || isAuthSessionError(error)) {
-      throw error;
-    }
-    const status = (error as { status?: number } | null)?.status;
-    if (status !== undefined && status >= 400 && status < 500) {
-      throw error;
-    }
-    try {
-      const recoveredPolicy = await getAppProtectionPolicyByName(client, policyBody.displayName);
-      if (recoveredPolicy) {
-        console.warn(
-          `[AppProtection] Recovered from create error for "${policyBody.displayName}" by finding the policy in tenant after POST failure.`
-        );
-        return {
-          ...policyBody,
-          ...recoveredPolicy,
-          "@odata.type": policyBody["@odata.type"],
-        };
-      }
-    } catch {
-      // Preserve the original POST error when the recovery lookup also fails.
-    }
-
-    throw error;
-  }
-}
-
 /**
- * Create a new iOS app protection policy
- */
-async function createiOSAppProtectionPolicy(
-  client: GraphClient,
-  policy: AppProtectionPolicy
-): Promise<AppProtectionPolicy> {
-  const policyBody = normalizeAppProtectionPolicyForCreate(policy);
-
-  return createAppProtectionPolicyWithRecovery(
-    client,
-    APP_PROTECTION_PLATFORM_ENDPOINTS.iOS,
-    policyBody
-  );
-}
-
-/**
- * Create a new Android app protection policy
- */
-async function createAndroidAppProtectionPolicy(
-  client: GraphClient,
-  policy: AppProtectionPolicy
-): Promise<AppProtectionPolicy> {
-  const policyBody = normalizeAppProtectionPolicyForCreate(policy);
-
-  return createAppProtectionPolicyWithRecovery(
-    client,
-    APP_PROTECTION_PLATFORM_ENDPOINTS.android,
-    policyBody
-  );
-}
-
-/**
- * Create an app protection policy (auto-detects platform from @odata.type)
+ * Create an app protection policy (auto-detects platform from @odata.type).
+ * Unknown-outcome recovery (5xx/network errors) is handled by GraphClient.postCreate.
  */
 export async function createAppProtectionPolicy(
   client: GraphClient,
   policy: AppProtectionPolicy
 ): Promise<AppProtectionPolicy> {
-  const isiOS = policy["@odata.type"] === "#microsoft.graph.iosManagedAppProtection";
-  return isiOS
-    ? createiOSAppProtectionPolicy(client, policy)
-    : createAndroidAppProtectionPolicy(client, policy);
+  const platform: AppProtectionPlatform =
+    policy["@odata.type"] === "#microsoft.graph.iosManagedAppProtection" ? "iOS" : "android";
+  const policyBody = normalizeAppProtectionPolicyForCreate(policy);
+  const created = await client.post<AppProtectionPolicy>(
+    APP_PROTECTION_PLATFORM_ENDPOINTS[platform],
+    policyBody
+  );
+  return created["@odata.type"]
+    ? created
+    : { ...created, "@odata.type": policyBody["@odata.type"] };
 }
 

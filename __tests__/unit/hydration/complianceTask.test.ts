@@ -6,12 +6,10 @@ import type { HydrationTask } from "@/types/hydration";
 const {
   mockGetCachedTemplates,
   mockCreateCompliancePolicy,
-  mockCompliancePolicyExists,
   mockCreateV2CompliancePolicy,
 } = vi.hoisted(() => ({
   mockGetCachedTemplates: vi.fn(),
   mockCreateCompliancePolicy: vi.fn(),
-  mockCompliancePolicyExists: vi.fn(),
   mockCreateV2CompliancePolicy: vi.fn(),
 }));
 
@@ -21,7 +19,6 @@ vi.mock("@/lib/templates/loader", () => ({
 
 vi.mock("@/lib/graph/compliance", () => ({
   createCompliancePolicy: mockCreateCompliancePolicy,
-  compliancePolicyExists: mockCompliancePolicyExists,
 }));
 
 vi.mock("@/lib/hydration/policyCreators", () => ({
@@ -54,7 +51,6 @@ describe("executeComplianceTask", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetCachedTemplates.mockReturnValue(undefined);
-    mockCompliancePolicyExists.mockResolvedValue(false);
   });
 
   it("returns a failure when no compliance template can be resolved", async () => {
@@ -181,8 +177,7 @@ describe("executeComplianceTask", () => {
     expect(mockCreateCompliancePolicy).not.toHaveBeenCalled();
   });
 
-  it("marks V1 creates successful after a 504 when the policy appears on verification", async () => {
-    vi.useFakeTimers();
+  it("delegates 504 recovery to GraphClient.postCreate without redundant post-error GET loops", async () => {
     const policyName = "Windows 11 Compliance";
 
     mockGetCachedTemplates.mockReturnValue([
@@ -192,15 +187,10 @@ describe("executeComplianceTask", () => {
         description: "Imported by Intune Hydration Kit",
       },
     ]);
-    mockCreateCompliancePolicy.mockRejectedValue(new Error("504 Gateway Timeout"));
-    mockCompliancePolicyExists.mockResolvedValueOnce(true);
+    mockCreateCompliancePolicy.mockRejectedValue(new Error("[504] Gateway Timeout"));
 
     const client = createClient();
-    vi.mocked(client.getCollection).mockResolvedValue([
-      { id: "created-policy-id", displayName: policyName },
-    ]);
-
-    const promise = executeComplianceTask(createTask(policyName), {
+    const result = await executeComplianceTask(createTask(policyName), {
       client,
       operationMode: "create",
       isPreview: false,
@@ -208,19 +198,15 @@ describe("executeComplianceTask", () => {
       cachedCompliancePolicies: [],
     });
 
-    await vi.runAllTimersAsync();
-    const result = await promise;
-    vi.useRealTimers();
-
     expect(result).toMatchObject({
-      success: true,
+      success: false,
       skipped: false,
-      createdId: "created-policy-id",
+      error: "[504] Gateway Timeout",
     });
+    expect(client.getCollection).not.toHaveBeenCalled();
   });
 
-  it("returns the original 504 error when create verification still cannot find the V1 policy", async () => {
-    vi.useFakeTimers();
+  it("caches the recovered V1 compliance policy returned by GraphClient.postCreate", async () => {
     const policyName = "Windows 11 Compliance";
 
     mockGetCachedTemplates.mockReturnValue([
@@ -230,25 +216,29 @@ describe("executeComplianceTask", () => {
         description: "Imported by Intune Hydration Kit",
       },
     ]);
-    mockCreateCompliancePolicy.mockRejectedValue(new Error("504 Gateway Timeout"));
-    mockCompliancePolicyExists.mockResolvedValueOnce(false);
+    mockCreateCompliancePolicy.mockResolvedValue({
+      id: "recovered-policy-id",
+      displayName: policyName,
+    });
 
-    const promise = executeComplianceTask(createTask(policyName), {
+    const context: ExecutionContext = {
       client: createClient(),
       operationMode: "create",
       isPreview: false,
       stopOnFirstError: false,
       cachedCompliancePolicies: [],
-    });
-
-    await vi.runAllTimersAsync();
-    const result = await promise;
-    vi.useRealTimers();
+    };
+    const result = await executeComplianceTask(createTask(policyName), context);
 
     expect(result).toMatchObject({
-      success: false,
+      success: true,
       skipped: false,
-      error: "504 Gateway Timeout",
+      createdId: "recovered-policy-id",
+    });
+    expect(context.cachedCompliancePolicies).toContainEqual({
+      id: "recovered-policy-id",
+      displayName: policyName,
+      description: "Imported by Intune Hydration Kit",
     });
   });
 

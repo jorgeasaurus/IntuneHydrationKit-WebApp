@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { UpdateExistingChoice } from "@/components/wizard/UpdateExistingChoice";
 import { getConflictCheckScope, getCurrentReport, type ExistingObjectsState } from "@/lib/hydration/updateChoice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ComparisonBadge, ComparisonDetails, MarkerBadge } from "@/components/drift/ComparisonDetails";
-import { createGraphClient } from "@/lib/graph/client";
+import { useConflictCheck } from "@/hooks/useConflictCheck";
 import { getTaskCategoryLabel } from "@/lib/hydration/categoryLabels";
 import type { ConflictItem, ConflictReport, UncheckedItem } from "@/lib/hydration/conflicts";
-import { runConflictCheck, type ConflictCheckSelection } from "@/lib/hydration/drift/scan";
+import type { ConflictCheckSelection } from "@/lib/hydration/drift/scan";
 import type { TenantConfig, WizardState } from "@/types/hydration";
 
 interface ConflictSummaryProps {
@@ -94,51 +94,12 @@ function ConflictResult({ report }: { report: ConflictReport }): React.JSX.Eleme
 }
 
 function ConflictSummarySession({ tenantConfig, selection, onReportChange }: ConflictSummaryProps): React.JSX.Element {
-  const [report, setReport] = useState<ConflictReport>();
-  const [progress, setProgress] = useState<string>();
-  const [error, setError] = useState<string>();
-  const cancelled = useRef(false);
-  const active = useRef(true);
+  const { report, progress, error, running, check, cancel } = useConflictCheck({
+    tenantConfig,
+    selection,
+    onReportChange,
+  });
 
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-      cancelled.current = true;
-    };
-  }, []);
-
-  async function check(): Promise<void> {
-    if (!tenantConfig?.tenantId || !tenantConfig.homeAccountId) return;
-    cancelled.current = false;
-    setError(undefined);
-    setReport(undefined);
-    onReportChange?.(null);
-    setProgress("Starting the check...");
-    try {
-      const client = createGraphClient({ tenantId: tenantConfig.tenantId, homeAccountId: tenantConfig.homeAccountId });
-      const result = await runConflictCheck(client, tenantConfig.tenantId, selection, {
-        shouldCancel: () => cancelled.current,
-        onProgress: (message) => {
-          if (active.current) setProgress(message);
-        },
-      });
-      if (!active.current) return;
-      setReport(result);
-      onReportChange?.(result);
-    } catch {
-      if (!active.current) return;
-      setError(
-        cancelled.current
-          ? "The check was cancelled. No result is shown."
-          : "The existing objects could not be read. Check your connection and sign-in, then try again."
-      );
-    } finally {
-      if (active.current) setProgress(undefined);
-    }
-  }
-
-  const running = progress !== undefined;
   return (
     <section
       className="space-y-3 rounded-2xl border border-white/15 bg-slate-950/70 p-5 text-slate-100"
@@ -159,7 +120,7 @@ function ConflictSummarySession({ tenantConfig, selection, onReportChange }: Con
           {running ? "Checking existing objects…" : "Check existing objects"}
         </Button>
         {running && (
-          <Button variant="ghost" onClick={() => { cancelled.current = true; }}>
+          <Button variant="ghost" onClick={cancel}>
             Cancel check
           </Button>
         )}

@@ -91,9 +91,7 @@ export function readStoredZipEntries(
   return entries;
 }
 
-function isAscii(value: string): boolean {
-  return /^[\x20-\x7e]*$/.test(value);
-}
+const ASCII_ENTRY_NAME_PATTERN = /^[\x20-\x7e]*$/;
 
 /**
  * Write a ZIP file with stored entries: local headers with the sizes and CRC-32 (no data
@@ -124,7 +122,7 @@ export function writeStoredZip(entries: readonly StoredZipEntry[]): Uint8Array<A
 
   entries.forEach((entry, index) => {
     const name = names[index];
-    const flags = isAscii(entry.name) ? 0 : UTF8_NAME_FLAG;
+    const flags = ASCII_ENTRY_NAME_PATTERN.test(entry.name) ? 0 : UTF8_NAME_FLAG;
     localOffsets.push(offset);
     view.setUint32(offset, LOCAL_FILE_HEADER, true);
     view.setUint16(offset + 4, VERSION_NEEDED, true);
@@ -145,7 +143,7 @@ export function writeStoredZip(entries: readonly StoredZipEntry[]): Uint8Array<A
   const centralStart = offset;
   entries.forEach((entry, index) => {
     const name = names[index];
-    const flags = isAscii(entry.name) ? 0 : UTF8_NAME_FLAG;
+    const flags = ASCII_ENTRY_NAME_PATTERN.test(entry.name) ? 0 : UTF8_NAME_FLAG;
     view.setUint32(offset, CENTRAL_DIRECTORY_HEADER, true);
     view.setUint16(offset + 4, VERSION_NEEDED, true);
     view.setUint16(offset + 6, VERSION_NEEDED, true);

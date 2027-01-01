@@ -54,22 +54,26 @@ describe("graph/groups", () => {
     expect(post).toHaveBeenNthCalledWith(
       1,
       "/groups",
-      expect.objectContaining({ description: `Existing description - ${HYDRATION_MARKER}` })
+      expect.objectContaining({ description: `Existing description - ${HYDRATION_MARKER}` }),
+      "v1.0"
     );
     expect(post).toHaveBeenNthCalledWith(
       2,
       "/groups",
-      expect.objectContaining({ description: `Already tagged - ${HYDRATION_MARKER}` })
+      expect.objectContaining({ description: `Already tagged - ${HYDRATION_MARKER}` }),
+      "v1.0"
     );
     expect(post).toHaveBeenNthCalledWith(
       3,
       "/groups",
-      expect.objectContaining({ description: `Already tagged - ${HYDRATION_MARKER}` })
+      expect.objectContaining({ description: `Already tagged - ${HYDRATION_MARKER}` }),
+      "v1.0"
     );
     expect(post).toHaveBeenNthCalledWith(
       4,
       "/groups",
-      expect.objectContaining({ description: `Legacy ${HYDRATION_MARKER_LEGACY}` })
+      expect.objectContaining({ description: `Legacy ${HYDRATION_MARKER_LEGACY}` }),
+      "v1.0"
     );
   });
 
@@ -83,12 +87,14 @@ describe("graph/groups", () => {
     expect(post).toHaveBeenNthCalledWith(
       1,
       "/groups",
-      expect.objectContaining({ description: HYDRATION_MARKER })
+      expect.objectContaining({ description: HYDRATION_MARKER }),
+      "v1.0"
     );
     expect(post).toHaveBeenNthCalledWith(
       2,
       "/groups",
-      expect.objectContaining({ description: HYDRATION_MARKER })
+      expect.objectContaining({ description: HYDRATION_MARKER }),
+      "v1.0"
     );
   });
 

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import type { GraphClient } from "@/lib/graph/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createGraphClient, type GraphClient } from "@/lib/graph/client";
 import { createAppProtectionPolicy } from "@/lib/graph/appProtection";
 import type { AppProtectionPolicy } from "@/types/graph";
 import { HYDRATION_MARKER } from "@/lib/utils/hydrationMarker";
@@ -138,26 +138,57 @@ describe("appProtection create normalization", () => {
     );
   });
 
-  it("recovers Android create when POST errors after the policy is created", async () => {
-    const post = vi.fn().mockRejectedValue(new Error("[503] Service unavailable"));
-    const getCollection = vi
-      .fn()
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          id: "recovered-android-id",
-          displayName: ANDROID_BYOD_NAME,
-          description: HYDRATION_MARKER,
-        },
-      ]);
-    const client = { post, getCollection } as unknown as GraphClient;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
-    const created = await createAppProtectionPolicy(
+  it("recovers Android create via GraphClient.postCreate when POST errors after the policy is created", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return new Response(JSON.stringify({ error: { code: "ServiceUnavailable", message: "Service unavailable" } }), {
+          status: 503,
+        });
+      }
+      if (url.includes("/androidManagedAppProtections")) {
+        return new Response(
+          JSON.stringify({
+            value: [
+              {
+                id: "recovered-android-id",
+                displayName: ANDROID_BYOD_NAME,
+                description: `OIBID:00000000-0000-0000-0000-000000000000 - ${HYDRATION_MARKER}`,
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ value: [] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = createGraphClient({ getToken: async () => "app-only-token" });
+    const createdPromise = createAppProtectionPolicy(
       client,
       androidByodTemplate as AppProtectionPolicy
     );
+    await vi.runAllTimersAsync();
+    const created = await createdPromise;
 
     expect(created.id).toBe("recovered-android-id");
-    expect(getCollection).toHaveBeenCalledTimes(2);
+    expect(created["@odata.type"]).toBe("#microsoft.graph.androidManagedAppProtection");
+    // Only queries the target Android endpoint (never the unrelated iOS endpoint).
+    const getUrls = fetchMock.mock.calls
+      .filter(([, init]) => (init?.method ?? "GET") === "GET")
+      .map(([url]) => String(url));
+    expect(getUrls).toHaveLength(1);
+    expect(getUrls[0]).toContain("/androidManagedAppProtections");
   });
 });

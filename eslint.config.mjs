@@ -1,6 +1,7 @@
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 import { FlatCompat } from "@eslint/eslintrc";
+import { aiLintPlugin } from "./scripts/eslint/ai-lint-plugin.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -11,6 +12,25 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    files: [
+      "app/**/*.{ts,tsx}",
+      "components/**/*.{ts,tsx}",
+      "hooks/**/*.{ts,tsx}",
+      "lib/**/*.{ts,tsx}",
+      "types/**/*.{ts,tsx}",
+    ],
+    plugins: {
+      "ai-lint": aiLintPlugin,
+    },
+    rules: {
+      "ai-lint/no-empty-catch": "error",
+      "ai-lint/layer-boundaries": "error",
+      "ai-lint/no-magic-timeout": "error",
+      "ai-lint/no-trivial-passthrough-wrapper": "error",
+      "ai-lint/no-boolean-flag-soup": "error",
+    },
+  },
   {
     files: ["scripts/**/*.js"],
     rules: {

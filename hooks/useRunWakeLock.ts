@@ -7,6 +7,7 @@ import {
   subscribeExecutionState,
   type ExecutionPhase,
 } from "@/lib/hydration/executionStateStore";
+import { handleOptionalBrowserApiError } from "@/lib/utils/errors";
 
 function getPhase(): ExecutionPhase {
   return getExecutionState().phase;
@@ -45,8 +46,9 @@ export function useRunWakeLock(): void {
           return;
         }
         sentinel = lock;
-      } catch {
+      } catch (error) {
         // The browser can refuse the lock, for example on low battery. The run continues.
+        handleOptionalBrowserApiError("navigator.wakeLock.request", error);
       } finally {
         requesting = false;
       }

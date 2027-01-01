@@ -443,4 +443,30 @@ describe("executeBaselineTask", () => {
       error: "Invalid operation mode",
     });
   });
+
+  it("checks both V2 compliance and Settings Catalog caches for V2Compliance baseline policies", async () => {
+    const policyName = "[IHD] Win - OIB - V2 Compliance";
+    mockGetCachedTemplates.mockReturnValue([
+      {
+        name: policyName,
+        _oibPolicyType: "V2Compliance",
+      },
+    ]);
+
+    const result = await executeBaselineTask(createTask(policyName), {
+      client: createClient(),
+      operationMode: "create",
+      isPreview: false,
+      stopOnFirstError: false,
+      cachedV2CompliancePolicies: [],
+      cachedSettingsCatalogPolicies: [{ id: "sc-v2-id", name: policyName, description: "" }],
+    });
+
+    expect(result).toMatchObject({
+      success: true,
+      skipped: true,
+      skipKind: "noOp",
+      error: "Already exists",
+    });
+  });
 });

@@ -393,9 +393,69 @@ describe("detectConflicts", () => {
 
   it("reports categories that are not checked before the run", async () => {
     const client = createClient(async () => ({}));
-    const report = await detectConflicts([task("enrollment", "Autopilot"), task("win32Apps", "7-Zip")], context(client));
-    expect(report.unchecked.map((item) => item.category)).toEqual(["enrollment", "win32Apps"]);
+    const report = await detectConflicts(
+      [
+        task("enrollment", "Autopilot"),
+        task("win32Apps", "7-Zip"),
+        task("remediations", "Remediation"),
+        task("windowsUpdates", "Feature Update"),
+        task("cloudPki", "Root CA"),
+      ],
+      context(client)
+    );
+    expect(report.unchecked.map((item) => item.category)).toEqual([
+      "enrollment",
+      "win32Apps",
+      "remediations",
+      "windowsUpdates",
+      "cloudPki",
+    ]);
+    expect(report.unchecked.every((item) => !item.reason.includes("This category is not checked here."))).toBe(true);
     expect(client.get).not.toHaveBeenCalled();
+  });
+
+  it("resolves V2Compliance, GroupPolicyConfiguration, and SecurityIntent baseline policies in conflict checks", async () => {
+    const v2Name = "[IHD] Baseline V2 Compliance";
+    const gpoName = "[IHD] Baseline ADMX Policy";
+    const intentName = "[IHD] Baseline Security Intent";
+    cacheTemplates("baseline", [
+      { name: v2Name, _oibPolicyType: "V2Compliance", _oibFilePath: "WINDOWS/v2.json" },
+      {
+        displayName: gpoName,
+        "@odata.type": "#microsoft.graph.groupPolicyConfiguration",
+        _oibFilePath: "WINDOWS/gpo.json",
+      },
+      {
+        displayName: intentName,
+        "@odata.type": "#microsoft.graph.deviceManagementIntent",
+        templateId: "intent-template-1",
+        _oibFilePath: "WINDOWS/intent.json",
+      },
+    ]);
+    const client = createClient(async () => ({}));
+    try {
+      const report = await detectConflicts(
+        [
+          { ...task("baseline", v2Name), templatePath: "WINDOWS/v2.json" },
+          { ...task("baseline", gpoName), templatePath: "WINDOWS/gpo.json" },
+          { ...task("baseline", intentName), templatePath: "WINDOWS/intent.json" },
+        ],
+        context(client, {
+          cachedV2CompliancePolicies: [{ id: "v2-1", name: v2Name, description: MARKER }],
+          cachedGroupPolicyConfigurations: [{ id: "gpo-1", displayName: gpoName, description: MARKER }],
+          cachedSecurityIntents: [{ id: "intent-1", displayName: intentName, description: MARKER }],
+        })
+      );
+
+      expect(report.checked).toBe(3);
+      expect(report.unchecked).toEqual([]);
+      expect(report.conflicts).toHaveLength(3);
+      expect(report.conflicts.map((item) => item.existingId)).toEqual(["v2-1", "gpo-1", "intent-1"]);
+      expect(report.conflicts.every((item) => item.marker === "present")).toBe(true);
+      expectNoWrites(client);
+    } finally {
+      clearCategoryCache("baseline");
+    }
   });
 
   it("reports cannot compare when the object read fails", async () => {

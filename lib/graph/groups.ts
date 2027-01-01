@@ -53,7 +53,7 @@ export async function createGroup(
   client: GraphClient,
   group: DeviceGroup
 ): Promise<DeviceGroup> {
-  return client.post<DeviceGroup>("/groups", buildGroupCreateBody(group));
+  return client.post<DeviceGroup>("/groups", buildGroupCreateBody(group), "v1.0");
 }
 
 /**

@@ -6,7 +6,7 @@
  */
 
 import { HydrationTask } from "@/types/hydration";
-import { ExecutionContext, ExecutionResult } from "../types";
+import { CISPolicyType, ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
 import { getGraphErrorInfo } from "../graphError";
 import { detectCISPolicyType } from "../policyDetection";
@@ -18,13 +18,51 @@ import {
   createCISGroupPolicyConfiguration,
   createCISSecurityIntent,
 } from "../policyCreators";
-import { findCISBaselineTemplate, findExistingByName, requireTenantCache } from "../utils";
+import { findCISBaselineTemplate, findExistingByName, normalizeName, requireTenantCache } from "../utils";
 import {
   findTemplatePlaceholders,
   formatUnfilledPlaceholdersSkipReason,
   resolveOIBOrganizationId,
 } from "../templatePlaceholders";
+import { isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { isRunCancelledError } from "@/lib/utils/retry";
+
+const CIS_POLICY_TYPE_ENDPOINTS: Record<CISPolicyType, string> = {
+  SettingsCatalog: "/deviceManagement/configurationPolicies",
+  V2Compliance: "/deviceManagement/compliancePolicies",
+  V1Compliance: "/deviceManagement/deviceCompliancePolicies",
+  DeviceConfiguration: "/deviceManagement/deviceConfigurations",
+  GroupPolicyConfiguration: "/deviceManagement/groupPolicyConfigurations",
+  DriverUpdateProfiles: "/deviceManagement/windowsDriverUpdateProfiles",
+  SecurityIntent: "/deviceManagement/intents",
+};
+
+const seenCisRunKeys = new WeakMap<ExecutionContext, Set<string>>();
+
+function getCisDedupKey(policyType: CISPolicyType, policyName: string): string {
+  const endpoint = CIS_POLICY_TYPE_ENDPOINTS[policyType];
+  const dedupName = isStrictPrefix() ? policyName : normalizeName(policyName);
+  return `${endpoint}::${dedupName}`;
+}
+
+function getSeenCisKeys(context: ExecutionContext): Set<string> {
+  let keys = seenCisRunKeys.get(context);
+  if (!keys) {
+    keys = new Set<string>();
+    seenCisRunKeys.set(context, keys);
+  }
+  return keys;
+}
+
+function duplicateTemplateInRun(
+  task: HydrationTask,
+  policyType: CISPolicyType,
+  policyName: string,
+): ExecutionResult {
+  const reason = `${policyType} "${policyName}" duplicate template already queued in this run`;
+  console.log(`[CIS Baseline Task] ${reason}`);
+  return { task, success: true, skipped: true, skipKind: "noOp", error: reason };
+}
 
 function alreadyExists(task: HydrationTask, label: string, policyName: string): ExecutionResult {
   console.log(`[CIS Baseline Task] ${label} already exists, skipping: "${policyName}"`);
@@ -71,6 +109,9 @@ export async function executeCISBaselineTask(
       return { task, success: false, skipped: true, skipKind: "blocked", error: reason };
     };
 
+    const seenKeys = getSeenCisKeys(context);
+    const dedupKey = getCisDedupKey(policyType, policyName);
+
     try {
       switch (policyType) {
         case "GroupPolicyConfiguration": {
@@ -80,10 +121,13 @@ export async function executeCISBaselineTask(
           }
           const placeholderSkip = placeholderSkipResult();
           if (placeholderSkip) return placeholderSkip;
+          if (seenKeys.has(dedupKey)) return duplicateTemplateInRun(task, policyType, policyName);
           if (isPreview) {
+            seenKeys.add(dedupKey);
             return { task, success: true, skipped: false };
           }
           const createdGroupPolicy = await createCISGroupPolicyConfiguration(client, template as Record<string, unknown>);
+          seenKeys.add(dedupKey);
           groupPolicyConfigurations.push({ id: createdGroupPolicy.id, displayName: policyName, description: "" });
           return { task, success: true, skipped: false, createdId: createdGroupPolicy.id };
         }
@@ -95,10 +139,13 @@ export async function executeCISBaselineTask(
           }
           const placeholderSkip = placeholderSkipResult();
           if (placeholderSkip) return placeholderSkip;
+          if (seenKeys.has(dedupKey)) return duplicateTemplateInRun(task, policyType, policyName);
           if (isPreview) {
+            seenKeys.add(dedupKey);
             return { task, success: true, skipped: false };
           }
           const createdIntent = await createCISSecurityIntent(client, template as Record<string, unknown>);
+          seenKeys.add(dedupKey);
           securityIntents.push({ id: createdIntent.id, displayName: policyName, description: "" });
           return { task, success: true, skipped: false, createdId: createdIntent.id };
         }
@@ -115,10 +162,13 @@ export async function executeCISBaselineTask(
           }
           const placeholderSkip = placeholderSkipResult();
           if (placeholderSkip) return placeholderSkip;
+          if (seenKeys.has(dedupKey)) return duplicateTemplateInRun(task, policyType, policyName);
           if (isPreview) {
+            seenKeys.add(dedupKey);
             return { task, success: true, skipped: false };
           }
           const v2Created = await createV2CompliancePolicy(client, template as Record<string, unknown>);
+          seenKeys.add(dedupKey);
           v2CompliancePolicies.push({ id: v2Created.id, name: policyName, description: "" });
           return { task, success: true, skipped: false, createdId: v2Created.id };
         }
@@ -131,10 +181,13 @@ export async function executeCISBaselineTask(
           }
           const placeholderSkip = placeholderSkipResult();
           if (placeholderSkip) return placeholderSkip;
+          if (seenKeys.has(dedupKey)) return duplicateTemplateInRun(task, policyType, policyName);
           if (isPreview) {
+            seenKeys.add(dedupKey);
             return { task, success: true, skipped: false };
           }
           const v1Created = await createCISCompliancePolicy(client, template as Record<string, unknown>);
+          seenKeys.add(dedupKey);
           compliancePolicies.push({ id: v1Created.id, displayName: policyName, description: "" });
           return { task, success: true, skipped: false, createdId: v1Created.id };
         }
@@ -147,10 +200,13 @@ export async function executeCISBaselineTask(
           }
           const placeholderSkip = placeholderSkipResult();
           if (placeholderSkip) return placeholderSkip;
+          if (seenKeys.has(dedupKey)) return duplicateTemplateInRun(task, policyType, policyName);
           if (isPreview) {
+            seenKeys.add(dedupKey);
             return { task, success: true, skipped: false };
           }
           const dcCreated = await createCISDeviceConfiguration(client, template as Record<string, unknown>);
+          seenKeys.add(dedupKey);
           deviceConfigurations.push({ id: dcCreated.id, displayName: policyName, description: "" });
           return { task, success: true, skipped: false, createdId: dcCreated.id };
         }
@@ -164,10 +220,13 @@ export async function executeCISBaselineTask(
           }
           const placeholderSkip = placeholderSkipResult();
           if (placeholderSkip) return placeholderSkip;
+          if (seenKeys.has(dedupKey)) return duplicateTemplateInRun(task, policyType, policyName);
           if (isPreview) {
+            seenKeys.add(dedupKey);
             return { task, success: true, skipped: false };
           }
           const scCreated = await createSettingsCatalogPolicy(client, template as Record<string, unknown>);
+          seenKeys.add(dedupKey);
           settingsCatalogPolicies.push({ id: scCreated.id, name: policyName, description: "" });
           return { task, success: true, skipped: false, createdId: scCreated.id, warning: scCreated.warning };
         }

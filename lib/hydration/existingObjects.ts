@@ -45,13 +45,15 @@ export function namesMatchIgnoringImportPrefix(left: string | undefined, right: 
   return normalizedLeft === normalizedRight || strip(normalizedLeft) === strip(normalizedRight);
 }
 
-/** App Protection policy with the same name (case-insensitive). */
+/** App Protection policy with the same name (case-insensitive), with or without the [IHD] prefix. Exact in strict prefix mode. */
 export function findExistingAppProtectionPolicy<T extends { displayName?: string }>(
   policies: T[],
   templateName: string
 ): T | undefined {
-  const targetName = templateName.toLowerCase();
-  return policies.find((policy) => policy.displayName?.toLowerCase() === targetName);
+  if (isStrictPrefix()) {
+    return policies.find((policy) => namesMatch(policy.displayName, templateName));
+  }
+  return policies.find((policy) => namesMatchIgnoringImportPrefix(policy.displayName, templateName));
 }
 
 /**

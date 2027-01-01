@@ -364,13 +364,15 @@ export async function sleepWithExecutionControl(
   return "completed";
 }
 
+const ODATA_UNSAFE_CHAR_PATTERN = /[\[\]:{}#@!$&*+]/;
+
 /**
  * Check if a string contains characters that break OData $filter on Graph API
  * Square brackets, colons, and other special chars cause InternalServerError
  * on the configurationPolicies endpoint
  */
 export function hasODataUnsafeChars(value: string): boolean {
-  return /[\[\]:{}#@!$&*+]/.test(value);
+  return value.length > 0 && ODATA_UNSAFE_CHAR_PATTERN.test(value);
 }
 
 /**
