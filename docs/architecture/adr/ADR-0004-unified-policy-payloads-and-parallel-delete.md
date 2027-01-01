@@ -12,7 +12,7 @@
 1. Export pure payload builders from `lib/hydration/policyCreators.ts` (`buildSettingsCatalogPayload`, `buildDeviceConfigurationPayload`, `buildDriverUpdateProfilePayload`, `buildBaselineCompliancePayload`, `buildCISCompliancePayload`, `buildCISGroupPolicyConfigurationPayload`, `buildCISSecurityIntentPayload`, `buildV2CompliancePayload`, `buildCISDeviceConfigurationPayload`). Add `addHydrationMarker()` to baseline and CIS V1 compliance payloads.
 2. Reuse those policy builders in `lib/hydration/batchExecutor.ts`. Keep existing group/filter marker separator behavior until PC-06 decides whether to unify it.
 3. Extract `executeDeletesInParallel` into `lib/hydration/parallelDelete.ts`. Move shared `emitStatus`, `markPreparedTasksCancelled`, and `markPendingTasksCancelled` into `lib/hydration/utils.ts`.
-4. Route `baselineTask.ts` through `getOIBPolicyType(template) ?? detectCISPolicyType(template)` with an explicit `Unsupported` branch, and honor `sleepWithExecutionControl` and `RunCancelledError` across task executors.
+4. Route `baselineTask.ts` through `getOIBPolicyType(template) ?? detectCISPolicyType(template)`, and honor `sleepWithExecutionControl` and `RunCancelledError` across task executors. The unreachable `Unsupported` CIS policy type was later removed; `detectCISPolicyType` returns `SecurityIntent` or `SettingsCatalog`.
 
 ## Consequences
 
