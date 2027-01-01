@@ -81,11 +81,8 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
   baseline: [
     "cachedSettingsCatalogPolicies",
     "cachedCompliancePolicies",
-    "cachedV2CompliancePolicies",
     "cachedDeviceConfigurations",
     "cachedDriverUpdateProfiles",
-    "cachedGroupPolicyConfigurations",
-    "cachedSecurityIntents",
     "cachedAppProtectionPolicies",
   ],
   appleUpdates: ["cachedSettingsCatalogPolicies"],
@@ -93,6 +90,36 @@ export const CONFLICT_CHECK_CACHES: Partial<Record<TaskCategory, TenantCacheKey[
   endpointPrivilegeManagement: ["cachedSettingsCatalogPolicies"],
   maintenanceWindows: ["cachedSettingsCatalogPolicies"],
 };
+
+const OPTIONAL_BASELINE_CONFLICT_CACHES: Partial<Record<string, TenantCacheKey>> = {
+  V2Compliance: "cachedV2CompliancePolicies",
+  GroupPolicyConfiguration: "cachedGroupPolicyConfigurations",
+  SecurityIntent: "cachedSecurityIntents",
+};
+
+/**
+ * Resolve the tenant caches needed for a conflict check or drift scan.
+ * Standard baseline caches always load for `baseline`; optional caches (V2Compliance,
+ * GroupPolicyConfiguration, SecurityIntent) are only added when a queued baseline
+ * template actually routes to one of those policy types.
+ */
+export function getRequiredConflictCacheKeys(
+  categories: readonly TaskCategory[],
+  tasks: readonly HydrationTask[] = [],
+  context?: ExecutionContext,
+): Set<TenantCacheKey> {
+  const keys = new Set(categories.flatMap((category) => CONFLICT_CHECK_CACHES[category] ?? []));
+  for (const task of tasks) {
+    if (task.category !== "baseline") continue;
+    const template = findBaselineTemplate(task, context ?? ({} as ExecutionContext));
+    if (!template) continue;
+    const policyType =
+      getOIBPolicyType(template) ?? detectCISPolicyType(template as Record<string, unknown>);
+    const optionalKey = OPTIONAL_BASELINE_CONFLICT_CACHES[policyType];
+    if (optionalKey) keys.add(optionalKey);
+  }
+  return keys;
+}
 
 function cacheUnavailable(context: ExecutionContext, key: TenantCacheKey): ExistingResolution {
   const reason = context.prefetchErrors?.[key];

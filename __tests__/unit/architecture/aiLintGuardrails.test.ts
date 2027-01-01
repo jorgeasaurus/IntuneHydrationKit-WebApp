@@ -8,6 +8,7 @@ import {
   analyzeSnippet,
   collectProductionMetrics,
   compareRatchetBaseline,
+  validateBaselineMetadata,
 } from "@/scripts/eslint/ai-lint-metrics.mjs";
 
 const REPO_ROOT = path.resolve(__dirname, "../../..");
@@ -15,19 +16,22 @@ const BASELINE_PATH = path.join(REPO_ROOT, "scripts/eslint/ai-lint-baseline.json
 
 interface BaselineManifest {
   schemaVersion: number;
+  thresholds: Record<string, number>;
   totals: Record<string, number>;
   files: Record<string, Record<string, number>>;
 }
-
-const linter = new Linter({ configType: "flat" });
 
 function lintWithRule(
   code: string,
   ruleName: string,
   filename = "components/Sample.tsx",
-  ruleOptions: unknown[] = [],
+  options: { ruleOptions?: unknown[]; cwd?: string } = {},
 ) {
-  const ruleEntry = ruleOptions.length > 0 ? ["error", ...ruleOptions] : "error";
+  const linter = new Linter({ configType: "flat", cwd: options.cwd ?? REPO_ROOT });
+  const ruleEntry =
+    options.ruleOptions && options.ruleOptions.length > 0
+      ? ["error", ...options.ruleOptions]
+      : "error";
   return linter.verify(
     code,
     [
@@ -101,24 +105,30 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
     expect(clean).toHaveLength(0);
   });
 
-  it("no-magic-timeout: rejects non-zero numeric timeout/interval literals and accepts named constants or 0ms", () => {
+  it("no-magic-timeout: rejects bare, window/globalThis, and constant-expression delays; accepts named constants and 0ms", () => {
     const magic = lintWithRule(
-      `setTimeout(() => retry(), 2500); setInterval(() => poll(), 1000);`,
+      `setTimeout(() => retry(), 2500);
+       setInterval(() => poll(), 1000);
+       window.setTimeout(() => defer(), 200);
+       globalThis.setInterval(() => ping(), 5 * 1000);`,
       "no-magic-timeout",
     );
-    expect(magic).toHaveLength(2);
+    expect(magic).toHaveLength(4);
 
     const named = lintWithRule(
-      `const RETRY_DELAY_MS = 2500; const POLL_MS = 1000;
+      `const RETRY_DELAY_MS = 2500;
+       const POLL_MS = 1000;
        setTimeout(() => retry(), RETRY_DELAY_MS);
        setInterval(() => poll(), POLL_MS);
+       window.setTimeout(() => defer(), RETRY_DELAY_MS);
+       globalThis.setInterval(() => ping(), POLL_MS * 2);
        setTimeout(flush, 0);`,
       "no-magic-timeout",
     );
     expect(named).toHaveLength(0);
   });
 
-  it("layer-boundaries: rejects upward/cross-layer imports (alias and relative) and accepts downward imports", () => {
+  it("layer-boundaries: rejects static imports, re-exports, dynamic imports, nested /types files, and checkout paths under /types/", () => {
     const compToGraph = lintWithRule(
       `import { createGraphClient } from "@/lib/graph/client";`,
       "layer-boundaries",
@@ -129,10 +139,26 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
       "layer-boundaries",
       "components/wizard/Panel.tsx",
     );
-    const graphToHydration = lintWithRule(
-      `import { executeTasks } from "@/lib/hydration/engine";`,
+    const compReexportGraph = lintWithRule(
+      `export { createGraphClient } from "@/lib/graph/client";
+       export * from "@/lib/graph/groups";`,
+      "layer-boundaries",
+      "components/wizard/Panel.tsx",
+    );
+    const compDynamicGraph = lintWithRule(
+      `async function load() { return await import("@/lib/graph/client"); }`,
+      "layer-boundaries",
+      "components/wizard/Panel.tsx",
+    );
+    const graphToHydrationTypes = lintWithRule(
+      `import type { ExecutionContext } from "@/lib/hydration/types";`,
       "layer-boundaries",
       "lib/graph/groups.ts",
+    );
+    const hydrationToComponentTypes = lintWithRule(
+      `import type { Step } from "@/components/wizard/types";`,
+      "layer-boundaries",
+      "lib/hydration/engine.ts",
     );
     const hooksToComponents = lintWithRule(
       `import { Button } from "@/components/ui/button";`,
@@ -144,11 +170,22 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
       "layer-boundaries",
       "types/example.ts",
     );
+    const checkoutUnderTypesDir = lintWithRule(
+      `import { createGraphClient } from "@/lib/graph/client";`,
+      "layer-boundaries",
+      "/tmp/types/repo/components/wizard/Panel.tsx",
+      { cwd: "/tmp/types/repo" },
+    );
+
     expect(compToGraph).toHaveLength(1);
     expect(compToGraphRel).toHaveLength(1);
-    expect(graphToHydration).toHaveLength(1);
+    expect(compReexportGraph).toHaveLength(2);
+    expect(compDynamicGraph).toHaveLength(1);
+    expect(graphToHydrationTypes).toHaveLength(1);
+    expect(hydrationToComponentTypes).toHaveLength(1);
     expect(hooksToComponents).toHaveLength(1);
     expect(typesToLib).toHaveLength(1);
+    expect(checkoutUnderTypesDir).toHaveLength(1);
 
     const validCompToHook = lintWithRule(
       `import { useDriftScan } from "@/hooks/useDriftScan";`,
@@ -165,24 +202,36 @@ describe("ai-lint ESLint plugin mutation self-tests", () => {
       "layer-boundaries",
       "lib/graph/groups.ts",
     );
+    const validCheckoutUnderTypesDir = lintWithRule(
+      `import { useDriftScan } from "@/hooks/useDriftScan";`,
+      "layer-boundaries",
+      "/tmp/types/repo/components/drift/DriftScanView.tsx",
+      { cwd: "/tmp/types/repo" },
+    );
     expect(validCompToHook).toHaveLength(0);
     expect(validHookToGraph).toHaveLength(0);
     expect(validGraphToTypes).toHaveLength(0);
+    expect(validCheckoutUnderTypesDir).toHaveLength(0);
   });
 
-  it("no-trivial-passthrough-wrapper: rejects exact arg-forwarding wrappers and accepts logic/callbacks", () => {
+  it("no-trivial-passthrough-wrapper: rejects bare arg-forwarding wrappers and accepts member predicates, type guards, and callbacks", () => {
     const wrapper = lintWithRule(
-      `async function fetchWrapper(url: string) { return await fetch(url); }`,
+      `async function fetchWrapper(url: string) { return await fetch(url); }
+       const syncWrapper = (x: string) => trimValue(x);`,
       "no-trivial-passthrough-wrapper",
     );
-    expect(wrapper).toHaveLength(1);
+    expect(wrapper).toHaveLength(2);
 
-    const domainFn = lintWithRule(
-      `async function fetchJson(url: string) { const res = await fetch(url); return res.json(); }
+    const valid = lintWithRule(
+      `const KNOWN = new Set(["a", "b"]);
+       const ASCII = /^[\\x20-\\x7e]*$/;
+       function isKnown(value: string): value is "a" | "b" { return KNOWN.has(value); }
+       function isAscii(value: string): boolean { return ASCII.test(value); }
+       async function fetchJson(url: string) { const res = await fetch(url); return res.json(); }
        const mapped = ["a"].map((item) => item.trim());`,
       "no-trivial-passthrough-wrapper",
     );
-    expect(domainFn).toHaveLength(0);
+    expect(valid).toHaveLength(0);
   });
 });
 
@@ -226,29 +275,81 @@ describe("ai-lint AST metric detectors mutation self-tests", () => {
   );
 
   it(
-    "detects maxDepth > 4, cognitiveComplexity > 15, and .ts/.tsx function line limits",
+    "detects complexity and nesting in named functions, anonymous callbacks, constructors, getters, and class arrows",
     () => {
-      const complexBad = analyzeSnippet(
-        `export function complex(items: number[], ok: boolean) {
-           for (const x of items) {
-             if (x > 0) {
-               if (ok && x < 100 || x === 5) {
-                 try {
-                   if (x % 2 === 0) {
-                     return x > 10 ? x : 10;
+      const deepBody = `
+        for (const x of items) {
+          if (x > 0) {
+            if (ok && x < 100 || x === 5) {
+              try {
+                if (x % 2 === 0) {
+                  return x > 10 ? x : 10;
+                }
+              } catch (error) {
+                throw error;
+              }
+            }
+          }
+        }
+        return 0;
+      `;
+
+      const inCallback = analyzeSnippet(
+        `declare function useEffect(fn: () => void): void;
+         export function Sample(items: number[], ok: boolean) {
+           useEffect(() => {
+             for (const x of items) {
+               if (x > 0) {
+                 if (ok && x < 100 || x === 5) {
+                   try {
+                     if (x % 2 === 0) {
+                       void (x > 10 ? x : 10);
+                     }
+                   } catch (error) {
+                     throw error;
                    }
-                 } catch (error) {
-                   throw error;
+                 }
+               }
+             }
+           });
+         }`,
+        "callback.ts",
+      );
+      expect(inCallback.maxDepthGt4).toBe(1);
+      expect(inCallback.cognitiveComplexityGt15).toBe(1);
+
+      const inClassMembers = analyzeSnippet(
+        `export class Sample {
+           private items: number[] = [];
+           private ok = true;
+           constructor(items: number[], ok: boolean) {
+             for (const x of items) {
+               if (x > 0) {
+                 if (ok && x < 100 || x === 5) {
+                   try {
+                     if (x % 2 === 0) {
+                       this.items.push(x > 10 ? x : 10);
+                     }
+                   } catch (error) {
+                     throw error;
+                   }
                  }
                }
              }
            }
-           return 0;
+           get value(): number {
+             const items = this.items;
+             const ok = this.ok;
+             ${deepBody}
+           }
+           compute = (items: number[], ok: boolean): number => {
+             ${deepBody}
+           };
          }`,
-        "complex.ts",
+        "classMembers.ts",
       );
-      expect(complexBad.maxDepthGt4).toBe(1);
-      expect(complexBad.cognitiveComplexityGt15).toBe(1);
+      expect(inClassMembers.maxDepthGt4).toBe(3);
+      expect(inClassMembers.cognitiveComplexityGt15).toBe(3);
 
       const longBody = Array.from({ length: 85 }, (_, index) => `const v${index} = ${index};`).join("\n");
       const longTs = analyzeSnippet(`export function tooLong() {\n${longBody}\nreturn v0;\n}`, "long.ts");
@@ -259,7 +360,7 @@ describe("ai-lint AST metric detectors mutation self-tests", () => {
     15_000,
   );
 
-  it("ratchet comparator blocks new violations, ceiling increases, AND stale ceilings", () => {
+  it("ratchet comparator blocks new violations, ceiling increases, stale ceilings, and metadata drift", () => {
     const baseline = {
       "lib/legacy.ts": { unsafeTypeCasts: 2, nonNullAssertions: 1 },
     };
@@ -294,14 +395,37 @@ describe("ai-lint AST metric detectors mutation self-tests", () => {
     );
     expect(stale.staleCeilings).toHaveLength(1);
     expect(stale.staleCeilings[0]).toContain("stale");
+
+    const metadataErrors = validateBaselineMetadata({
+      thresholds: {
+        maxCognitiveComplexity: 99,
+        maxNestingDepth: 4,
+        tsMaxFunctionLines: 80,
+        tsxMaxFunctionLines: 150,
+      },
+      totals: {
+        unsafeTypeCasts: 99,
+        nonNullAssertions: 1,
+        unionDefaultSwitches: 0,
+        maxDepthGt4: 0,
+        cognitiveComplexityGt15: 0,
+        functionLinesOverLimit: 0,
+      },
+      files: baseline,
+    });
+    expect(metadataErrors).toHaveLength(2);
+    expect(metadataErrors[0]).toContain("thresholds.maxCognitiveComplexity");
+    expect(metadataErrors[1]).toContain("totals.unsafeTypeCasts");
   });
 });
 
 describe("ai-lint monotonic production baseline ratchet", () => {
   it(
-    "enforces zero new Tier-1/Tier-2 violations and zero stale baseline ceilings",
+    "enforces valid manifest metadata, zero new Tier-1/Tier-2 violations, and zero stale ceilings",
     () => {
       const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as BaselineManifest;
+      expect(validateBaselineMetadata(baseline)).toEqual([]);
+
       const { files: actualFiles } = collectProductionMetrics(REPO_ROOT);
       const { regressions, staleCeilings } = compareRatchetBaseline(actualFiles, baseline.files);
 

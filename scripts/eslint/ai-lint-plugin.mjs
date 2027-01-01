@@ -12,27 +12,108 @@ const LAYER_ORDER_FORBIDDEN = {
   components: ["lib/graph", "app"],
 };
 
-function getLayerFromPath(filePath) {
-  const normalized = filePath.replace(/\\/g, "/");
-  if (/(?:^|\/)types(?:\/|$)/.test(normalized)) return "types";
-  if (/(?:^|\/)lib\/graph(?:\/|$)/.test(normalized)) return "lib/graph";
-  if (/(?:^|\/)lib\/hydration(?:\/|$)/.test(normalized)) return "lib/hydration";
-  if (/(?:^|\/)hooks(?:\/|$)/.test(normalized)) return "hooks";
-  if (/(?:^|\/)components(?:\/|$)/.test(normalized)) return "components";
-  if (/(?:^|\/)app(?:\/|$)/.test(normalized)) return "app";
+const TIMER_FUNCTIONS = new Set(["setTimeout", "setInterval"]);
+const TIMER_GLOBALS = new Set(["window", "globalThis"]);
+
+function toRepoRelativePosix(filename, cwd) {
+  const normalizedCwd = (cwd || process.cwd()).replace(/\\/g, "/");
+  const normalizedFile = filename.replace(/\\/g, "/");
+  if (path.isAbsolute(filename)) {
+    return path.posix.relative(normalizedCwd, normalizedFile).replace(/^\.\//, "");
+  }
+  return normalizedFile.replace(/^\.\//, "");
+}
+
+function getLayerFromRelativePath(relPath) {
+  const normalized = relPath.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (/^types(?:\/|$)/.test(normalized)) return "types";
+  if (/^lib\/graph(?:\/|$)/.test(normalized)) return "lib/graph";
+  if (/^lib\/hydration(?:\/|$)/.test(normalized)) return "lib/hydration";
+  if (/^hooks(?:\/|$)/.test(normalized)) return "hooks";
+  if (/^components(?:\/|$)/.test(normalized)) return "components";
+  if (/^app(?:\/|$)/.test(normalized)) return "app";
   return null;
 }
 
-function resolveImportLayer(filename, specifier) {
+function resolveImportLayer(relFilename, specifier) {
   if (typeof specifier !== "string") return null;
   if (specifier.startsWith("@/")) {
-    return getLayerFromPath(specifier.slice(2));
+    return getLayerFromRelativePath(specifier.slice(2));
   }
   if (specifier.startsWith(".")) {
     const resolved = path.posix.normalize(
-      path.posix.join(path.posix.dirname(filename), specifier),
+      path.posix.join(path.posix.dirname(relFilename), specifier),
     );
-    return getLayerFromPath(resolved);
+    return getLayerFromRelativePath(resolved);
+  }
+  return null;
+}
+
+function getStaticStringValue(node) {
+  if (!node) return null;
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  if (
+    node.type === "TemplateLiteral" &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1
+  ) {
+    return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
+  }
+  return null;
+}
+
+function getTimerCallName(callee) {
+  if (!callee) return null;
+  if (callee.type === "Identifier" && TIMER_FUNCTIONS.has(callee.name)) {
+    return callee.name;
+  }
+  if (
+    callee.type === "MemberExpression" &&
+    callee.object.type === "Identifier" &&
+    TIMER_GLOBALS.has(callee.object.name)
+  ) {
+    if (!callee.computed && callee.property.type === "Identifier" && TIMER_FUNCTIONS.has(callee.property.name)) {
+      return `${callee.object.name}.${callee.property.name}`;
+    }
+    if (callee.computed && callee.property.type === "Literal" && typeof callee.property.value === "string" && TIMER_FUNCTIONS.has(callee.property.value)) {
+      return `${callee.object.name}.${callee.property.value}`;
+    }
+  }
+  return null;
+}
+
+function evaluateConstantNumericDelay(node) {
+  if (!node) return null;
+  if (node.type === "Literal" && typeof node.value === "number") {
+    return node.value;
+  }
+  if (node.type === "UnaryExpression" && (node.operator === "+" || node.operator === "-")) {
+    const inner = evaluateConstantNumericDelay(node.argument);
+    if (inner === null) return null;
+    return node.operator === "-" ? -inner : inner;
+  }
+  if (node.type === "BinaryExpression") {
+    const left = evaluateConstantNumericDelay(node.left);
+    const right = evaluateConstantNumericDelay(node.right);
+    if (left === null || right === null) return null;
+    switch (node.operator) {
+      case "+":
+        return left + right;
+      case "-":
+        return left - right;
+      case "*":
+        return left * right;
+      case "/":
+        return right === 0 ? null : left / right;
+      case "%":
+        return right === 0 ? null : left % right;
+      case "**":
+        return left ** right;
+      default:
+        return null;
+    }
   }
   return null;
 }
@@ -197,7 +278,8 @@ export const aiLintPlugin = {
     },
 
     /**
-     * 4. Disallow un-named magic timeout literals in setTimeout / setInterval.
+     * 4. Disallow un-named magic timeout/interval delays (bare or window/globalThis,
+     *    including constant numeric expressions such as `5 * 1000`).
      */
     "no-magic-timeout": {
       meta: {
@@ -211,17 +293,13 @@ export const aiLintPlugin = {
       create(context) {
         return {
           CallExpression(node) {
-            if (
-              node.callee.type === "Identifier" &&
-              (node.callee.name === "setTimeout" || node.callee.name === "setInterval") &&
-              node.arguments.length >= 2 &&
-              node.arguments[1].type === "Literal" &&
-              typeof node.arguments[1].value === "number" &&
-              node.arguments[1].value > 0
-            ) {
+            const timerName = getTimerCallName(node.callee);
+            if (!timerName || node.arguments.length < 2) return;
+            const delayMs = evaluateConstantNumericDelay(node.arguments[1]);
+            if (delayMs !== null && Number.isFinite(delayMs) && delayMs > 0) {
               context.report({
                 node: node.arguments[1],
-                message: `Magic delay literal ${node.arguments[1].value}ms in ${node.callee.name}. Extract to a named constant (e.g., POLL_INTERVAL_MS).`,
+                message: `Magic delay literal ${delayMs}ms in ${timerName}. Extract to a named constant (e.g., POLL_INTERVAL_MS).`,
               });
             }
           },
@@ -230,7 +308,8 @@ export const aiLintPlugin = {
     },
 
     /**
-     * 5. Enforce unidirectional architecture boundaries:
+     * 5. Enforce unidirectional architecture boundaries across static imports,
+     *    re-exports, and dynamic `import()` expressions, anchored to repo-relative paths:
      *    types -> (no lib/graph, lib/hydration, hooks, components, app)
      *    lib/graph -> (no lib/hydration, hooks, components, app)
      *    lib/hydration -> (no hooks, components, app)
@@ -247,22 +326,43 @@ export const aiLintPlugin = {
         schema: [],
       },
       create(context) {
-        const filename = (context.filename || context.getFilename()).replace(/\\/g, "/");
-        const fromLayer = getLayerFromPath(filename);
+        const rawFilename = context.filename || context.getFilename();
+        const cwd = context.cwd || (typeof context.getCwd === "function" ? context.getCwd() : process.cwd());
+        const relFilename = toRepoRelativePosix(rawFilename, cwd);
+        const fromLayer = getLayerFromRelativePath(relFilename);
         if (!fromLayer) return {};
         const forbidden = LAYER_ORDER_FORBIDDEN[fromLayer] || [];
         if (forbidden.length === 0) return {};
 
+        function checkSpecifier(node, specifier) {
+          const targetLayer = resolveImportLayer(relFilename, specifier);
+          if (!targetLayer || targetLayer === fromLayer) return;
+          if (forbidden.includes(targetLayer)) {
+            context.report({
+              node,
+              message: `Architecture layer violation: '${fromLayer}' must not import from '${targetLayer}' ('${specifier}').`,
+            });
+          }
+        }
+
         return {
           ImportDeclaration(node) {
-            const spec = node.source.value;
-            const targetLayer = resolveImportLayer(filename, spec);
-            if (!targetLayer || targetLayer === fromLayer) return;
-            if (forbidden.includes(targetLayer)) {
-              context.report({
-                node,
-                message: `Architecture layer violation: '${fromLayer}' must not import from '${targetLayer}' ('${spec}').`,
-              });
+            checkSpecifier(node, node.source.value);
+          },
+          ExportNamedDeclaration(node) {
+            if (node.source) {
+              checkSpecifier(node, node.source.value);
+            }
+          },
+          ExportAllDeclaration(node) {
+            if (node.source) {
+              checkSpecifier(node, node.source.value);
+            }
+          },
+          ImportExpression(node) {
+            const spec = getStaticStringValue(node.source);
+            if (spec) {
+              checkSpecifier(node, spec);
             }
           },
         };
@@ -270,7 +370,9 @@ export const aiLintPlugin = {
     },
 
     /**
-     * 6. Anti-fragmentation: flag trivial pass-through wrapper functions that forward exact args.
+     * 6. Anti-fragmentation: flag trivial pass-through wrapper functions that forward exact args
+     *    to a bare function call (skipping member-call predicates like REGEX.test / SET.has and
+     *    TypeScript type-predicate guards).
      */
     "no-trivial-passthrough-wrapper": {
       meta: {
@@ -289,6 +391,10 @@ export const aiLintPlugin = {
             node.type === "ArrowFunctionExpression" &&
             (!node.parent || node.parent.type !== "VariableDeclarator")
           ) {
+            return;
+          }
+          // Skip TypeScript type-predicate guards (`value is T`) which exist for type narrowing.
+          if (node.returnType?.typeAnnotation?.type === "TSTypePredicate") {
             return;
           }
           if (!node.params || node.params.length === 0) return;
@@ -320,7 +426,7 @@ export const aiLintPlugin = {
             }
           }
 
-          if (!callExpr) return;
+          if (!callExpr || callExpr.callee.type !== "Identifier") return;
           if (callExpr.arguments.length !== paramNames.length) return;
           const sameArgs = callExpr.arguments.every(
             (arg, idx) => arg.type === "Identifier" && arg.name === paramNames[idx],

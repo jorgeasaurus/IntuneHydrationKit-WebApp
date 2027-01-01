@@ -6,6 +6,8 @@ import { useEffect, useReducer } from "react";
 
 import { shouldRenderWallpaper } from "@/components/routeWallpaperRules";
 
+const WALLPAPER_IDLE_FALLBACK_DELAY_MS = 200;
+
 const DynamicWallpaper = dynamic(
   () => import("@/components/DynamicWallpaper").then((mod) => mod.DynamicWallpaper),
   { ssr: false }
@@ -81,7 +83,7 @@ export function RouteWallpaper(): React.JSX.Element | null {
       typeof window.cancelIdleCallback === "function";
     const schedule = hasIdleCallback
       ? window.requestIdleCallback.bind(window)
-      : (cb: () => void) => window.setTimeout(cb, 200);
+      : (cb: () => void) => window.setTimeout(cb, WALLPAPER_IDLE_FALLBACK_DELAY_MS);
     const cancel = hasIdleCallback
       ? window.cancelIdleCallback.bind(window)
       : (handle: number) => window.clearTimeout(handle);

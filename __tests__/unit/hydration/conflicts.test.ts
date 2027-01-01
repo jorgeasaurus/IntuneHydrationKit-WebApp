@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphClient } from "@/lib/graph/client";
 import { cacheTemplates, clearCategoryCache } from "@/lib/templates/loader";
-import { CheckCancelledError, detectConflicts } from "@/lib/hydration/conflicts";
+import { CheckCancelledError, detectConflicts, getRequiredConflictCacheKeys } from "@/lib/hydration/conflicts";
 import { loadTenantCaches } from "@/lib/hydration/drift/scan";
 import type { ExecutionContext } from "@/lib/hydration/types";
 import type { HydrationTask, TaskCategory } from "@/types/hydration";
@@ -453,6 +453,37 @@ describe("detectConflicts", () => {
       expect(report.conflicts.map((item) => item.existingId)).toEqual(["v2-1", "gpo-1", "intent-1"]);
       expect(report.conflicts.every((item) => item.marker === "present")).toBe(true);
       expectNoWrites(client);
+
+      const keys = getRequiredConflictCacheKeys(
+        ["baseline"],
+        [
+          { ...task("baseline", v2Name), templatePath: "WINDOWS/v2.json" },
+          { ...task("baseline", gpoName), templatePath: "WINDOWS/gpo.json" },
+          { ...task("baseline", intentName), templatePath: "WINDOWS/intent.json" },
+        ]
+      );
+      expect(keys.has("cachedV2CompliancePolicies")).toBe(true);
+      expect(keys.has("cachedGroupPolicyConfigurations")).toBe(true);
+      expect(keys.has("cachedSecurityIntents")).toBe(true);
+    } finally {
+      clearCategoryCache("baseline");
+    }
+  });
+
+  it("does not request GroupPolicyConfigurations or SecurityIntents caches when baseline templates do not route there", () => {
+    const scName = "[IHD] Baseline Settings Catalog";
+    cacheTemplates("baseline", [
+      { name: scName, _oibPolicyType: "SettingsCatalog", _oibFilePath: "WINDOWS/sc.json" },
+    ]);
+    try {
+      const keys = getRequiredConflictCacheKeys(
+        ["baseline"],
+        [{ ...task("baseline", scName), templatePath: "WINDOWS/sc.json" }]
+      );
+      expect(keys.has("cachedSettingsCatalogPolicies")).toBe(true);
+      expect(keys.has("cachedV2CompliancePolicies")).toBe(false);
+      expect(keys.has("cachedGroupPolicyConfigurations")).toBe(false);
+      expect(keys.has("cachedSecurityIntents")).toBe(false);
     } finally {
       clearCategoryCache("baseline");
     }

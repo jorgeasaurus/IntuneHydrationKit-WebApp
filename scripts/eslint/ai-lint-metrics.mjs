@@ -161,19 +161,6 @@ export function computeFunctionMetrics(fnNode, sourceFile) {
   };
 }
 
-function getFunctionName(node) {
-  if (node.name && ts.isIdentifier(node.name)) return node.name.text;
-  const parent = node.parent;
-  if (parent && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
-    return parent.name.text;
-  }
-  if (parent && ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name)) {
-    return parent.name.text;
-  }
-  if (parent && ts.isExportAssignment(parent)) return "<default export>";
-  return "<anonymous>";
-}
-
 /**
  * Analyze a single TypeScript SourceFile (with optional TypeChecker for union switch exhaustiveness).
  */
@@ -236,28 +223,16 @@ export function analyzeSourceFile(sourceFile, checker) {
       }
     }
 
-    if (
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isArrowFunction(node) ||
-      ts.isMethodDeclaration(node)
-    ) {
-      const fnName = getFunctionName(node);
-      const isTopOrNamed =
-        fnName !== "<anonymous>" ||
-        (node.body && ts.isBlock(node.body) && node.body.statements.length >= 3);
-
-      if (isTopOrNamed && node.body) {
-        const metrics = computeFunctionMetrics(node, sourceFile);
-        if (metrics.maxDepth > MAX_NESTING_DEPTH) {
-          counts.maxDepthGt4 += 1;
-        }
-        if (metrics.cognitiveComplexity > MAX_COGNITIVE_COMPLEXITY) {
-          counts.cognitiveComplexityGt15 += 1;
-        }
-        if (metrics.codeLines > lineLimit) {
-          counts.functionLinesOverLimit += 1;
-        }
+    if (ts.isFunctionLike(node) && "body" in node && node.body) {
+      const metrics = computeFunctionMetrics(node, sourceFile);
+      if (metrics.maxDepth > MAX_NESTING_DEPTH) {
+        counts.maxDepthGt4 += 1;
+      }
+      if (metrics.cognitiveComplexity > MAX_COGNITIVE_COMPLEXITY) {
+        counts.cognitiveComplexityGt15 += 1;
+      }
+      if (metrics.codeLines > lineLimit) {
+        counts.functionLinesOverLimit += 1;
       }
     }
 
@@ -400,16 +375,49 @@ export function compareRatchetBaseline(actualFiles, baselineFiles) {
   return { regressions, staleCeilings };
 }
 
+export function computeManifestTotals(files) {
+  const totals = Object.fromEntries(RATCHET_METRICS.map((metric) => [metric, 0]));
+  for (const counts of Object.values(files)) {
+    for (const [metric, value] of Object.entries(counts)) {
+      if (metric in totals && typeof value === "number") {
+        totals[metric] += value;
+      }
+    }
+  }
+  return totals;
+}
+
+export function validateBaselineMetadata(manifest) {
+  const expectedThresholds = {
+    maxCognitiveComplexity: MAX_COGNITIVE_COMPLEXITY,
+    maxNestingDepth: MAX_NESTING_DEPTH,
+    tsMaxFunctionLines: TS_MAX_FUNCTION_LINES,
+    tsxMaxFunctionLines: TSX_MAX_FUNCTION_LINES,
+  };
+  const errors = [];
+  for (const [key, expected] of Object.entries(expectedThresholds)) {
+    if (manifest.thresholds?.[key] !== expected) {
+      errors.push(
+        `thresholds.${key} is ${String(manifest.thresholds?.[key])}, expected ${expected}`,
+      );
+    }
+  }
+  const expectedTotals = computeManifestTotals(manifest.files ?? {});
+  for (const metric of RATCHET_METRICS) {
+    if (manifest.totals?.[metric] !== expectedTotals[metric]) {
+      errors.push(
+        `totals.${metric} is ${String(manifest.totals?.[metric])}, expected ${expectedTotals[metric]}`,
+      );
+    }
+  }
+  return errors;
+}
+
 const __filename = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const repoRoot = path.resolve(path.dirname(__filename), "../..");
   const { fileCount, files } = collectProductionMetrics(repoRoot);
-  const totals = Object.fromEntries(RATCHET_METRICS.map((metric) => [metric, 0]));
-  for (const counts of Object.values(files)) {
-    for (const [metric, value] of Object.entries(counts)) {
-      totals[metric] += value;
-    }
-  }
+  const totals = computeManifestTotals(files);
 
   const manifest = {
     schemaVersion: 1,

@@ -177,7 +177,7 @@ describe("executeComplianceTask", () => {
     expect(mockCreateCompliancePolicy).not.toHaveBeenCalled();
   });
 
-  it("delegates 504 recovery to GraphClient.postCreate without redundant post-error GET loops", async () => {
+  it("propagates a 504 error from createCompliancePolicy without extra post-error GET lookups", async () => {
     const policyName = "Windows 11 Compliance";
 
     mockGetCachedTemplates.mockReturnValue([
@@ -206,7 +206,7 @@ describe("executeComplianceTask", () => {
     expect(client.getCollection).not.toHaveBeenCalled();
   });
 
-  it("caches the recovered V1 compliance policy returned by GraphClient.postCreate", async () => {
+  it("caches the compliance policy returned by createCompliancePolicy", async () => {
     const policyName = "Windows 11 Compliance";
 
     mockGetCachedTemplates.mockReturnValue([
