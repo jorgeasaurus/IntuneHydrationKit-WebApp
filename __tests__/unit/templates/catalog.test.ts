@@ -250,7 +250,7 @@ describe('template catalog', () => {
     expect(catalog.categories.find((category) => category.id === 'notification')?.count).toBe(1)
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
     expect(catalog.categories.find((category) => category.id === 'baseline')?.count).toBe(2)
-    expect(catalog.categories.find((category) => category.id === 'baseline')?.description).toBe(`Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OIB Defender, Attack Surface Reduction, or Internet Explorer policies, or the BitLocker startup PIN policy. They overlap and Intune reports conflicts.`)
+    expect(catalog.categories.find((category) => category.id === 'baseline')?.description).toBe(`Baseline v${oibManifest.windowsVersion} includes Windows, macOS, iOS/iPadOS, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies. They share settings and Intune reports conflicts.`)
     expect(catalog.categories.find((category) => category.id === 'cisBaseline')?.count).toBe(1)
 
     const baselineItem = catalog.items.find(

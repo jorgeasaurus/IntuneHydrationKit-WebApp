@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Document that the Microsoft Defender for Endpoint security baseline must not be assigned to the same devices as the OIB Defender, Attack Surface Reduction, Internet Explorer, or BitLocker startup PIN policies, because the settings overlap and Intune reports conflicts. Document that the default Enrollment Status Page (`SkipUserStatusPage=0`) blocks required Win32 apps on userless devices, and that those devices need an ESP with `SkipUserStatusPage` set to 1.
+- Document that the Microsoft Defender for Endpoint security baseline must not be assigned to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies, because those templates share setting definition IDs with the baseline and Intune reports conflicts. Document that the default Enrollment Status Page blocks required Win32 apps on userless devices because the device stays in the AccountSetup phase, and that those devices should be excluded from the default ESP assignment or given a custom OMA-URI profile that sets `./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage` to Boolean true.
 
 ### Added
 

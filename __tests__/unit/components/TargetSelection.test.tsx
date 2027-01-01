@@ -347,7 +347,7 @@ describe('TargetSelection', () => {
     })
 
     render(<TargetSelectionHarness />)
-    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OIB Defender, Attack Surface Reduction, or Internet Explorer policies, or the BitLocker startup PIN policy. They overlap and Intune reports conflicts.`)).toBeInTheDocument()
+    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies. They share settings and Intune reports conflicts.`)).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Entra Groups'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows Devices`)).toBeChecked()

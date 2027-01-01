@@ -81,6 +81,20 @@ describe("template catalog platforms", () => {
     const oibBitLocker = catalog.items.find(
       (item) => item.category === "baseline" && item.sourcePath?.includes("BitLocker (OS Disk)")
     );
+    const oibFirewall = catalog.items.find(
+      (item) =>
+        item.category === "baseline" && item.sourcePath?.includes("Windows Firewall - D - Firewall Configuration")
+    );
+    const oibDefenderSecurityExperience = catalog.items.find(
+      (item) =>
+        item.category === "baseline" &&
+        item.sourcePath?.includes("Defender Antivirus - D - Security Experience")
+    );
+    const oibDefenderUpdateRing = catalog.items.find(
+      (item) =>
+        item.category === "baseline" &&
+        item.sourcePath?.includes("Defender Antivirus Updates - Ring 1 - Pilot")
+    );
     const oibComplianceBitLocker = catalog.items.find(
       (item) =>
         item.category === "baseline" && item.sourcePath?.includes("Device Health - U - BitLocker")
@@ -89,11 +103,23 @@ describe("template catalog platforms", () => {
       (item) => item.category === "enrollment" && item.displayName.includes("Enrollment Status Page")
     );
 
-    expect(mdeBaseline?.description).toContain("They overlap and Intune reports conflicts.");
-    expect(oibBitLocker?.description).toContain("They overlap and Intune reports conflicts.");
-    expect(oibComplianceBitLocker?.description).not.toContain("They overlap and Intune reports conflicts.");
-    expect(esp?.description).toContain("SkipUserStatusPage=0");
-    expect(esp?.description).toContain("SkipUserStatusPage set to 1");
+    expect(mdeBaseline?.description).toContain("They share settings and Intune reports conflicts.");
+    expect(oibBitLocker?.description).toContain("They share settings and Intune reports conflicts.");
+    expect(oibFirewall?.description).toContain("They share settings and Intune reports conflicts.");
+    expect(oibDefenderSecurityExperience?.description).not.toContain(
+      "They share settings and Intune reports conflicts."
+    );
+    expect(oibDefenderUpdateRing?.description).not.toContain(
+      "They share settings and Intune reports conflicts."
+    );
+    expect(oibComplianceBitLocker?.description).not.toContain(
+      "They share settings and Intune reports conflicts."
+    );
+    expect(esp?.description).toContain("AccountSetup phase");
+    expect(esp?.description).toContain(
+      "./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage"
+    );
+    expect(esp?.description).not.toContain("SkipUserStatusPage set to 1");
   });
 
   it("maps Graph device filter platforms to canonical labels", async () => {

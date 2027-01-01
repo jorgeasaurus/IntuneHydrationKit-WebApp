@@ -4,12 +4,30 @@
  */
 
 export const MDE_BASELINE_ASSIGNMENT_WARNING =
-  "Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OIB Defender, Attack Surface Reduction, or Internet Explorer policies, or the BitLocker startup PIN policy. They overlap and Intune reports conflicts.";
+  "Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OpenIntuneBaseline BitLocker (OS Disk), Defender Antivirus AV Configuration, Defender Antivirus Additional Configuration, Attack Surface Reduction, Windows Firewall Configuration, Microsoft Edge Security, Internet Explorer (Legacy) Security, Device Security Hardening, or Device Guard, Credential Guard and HVCI policies. They share settings and Intune reports conflicts.";
 
 export const ESP_USERLESS_DEVICE_NOTE =
-  "The default ESP (SkipUserStatusPage=0) blocks required Win32 apps on userless devices (bulk provisioning / shared devices) because they stay in AccountSetup. Use an ESP with SkipUserStatusPage set to 1 for those devices.";
+  "For userless devices (bulk provisioning package or shared devices) the default ESP blocks required Win32 apps because the device stays in the AccountSetup phase. Exclude those devices from the default ESP assignment, or deploy a custom OMA-URI profile setting ./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage to Boolean true.";
+
+/**
+ * OpenIntuneBaseline Windows Settings Catalog paths whose setting definition IDs
+ * overlap the bundled Microsoft Defender for Endpoint security baseline.
+ */
+export const MDE_BASELINE_OVERLAPPING_OIB_PATHS = [
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - ES - Attack Surface Reduction - D - ASR Rules (Audit Mode) - v3.1.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - ES - Attack Surface Reduction - D - ASR Rules (L2) - v3.7.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - ES - Defender Antivirus - D - AV Configuration - v4.0.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - ES - Encryption - D - BitLocker (OS Disk) - v3.7.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - ES - Windows Firewall - D - Firewall Configuration - v3.1.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Defender Antivirus - D - Additional Configuration - v4.0.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Device Security - D - Security Hardening - v4.0.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Device Security - U - Device Guard, Credential Guard and HVCI - v3.7.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Internet Explorer (Legacy) - D - Security - v4.0.json",
+  "WINDOWS/IntuneManagement/SettingsCatalog/Win - OIB - SC - Microsoft Edge - D - Security - v4.0.json",
+] as const;
 
 const ESP_ODATA_TYPE = "#microsoft.graph.windows10EnrollmentCompletionPageConfiguration";
+const overlappingOibPathSet = new Set<string>(MDE_BASELINE_OVERLAPPING_OIB_PATHS);
 
 export function appendHelpNote(description: string, note: string): string {
   const trimmed = description.trim();
@@ -25,12 +43,10 @@ export function isMdeSecurityBaseline(pathOrName: string): boolean {
 
 export function isOibPolicyOverlappingMdeBaseline(pathOrName: string, platform?: string): boolean {
   if (platform && platform !== "WINDOWS") return false;
-  return (
-    pathOrName.includes("Defender Antivirus") ||
-    pathOrName.includes("Attack Surface Reduction") ||
-    pathOrName.includes("Internet Explorer") ||
-    pathOrName.includes("BitLocker (OS Disk)")
-  );
+  for (const overlappingPath of overlappingOibPathSet) {
+    if (pathOrName.includes(overlappingPath)) return true;
+  }
+  return false;
 }
 
 export function isEspEnrollmentProfile(profile: {
