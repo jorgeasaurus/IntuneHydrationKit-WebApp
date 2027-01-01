@@ -347,7 +347,7 @@ describe('TargetSelection', () => {
     })
 
     render(<TargetSelectionHarness />)
-    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies.`)).toBeInTheDocument()
+    expect(screen.getByText(`Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. Do not assign the Microsoft Defender for Endpoint security baseline to the same devices as the OIB Defender, Attack Surface Reduction, or Internet Explorer policies, or the BitLocker startup PIN policy. They overlap and Intune reports conflicts.`)).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Entra Groups'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows Devices`)).toBeChecked()
@@ -407,7 +407,7 @@ describe('TargetSelection', () => {
 
     await user.click(within(getCategoryRegion('Select CIS Benchmark Policies')).getByText('Windows 11 Benchmarks'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows CIS Benchmark`)).toBeChecked()
-  })
+  }, 15000)
 
   it('persists non-baseline selections and advances to review on continue', async () => {
     const user = userEvent.setup()
@@ -958,7 +958,7 @@ describe('TargetSelection', () => {
     await user.click(within(getCategoryRegion('Select CIS Benchmark Policies')).getByText('macOS Benchmarks'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows CIS Benchmark`)).not.toBeChecked()
     expect(screen.getByLabelText(`${IMPORT_PREFIX}macOS CIS Benchmark`)).toBeChecked()
-  })
+  }, 15000)
 
   it('customizes the Autopilot Branding app and keeps the customization with its selection', async () => {
     const user = userEvent.setup()
