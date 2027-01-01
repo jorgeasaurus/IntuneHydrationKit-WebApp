@@ -16,9 +16,9 @@ import type { Win32LobApp } from "@/lib/graph/win32Apps";
 import type { TenantNotificationTemplate } from "@/lib/graph/notifications";
 
 /**
- * Task execution context
+ * Immutable run configuration established before task execution begins.
  */
-export interface ExecutionContext {
+export interface ExecutionRunConfig {
   client: GraphClient;
   /** Tenant ID established by the authenticated wizard session. */
   tenantId?: string;
@@ -34,6 +34,12 @@ export interface ExecutionContext {
    */
   importPrefix?: string;
   strictPrefix?: boolean;
+}
+
+/**
+ * UI progress and lifecycle callbacks invoked during execution.
+ */
+export interface ExecutionCallbacks {
   onSequentialTask?: (task: HydrationTask) => void;
   onTaskStart?: (task: HydrationTask) => void;
   onTaskComplete?: (task: HydrationTask) => void;
@@ -41,44 +47,55 @@ export interface ExecutionContext {
   onBatchProgress?: (progress: BatchProgress) => void;
   /** Callback for activity/status updates shown in UI */
   onStatusUpdate?: (message: ActivityMessage) => void;
+}
+
+/**
+ * Cooperative pause and cancellation controls bridged from the execution host.
+ */
+export interface ExecutionControls {
   shouldCancel?: () => boolean;
   shouldPause?: () => boolean;
   /** Request that the execution host pause the active run (for example when sign-in expires). */
   onPauseRequested?: () => void;
   /** Reports the start (true) and end (false) of a real engine wait while paused. */
   onPauseWait?: (waiting: boolean) => void;
-  // Pre-fetched data caches to avoid repeated API calls
+}
+
+/**
+ * Pre-fetched tenant object caches and fail-closed prefetch error maps.
+ */
+export interface ExecutionTenantCaches {
   cachedAppProtectionPolicies?: TenantAppProtectionPolicy[];
   cachedIntuneGroups?: DeviceGroup[];
   cachedFilters?: DeviceFilter[];
   cachedWin32LobApps?: Win32LobApp[];
-  // Cached Settings Catalog policies for delete operations (fetched once, reused for all deletes)
+  /** Cached Settings Catalog policies (fetched once, reused across existence & delete checks). */
   cachedSettingsCatalogPolicies?: Array<{ id: string; name: string; description?: string }>;
-  // Cached Driver Update Profiles for delete operations
+  /** Cached Driver Update Profiles. */
   cachedDriverUpdateProfiles?: Array<{ id: string; displayName: string; description?: string }>;
-  // Cached V2 Compliance policies for delete operations (new compliance format used by OIB)
+  /** Cached V2 Compliance policies (Settings Catalog compliance format used by OIB/CIS). */
   cachedV2CompliancePolicies?: Array<{ id: string; name: string; description?: string }>;
-  // Cached compliance policies for delete operations (legacy V1 compliance)
+  /** Cached legacy V1 compliance policies. */
   cachedCompliancePolicies?: Array<{ id: string; displayName?: string; description?: string }>;
-  // Cached conditional access policies. Delete reads the state again before it deletes a policy.
+  /** Cached conditional access policies. Delete re-reads state before deleting. */
   cachedConditionalAccessPolicies?: Array<{ id: string; displayName?: string; state?: string }>;
-  // Cached notification message templates. They have no description; the marker is in the display name.
+  /** Cached notification message templates (marker lives in displayName). */
   cachedNotificationTemplates?: TenantNotificationTemplate[];
-  // Cached device configurations for delete operations (Health Monitoring, Cloud PKI profiles, etc.)
+  /** Cached device configurations (Health Monitoring, Cloud PKI profiles, OMA-URI, etc.). */
   cachedDeviceConfigurations?: Array<{ id: string; displayName?: string; description?: string; "@odata.type"?: string }>;
-  // Cached Cloud PKI certification authorities (root and issuing CAs)
+  /** Cached Cloud PKI certification authorities (root and issuing CAs). */
   cachedCloudCertificationAuthorities?: TenantCloudCertificationAuthority[];
-  // Cached group policy configurations for delete operations (Administrative Templates / ADMX)
+  /** Cached group policy configurations (Administrative Templates / ADMX). */
   cachedGroupPolicyConfigurations?: Array<{ id: string; displayName?: string; description?: string }>;
-  // Cached device health scripts (Windows Remediations)
+  /** Cached device health scripts (Windows Remediations). */
   cachedDeviceHealthScripts?: Array<{ id: string; displayName?: string; description?: string }>;
-  // Cached Windows feature update profiles (Windows update policies)
+  /** Cached Windows feature update profiles. */
   cachedFeatureUpdateProfiles?: Array<{ id: string; displayName?: string; description?: string }>;
-  // Cached Windows quality update policies, standard and hotpatch (Windows update policies)
+  /** Cached Windows quality update policies (standard and hotpatch). */
   cachedQualityUpdatePolicies?: Array<{ id: string; displayName?: string; description?: string }>;
-  // Cached security intents for baseline/CIS endpoint security policies
+  /** Cached security intents for baseline/CIS endpoint security policies. */
   cachedSecurityIntents?: Array<{ id: string; displayName?: string; description?: string }>;
-  // Cached baseline templates for batch creation (passed directly to avoid cache issues)
+  /** Cached baseline templates for batch creation. */
   cachedBaselineTemplates?: BaselinePolicy[];
   /**
    * Reasons why a tenant cache prefetch failed. A failed cache stays unset, so a task
@@ -87,6 +104,12 @@ export interface ExecutionContext {
   prefetchErrors?: Partial<Record<TenantCacheKey, string>>;
   /** HTTP status of a failed tenant cache prefetch, when Graph returned one. */
   prefetchErrorStatuses?: Partial<Record<TenantCacheKey, number>>;
+}
+
+/**
+ * Lazy per-run sideband lookups shared across tasks in a single run.
+ */
+export interface ExecutionRuntimeState {
   /**
    * The Intune Provisioning Client service principal, read one time per run by the first group
    * that needs it as an owner. `error` is the reason when it could not be read or created.
@@ -99,7 +122,12 @@ export interface ExecutionContext {
   depOnboardingSettings?: { tokens: Array<{ id: string }> } | { error: string };
   /** True after the run has already logged that no ABM token exists. */
   depTokenSkipAnnounced?: boolean;
-  // License flags for conditional skipping
+}
+
+/**
+ * Tenant license entitlement flags used to skip unlicensed features cleanly.
+ */
+export interface ExecutionLicenseFlags {
   hasConditionalAccessLicense?: boolean;
   hasPremiumP2License?: boolean;
   hasWindowsDriverUpdateLicense?: boolean;
@@ -112,6 +140,18 @@ export interface ExecutionContext {
   hasEndpointPrivilegeManagementLicense?: boolean;
   hasDefenderForEndpointLicense?: boolean;
 }
+
+/**
+ * Task execution context composed from cohesive run-config, callback, control,
+ * tenant-cache, runtime-state, and license-entitlement interfaces.
+ */
+export interface ExecutionContext
+  extends ExecutionRunConfig,
+    ExecutionCallbacks,
+    ExecutionControls,
+    ExecutionTenantCaches,
+    ExecutionRuntimeState,
+    ExecutionLicenseFlags {}
 
 /**
  * Execution context fields that hold existing tenant objects, used for existence checks.

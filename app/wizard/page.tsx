@@ -106,7 +106,7 @@ function WizardContent() {
   };
 
   const progress = (state.currentStep / WIZARD_STEPS.length) * 100;
-  const currentStep = WIZARD_STEPS[state.currentStep - 1];
+  const currentStep = WIZARD_STEPS[state.currentStep - 1] ?? WIZARD_STEPS[0];
   const selectedObjectCount = getEstimatedTaskCount(
     state.selectedTargets,
     state.categorySelections

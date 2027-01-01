@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint app components lib hooks types templates scripts e2e",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc -p tsconfig.prod-strict.json --noEmit",
     "generate:templates": "node scripts/generate-template-catalog.js",
     "sync:templates": "node scripts/sync-templates.js",
     "check:templates": "node scripts/check-template-parity.js",

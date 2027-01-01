@@ -88,15 +88,18 @@ export function findExistingConditionalAccessPolicy(
  * Create body of a group template. A template without a membership rule is a static group.
  * The caller adds the hydration marker to the description.
  */
-export function buildGroupCreateBody(template: GroupTemplate | DeviceGroup): DeviceGroup {
-  if ("@odata.type" in template) return template;
-  const isStaticGroup = template.isStaticGroup === true || !template.membershipRule;
+export function buildGroupCreateBody(template: GroupTemplate | DeviceGroup | Record<string, unknown>): DeviceGroup {
+  if ("@odata.type" in template) return template as DeviceGroup;
+  const displayName = typeof template.displayName === "string" ? template.displayName : "";
+  const description = typeof template.description === "string" ? template.description : "";
+  const membershipRule = typeof template.membershipRule === "string" ? template.membershipRule : undefined;
+  const isStaticGroup = template.isStaticGroup === true || !membershipRule;
   const base = {
     "@odata.type": "#microsoft.graph.group" as const,
-    displayName: template.displayName,
-    description: template.description,
+    displayName,
+    description,
     mailEnabled: false,
-    mailNickname: template.displayName.replace(/[^a-zA-Z0-9]/g, ""),
+    mailNickname: displayName.replace(/[^a-zA-Z0-9]/g, ""),
     securityEnabled: true,
   };
   return isStaticGroup
@@ -104,19 +107,19 @@ export function buildGroupCreateBody(template: GroupTemplate | DeviceGroup): Dev
     : {
         ...base,
         groupTypes: ["DynamicMembership"],
-        membershipRule: template.membershipRule,
+        membershipRule,
         membershipRuleProcessingState: "On",
       };
 }
 
 /** Create body of a device filter template. The caller adds the hydration marker to the description. */
-export function buildFilterCreateBody(template: FilterTemplate | DeviceFilter): DeviceFilter {
-  if ("@odata.type" in template) return template;
+export function buildFilterCreateBody(template: FilterTemplate | DeviceFilter | Record<string, unknown>): DeviceFilter {
+  if ("@odata.type" in template) return template as DeviceFilter;
   return {
     "@odata.type": "#microsoft.graph.deviceAndAppManagementAssignmentFilter",
-    displayName: template.displayName,
-    description: template.description,
-    platform: template.platform,
-    rule: template.rule,
+    displayName: typeof template.displayName === "string" ? template.displayName : "",
+    description: typeof template.description === "string" ? template.description : "",
+    platform: template.platform as DeviceFilter["platform"],
+    rule: typeof template.rule === "string" ? template.rule : "",
   };
 }

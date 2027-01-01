@@ -36,11 +36,15 @@ function UncheckedNotice({ items }: { items: UncheckedItem[] }): React.JSX.Eleme
       <AlertTitle>Not checked</AlertTitle>
       <AlertDescription>
         <ul className="space-y-1">
-          {groups.map(([key, group]) => (
-            <li key={key}>
-              {getTaskCategoryLabel(group[0].category)} ({group.length}): {group[0].reason}
-            </li>
-          ))}
+          {groups.map(([key, group]) => {
+            const first = group[0];
+            if (!first) return null;
+            return (
+              <li key={key}>
+                {getTaskCategoryLabel(first.category)} ({group.length}): {first.reason}
+              </li>
+            );
+          })}
         </ul>
       </AlertDescription>
     </Alert>

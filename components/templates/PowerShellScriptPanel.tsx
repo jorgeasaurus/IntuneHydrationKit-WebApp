@@ -31,7 +31,8 @@ interface PowerShellScriptPanelProps {
 
 function getTokenClassName(types: readonly string[]): string {
   for (let index = types.length - 1; index >= 0; index -= 1) {
-    const className = TOKEN_CLASSNAMES[types[index]];
+    const tokenType = types[index];
+    const className = tokenType !== undefined ? TOKEN_CLASSNAMES[tokenType] : undefined;
     if (className) {
       return className;
     }

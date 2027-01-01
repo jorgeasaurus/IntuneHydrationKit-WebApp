@@ -13,8 +13,6 @@
  */
 
 import { buildConditionalAccessCreatePlan } from "@/lib/graph/conditionalAccess";
-import type { FilterTemplate, GroupTemplate } from "@/lib/templates/loader";
-import type { DeviceFilter, DeviceGroup } from "@/types/graph";
 import { compareBaselinePayloads } from "../baselineEvidence";
 import { cleanPolicyRecursively } from "../cleaners";
 import { buildFilterCreateBody, buildGroupCreateBody } from "../existingObjects";
@@ -197,11 +195,11 @@ export function getCannotCompareReason(kind: CompareKind, template: JsonRecord):
 function prepare(kind: CompareKind, template: JsonRecord, actual: JsonRecord): { expected: JsonRecord; received: JsonRecord } {
   switch (kind) {
     case "group": {
-      const body = buildGroupCreateBody(template as unknown as GroupTemplate | DeviceGroup) as unknown as JsonRecord;
+      const body: JsonRecord = { ...buildGroupCreateBody(template) };
       return { expected: pick(body, GROUP_FIELDS, normalizeGroupField), received: pick(actual, GROUP_FIELDS, normalizeGroupField) };
     }
     case "filter": {
-      const body = buildFilterCreateBody(template as unknown as FilterTemplate | DeviceFilter) as unknown as JsonRecord;
+      const body: JsonRecord = { ...buildFilterCreateBody(template) };
       return { expected: pick(body, FILTER_FIELDS, normalizeFilterField), received: pick(actual, FILTER_FIELDS, normalizeFilterField) };
     }
     case "conditionalAccess":

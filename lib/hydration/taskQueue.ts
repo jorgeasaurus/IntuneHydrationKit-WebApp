@@ -41,7 +41,26 @@ import { getCloudPkiKindOrder, sortCloudPkiTemplates } from "@/lib/templates/clo
 import { getComplianceScriptDisplayName } from "@/lib/graph/compliance";
 import { isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 
-type TemplateItem = { displayName: string } & Record<string, unknown>;
+interface TemplateItem {
+  displayName?: string;
+  name?: string;
+  optIn?: boolean;
+  _oibFilePath?: string;
+  _cisFilePath?: string;
+  _cloudPkiFilePath?: string;
+  _cloudPkiKind?: CloudPkiTemplate["_cloudPkiKind"];
+  _cloudPkiFolder?: string;
+  deviceCompliancePolicyScriptDefinition?: { displayName?: string };
+}
+
+function isCloudPkiTemplate(item: TemplateItem): item is CloudPkiTemplate {
+  return (
+    typeof item._cloudPkiFilePath === "string" &&
+    typeof item._cloudPkiFolder === "string" &&
+    typeof item._cloudPkiKind === "string"
+  );
+}
+
 type QueueOptions = Omit<BuildTaskQueueOptions, "selectedCategories" | "operationMode">;
 type TemplateLoad = (throwIfCancelled: () => void, report: TemplateLoadReport) => Promise<TemplateItem[]>;
 
@@ -120,16 +139,16 @@ function getSelectedKeys(category: TaskCategory, options?: QueueOptions): Set<st
  * Get the key that a selection uses to identify a template.
  */
 function getTemplateSelectionKey(category: TaskCategory, template: TemplateItem): string {
-  if (category === "baseline") return template._oibFilePath as string;
-  if (category === "cisBaseline") return template._cisFilePath as string;
-  return template.displayName;
+  if (category === "baseline") return template._oibFilePath ?? "";
+  if (category === "cisBaseline") return template._cisFilePath ?? "";
+  return template.displayName ?? "";
 }
 
 async function fetchAllGroups(throwIfCancelled: () => void, report: TemplateLoadReport): Promise<TemplateItem[]> {
   const dynamicGroups = await fetchDynamicGroups(report);
   throwIfCancelled();
   const staticGroups = await fetchStaticGroups(report);
-  return [...dynamicGroups, ...staticGroups] as unknown as TemplateItem[];
+  return [...dynamicGroups, ...staticGroups];
 }
 
 async function fetchEnrollmentTemplates(_throwIfCancelled: () => void, report: TemplateLoadReport): Promise<TemplateItem[]> {
@@ -150,9 +169,9 @@ function getTemplateSource(
   options?: QueueOptions,
 ): { cacheKey: string; load: TemplateLoad } {
   const asItems =
-    <T>(load: (report: TemplateLoadReport) => Promise<T[]> | T[]): TemplateLoad =>
+    <T extends TemplateItem>(load: (report: TemplateLoadReport) => Promise<T[]> | T[]): TemplateLoad =>
     async (_throwIfCancelled, report) =>
-      (await load(report)) as unknown as TemplateItem[];
+      await load(report);
 
   switch (category) {
     case "groups":
@@ -339,30 +358,31 @@ export async function buildTaskQueueAsync(
     // During execution, items that don't exist in the tenant will be marked as "skipped"
 
     // Check if we have direct selections for this category
-    const hasDirectSelections =
-      selection && "selectedItems" in selection && selection.selectedItems && selection.selectedItems.length > 0;
+    const directSelectedItems =
+      selection && "selectedItems" in selection && selection.selectedItems?.length
+        ? selection.selectedItems
+        : undefined;
 
     // Special handling for baseline which uses baselineSelection instead of categorySelections
     const hasBaselineSelections = category === "baseline" && selectedKeys !== undefined;
 
-    if (operationMode === "delete" && hasDirectSelections) {
+    if (operationMode === "delete" && directSelectedItems) {
       console.log(
-        `[Task Queue] Using ${selection!.selectedItems!.length} selected items directly for ${category} (delete mode)`,
+        `[Task Queue] Using ${directSelectedItems.length} selected items directly for ${category} (delete mode)`,
       );
 
       // For cisBaseline, selectedItems contains file paths - need to look up displayNames
       if (category === "cisBaseline" && items.length > 0) {
         const pathToDisplayName = new Map<string, string>();
         for (const item of items) {
-          const itemRecord = item as Record<string, unknown>;
-          const filePath = itemRecord._cisFilePath as string;
-          const displayName = item.displayName || (itemRecord.name as string);
+          const filePath = item._cisFilePath;
+          const displayName = item.displayName || item.name;
           if (filePath && displayName) {
             pathToDisplayName.set(filePath, displayName);
           }
         }
 
-        for (const selectedPath of selection!.selectedItems!) {
+        for (const selectedPath of directSelectedItems) {
           // Use displayName if found, otherwise extract name from path
           const displayName =
             pathToDisplayName.get(selectedPath) ||
@@ -382,8 +402,8 @@ export async function buildTaskQueueAsync(
         }
       } else if (category === "cloudPki") {
         // Delete Cloud PKI objects in reverse dependency order: SCEP -> trusted -> issuing CA -> root CA.
-        const cloudPkiTemplates = categoryTemplates as unknown as CloudPkiTemplate[];
-        const resolved = selection!.selectedItems!.map((itemName) => {
+        const cloudPkiTemplates = categoryTemplates.filter(isCloudPkiTemplate);
+        const resolved = directSelectedItems.map((itemName) => {
           const match = cloudPkiTemplates.find((template) => namesMatch(template.displayName, itemName));
           return {
             itemName,
@@ -409,7 +429,7 @@ export async function buildTaskQueueAsync(
           });
         }
       } else {
-        for (const itemName of selection!.selectedItems!) {
+        for (const itemName of directSelectedItems) {
           tasks.push({
             id: `task-${taskId++}`,
             category,
@@ -424,36 +444,35 @@ export async function buildTaskQueueAsync(
       // The items array was already filtered by selectedPolicies paths in the switch case above
       console.log(`[Task Queue] Using ${items.length} baseline items for ${category} (${operationMode} mode)`);
       for (const item of items) {
-        const itemRecord = item as Record<string, unknown>;
         // Use name first (matches batchExecutor lookup order: p.name || p.displayName)
-        const itemName = (itemRecord.name as string) || item.displayName || "Unknown Policy";
+        const itemName = item.name || item.displayName || "Unknown Policy";
         tasks.push({
           id: `task-${taskId++}`,
           category,
           operation: operationMode,
           itemName,
-          templatePath: itemRecord._oibFilePath as string | undefined,
+          templatePath: item._oibFilePath,
           status: "pending",
         });
       }
     } else {
       const orderedItems =
         category === "cloudPki"
-          ? (sortCloudPkiTemplates(items as unknown as CloudPkiTemplate[], operationMode) as unknown as TemplateItem[])
+          ? sortCloudPkiTemplates(items.filter(isCloudPkiTemplate), operationMode)
           : items;
       console.log(
         `[Task Queue] Creating ${orderedItems.length} tasks for ${category}:`,
         orderedItems
           .slice(0, 5)
-          .map((i) => i.displayName || (i as Record<string, unknown>).name || "Unknown")
+          .map((i) => i.displayName || i.name || "Unknown")
           .concat(orderedItems.length > 5 ? ["..."] : []),
       );
 
       for (const item of orderedItems) {
-        // Get itemName with fallbacks - prefer 'name' to match batch executor lookup
-        const itemRecord = item as Record<string, unknown>;
         // For file paths, extract just the name without extension
-        const filePath = itemRecord._cisFilePath as string | undefined;
+        const filePath = typeof item._cisFilePath === "string" ? item._cisFilePath : undefined;
+        const oibFilePath = typeof item._oibFilePath === "string" ? item._oibFilePath : undefined;
+        const cloudPkiFilePath = typeof item._cloudPkiFilePath === "string" ? item._cloudPkiFilePath : undefined;
         const extractedName = filePath
           ? filePath
               .replace(/\.json$/, "")
@@ -461,7 +480,11 @@ export async function buildTaskQueueAsync(
               .pop()
           : undefined;
         // Use name first (matches batchExecutor lookup order: p.name || p.displayName)
-        const itemName = (itemRecord.name as string) || item.displayName || extractedName || "Unknown Policy";
+        const itemName =
+          (typeof item.name === "string" ? item.name : undefined) ||
+          item.displayName ||
+          extractedName ||
+          "Unknown Policy";
 
         tasks.push({
           id: `task-${taskId++}`,
@@ -472,9 +495,9 @@ export async function buildTaskQueueAsync(
             category === "cisBaseline"
               ? filePath
               : category === "baseline"
-                ? (itemRecord._oibFilePath as string | undefined)
+                ? oibFilePath
                 : category === "cloudPki"
-                  ? (itemRecord._cloudPkiFilePath as string | undefined)
+                  ? cloudPkiFilePath
                   : undefined,
           status: "pending",
         });
@@ -496,10 +519,11 @@ export async function buildTaskQueueAsync(
   // policy appears in multiple template sources
   const seenItems = new Map<string, Set<string>>(); // category -> set of itemNames
   const deduplicatedTasks = tasks.filter((task) => {
-    if (!seenItems.has(task.category)) {
-      seenItems.set(task.category, new Set());
+    let categoryItems = seenItems.get(task.category);
+    if (!categoryItems) {
+      categoryItems = new Set();
+      seenItems.set(task.category, categoryItems);
     }
-    const categoryItems = seenItems.get(task.category)!;
     const lowerName = getTaskDedupKey(task).toLowerCase();
     if (categoryItems.has(lowerName)) {
       console.log(`[Task Queue] Removed duplicate: "${getTaskDedupKey(task)}" (${task.category})`);

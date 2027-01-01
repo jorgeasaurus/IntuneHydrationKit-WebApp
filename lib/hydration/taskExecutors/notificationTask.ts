@@ -66,7 +66,8 @@ export async function executeNotificationTask(
   const { created, failedMessages } = await createNotificationTemplate(context.client, template);
   context.cachedNotificationTemplates?.push({ id: created.id, displayName: created.displayName ?? template.displayName });
 
-  if (failedMessages.length > 0) {
+  const firstFailure = failedMessages[0];
+  if (firstFailure) {
     const details = failedMessages.map((failure) => `${failure.locale}: ${failure.error}`).join("; ");
     return {
       task,
@@ -74,7 +75,7 @@ export async function executeNotificationTask(
       skipped: false,
       createdId: created.id,
       // The Graph status and code of the first localized message that failed.
-      ...getGraphErrorInfo(failedMessages[0].cause),
+      ...getGraphErrorInfo(firstFailure.cause),
       error:
         `Notification template was created (ID: ${created.id}), but ${failedMessages.length} localized message(s) failed (${details}). ` +
         "The template is incomplete. Add the missing messages in the Intune admin center, or delete the template and run again.",

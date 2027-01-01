@@ -32,6 +32,51 @@ export interface SubscribedSku {
   };
 }
 
+export type LicenseFeature =
+  | "intune"
+  | "conditionalAccess"
+  | "premiumP2"
+  | "windowsDriverUpdate"
+  | "windowsRemediation"
+  | "windowsAutopatch"
+  | "cloudPki"
+  | "endpointPrivilegeManagement"
+  | "defenderForEndpoint";
+
+export type LicenseFlagKey =
+  | "hasIntuneLicense"
+  | "hasConditionalAccessLicense"
+  | "hasPremiumP2License"
+  | "hasWindowsDriverUpdateLicense"
+  | "hasWindowsRemediationLicense"
+  | "hasWindowsAutopatchLicense"
+  | "hasCloudPkiLicense"
+  | "hasEndpointPrivilegeManagementLicense"
+  | "hasDefenderForEndpointLicense";
+
+export type LicensePlansKey =
+  | "intuneServicePlans"
+  | "conditionalAccessServicePlans"
+  | "premiumP2ServicePlans"
+  | "windowsDriverUpdateServicePlans"
+  | "windowsRemediationServicePlans"
+  | "windowsAutopatchServicePlans"
+  | "cloudPkiServicePlans"
+  | "endpointPrivilegeManagementServicePlans"
+  | "defenderForEndpointServicePlans";
+
+export interface LicenseDefinition {
+  readonly feature: LicenseFeature;
+  readonly flagKey: LicenseFlagKey;
+  readonly plansKey: LicensePlansKey;
+  readonly label: string;
+  readonly logStyle: "symbol-error" | "symbol-warning" | "found";
+  readonly matchUnit: "plans" | "matches";
+  readonly servicePlans: readonly string[];
+  readonly skuPartNumbers?: readonly string[];
+  readonly missingWarning?: string;
+}
+
 export interface LicenseCheckResult {
   hasIntuneLicense: boolean;
   hasConditionalAccessLicense: boolean;

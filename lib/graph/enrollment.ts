@@ -170,7 +170,7 @@ async function autopilotProfileExists(
 }
 
 function cleanAutopilotProfile(profile: AutopilotDeploymentProfile): Record<string, unknown> {
-  const cleaned = structuredClone(profile) as unknown as Record<string, unknown>;
+  const cleaned: Record<string, unknown> = { ...structuredClone(profile) };
 
   delete cleaned.id;
   cleaned.description = addEnrollmentHydrationMarker(profile.description);
@@ -331,7 +331,7 @@ async function depEnrollmentProfileExists(
 }
 
 function cleanDepEnrollmentProfile(profile: DepEnrollmentProfile): Record<string, unknown> {
-  const cleaned = structuredClone(profile) as unknown as Record<string, unknown>;
+  const cleaned: Record<string, unknown> = { ...structuredClone(profile) };
   delete cleaned.id;
   delete cleaned.tokenId;
   cleaned.description = addEnrollmentHydrationMarker(profile.description);

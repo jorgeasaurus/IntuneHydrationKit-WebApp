@@ -133,14 +133,20 @@ export function getCreateName(body: unknown): { key: "name" | "displayName"; val
   return undefined;
 }
 
+type ErrorWithGraphMetadata = Error & {
+  status?: unknown;
+  code?: unknown;
+  retryAfterMs?: unknown;
+};
+
 /**
  * Copy of an error with a note added to the message. Status and code stay the same.
  */
 export function addErrorNote(error: unknown, note: string): Error {
-  const base = error instanceof Error ? error : new Error(String(error));
-  const result = new Error(`${base.message} (${note})`) as Error & Record<string, unknown>;
-  for (const key of ["status", "code", "retryAfterMs"]) {
-    const value = (base as unknown as Record<string, unknown>)[key];
+  const base: ErrorWithGraphMetadata = error instanceof Error ? error : new Error(String(error));
+  const result: ErrorWithGraphMetadata = new Error(`${base.message} (${note})`);
+  for (const key of ["status", "code", "retryAfterMs"] as const) {
+    const value = base[key];
     if (value !== undefined) result[key] = value;
   }
   return result;
@@ -246,7 +252,7 @@ export class GraphClient {
   private extraScopesForUrl(url: string): readonly string[] | undefined {
     const base = `${this.baseUrl}/`;
     if (!url.startsWith(base)) return undefined;
-    const pathname = url.slice(base.length).split(/[?#]/, 1)[0];
+    const pathname = url.slice(base.length).split(/[?#]/, 1)[0] ?? "";
     if (/^(?:v1\.0|beta)\/deviceManagement\/cloudCertificationAuthority(?:\/|$)/i.test(pathname)) {
       return CLOUD_PKI_GRAPH_SCOPES;
     }
@@ -645,7 +651,7 @@ export class GraphClient {
    * Read an object after a delete with an unknown outcome. True only for a not-found response.
    */
   private async isGone(endpoint: string, version: "v1.0" | "beta"): Promise<boolean> {
-    if ((await this.wait(VERIFY_READ_DELAYS_MS[0])) === "cancelled") throw new RunCancelledError();
+    if ((await this.wait(VERIFY_READ_DELAYS_MS[0] ?? 0)) === "cancelled") throw new RunCancelledError();
     try {
       await this.get(endpoint, version);
       return false;

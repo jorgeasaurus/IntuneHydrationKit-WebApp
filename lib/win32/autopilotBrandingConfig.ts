@@ -288,9 +288,16 @@ export function buildAutopilotBrandingConfiguration(baseConfigurationText: strin
   const enabledTasks = new Set<string>(choices.enabledTasks);
 
   for (const name of TASK_NAMES) {
-    output.Tasks[name].Enabled = enabledTasks.has(name);
+    const task = output.Tasks[name];
+    if (!task) {
+      throw new Error(`The Autopilot Branding base configuration is missing required task ${name}.`);
+    }
+    task.Enabled = enabledTasks.has(name);
   }
   const removeTask = output.Tasks[REMOVE_APPS_TASK];
+  if (!removeTask) {
+    throw new Error(`The Autopilot Branding base configuration is missing required task ${REMOVE_APPS_TASK}.`);
+  }
   removeTask.Parameters = { ...removeTask.Parameters, AppNames: [...choices.removedApps] };
   removeTask.Enabled = choices.removedApps.length > 0;
 
@@ -304,8 +311,7 @@ export function buildAutopilotBrandingConfiguration(baseConfigurationText: strin
 
 /** The ten controlled tasks in the order of the configuration file. */
 const CONFIGURATION_ORDER: readonly string[] = [
-  TASK_NAMES[0],
-  TASK_NAMES[1],
+  ...TASK_NAMES.slice(0, 2),
   REMOVE_APPS_TASK,
   ...TASK_NAMES.slice(2),
 ];

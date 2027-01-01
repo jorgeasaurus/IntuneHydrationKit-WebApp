@@ -15,7 +15,11 @@ export interface BaselineChangeItem {
 
 function policyVersion(name: string): { family: string; version: number[] } | undefined {
   const match = name.match(/^(.*) - v(\d+(?:\.\d+)*)$/i);
-  return match ? { family: normalizeName(match[1]), version: match[2].split(".").map(Number) } : undefined;
+  const family = match?.[1];
+  const versionText = match?.[2];
+  return family !== undefined && versionText !== undefined
+    ? { family: normalizeName(family), version: versionText.split(".").map(Number) }
+    : undefined;
 }
 
 function isOlderVersion(name: string, target: string): boolean {

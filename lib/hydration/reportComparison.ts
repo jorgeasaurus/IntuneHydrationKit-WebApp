@@ -83,8 +83,11 @@ function canonicalCategory(value: string): string {
   }
   // Import-IntuneBaseline -TemplateSetName MaintenanceWindows: "MaintenanceWindows/WINDOWS/IntuneManagement".
   if (/^MaintenanceWindows\/.+/i.test(value)) return TASK_CATEGORY_LABELS.maintenanceWindows;
-  if (Object.hasOwn(POWERSHELL_CATEGORY_KEYS, value)) {
-    return TASK_CATEGORY_LABELS[POWERSHELL_CATEGORY_KEYS[value]];
+  const mappedCategory = Object.hasOwn(POWERSHELL_CATEGORY_KEYS, value)
+    ? POWERSHELL_CATEGORY_KEYS[value]
+    : undefined;
+  if (mappedCategory) {
+    return TASK_CATEGORY_LABELS[mappedCategory];
   }
   // MobileApp, WinGetRemediation, and Unknown have no matching web task category.
   return Object.hasOwn(TASK_CATEGORY_LABELS, value)
@@ -117,7 +120,7 @@ function outcomeLabel(value: string, report: Pick<ComparisonReport, "operation" 
 
 function readField(text: string, label: string): string | null {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.match(new RegExp(`^\\*\\*${escaped}(?::\\*\\*|\\*\\*:)\\s*(.+)$`, "mi"))?.[1].trim() ?? null;
+  return text.match(new RegExp(`^\\*\\*${escaped}(?::\\*\\*|\\*\\*:)\\s*(.+)$`, "mi"))?.[1]?.trim() ?? null;
 }
 
 function knownMetadata(value: string | null): string | null {
@@ -125,11 +128,11 @@ function knownMetadata(value: string | null): string | null {
 }
 
 function markdownMetadata(text: string, powerShell: boolean): Omit<ComparisonReport, "tasks"> {
+  const operationValue = readField(text, "Operation")?.toLowerCase() ?? null;
   return {
     format: powerShell ? "PowerShell Markdown" : "Web Markdown",
     tenant: readField(text, powerShell ? "Tenant" : "Tenant ID"),
-    operation: ["create", "delete"].includes(readField(text, "Operation")?.toLowerCase() ?? "")
-      ? readField(text, "Operation")!.toLowerCase() : null,
+    operation: operationValue === "create" || operationValue === "delete" ? operationValue : null,
     execution: executionMode(readField(text, powerShell ? "Mode" : "Execution")),
     started: readField(text, "Started") ?? readField(text, "Date"),
     baselineSourceSha: knownMetadata(readField(text, "Baseline Source SHA")),
@@ -145,7 +148,8 @@ function parsePowerShell(text: string): ComparisonReport {
   for (const line of section.split(/\r?\n/)) {
     if (!line.startsWith("|")) continue;
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim().replace(/\\\|/g, "|"));
-    if (cells[0] === "Timestamp" || /^-+$/.test(cells[0])) continue;
+    const firstCell = cells[0] ?? "";
+    if (firstCell === "Timestamp" || /^-+$/.test(firstCell)) continue;
     if (cells.length !== 6 || !cells[1] || !cells[2] || !cells[3]) throw new Error("PowerShell report has an invalid operation row.");
     tasks.push({ category: canonicalCategory(cells[1]), name: cells[2], outcome: outcomeLabel(cells[3], metadata, cells[5]) });
   }
@@ -166,9 +170,18 @@ function parseWebMarkdown(text: string): ComparisonReport {
   for (const line of section.split(/\r?\n/)) {
     if (line.startsWith("### ")) category = line.slice(4).trim();
     const taskMatch = line.match(/^([\u2713\u2717\u2297\u25cb\u23f3])\s+(.+)$/);
-    if (taskMatch) tasks.push({ name: taskMatch[2], category: canonicalCategory(category), outcome: outcomeLabel(ICON_OUTCOMES[taskMatch[1]], metadata) });
+    const icon = taskMatch?.[1];
+    const taskName = taskMatch?.[2];
+    if (icon && taskName) {
+      tasks.push({
+        name: taskName,
+        category: canonicalCategory(category),
+        outcome: outcomeLabel(ICON_OUTCOMES[icon] ?? "", metadata),
+      });
+    }
     const outcome = line.match(/^\s+- Outcome: (.+)$/)?.[1];
-    if (outcome && tasks.length) tasks[tasks.length - 1].outcome = outcomeLabel(outcome, metadata);
+    const lastTask = tasks[tasks.length - 1];
+    if (outcome && lastTask) lastTask.outcome = outcomeLabel(outcome, metadata);
   }
   const total = text.match(/^- \*\*Total Tasks\*\*: (\d+)/m)?.[1];
   checkTaskCount(tasks, total);
@@ -235,18 +248,21 @@ function indexTasks(tasks: ComparisonTask[]): Map<string, { task: ComparisonTask
   return result;
 }
 
+function isKnownTimestamp(time: string | null): time is string {
+  return Boolean(time && /(?:UTC|Z|[+-]\d{2}:\d{2})$/i.test(time) && Number.isFinite(Date.parse(time)));
+}
+
 function comparisonWarnings(first: ComparisonReport, second: ComparisonReport): string[] {
   const warnings: string[] = [];
   for (const [key, label] of [["tenant", "Tenant"], ["operation", "Operation"], ["execution", "Execution mode"], ["baselineSourceSha", "Baseline source SHA"]] as const) {
     if (!first[key] || !second[key]) warnings.push(`${label} is unknown in one or both reports.`);
     else if (first[key]?.toLowerCase() !== second[key]?.toLowerCase()) warnings.push(`${label} differs between reports.`);
   }
-  const timestamps = [first.started, second.started];
-  const knownTimes = timestamps.every(time => time && /(?:UTC|Z|[+-]\d{2}:\d{2})$/i.test(time) && Number.isFinite(Date.parse(time)));
-  if (!knownTimes) warnings.push("Start time or time zone is unknown. Run order cannot be confirmed.");
-  else {
+  if (!isKnownTimestamp(first.started) || !isKnownTimestamp(second.started)) {
+    warnings.push("Start time or time zone is unknown. Run order cannot be confirmed.");
+  } else {
     const precision = first.format === "Web JSON" && second.format === "Web JSON" ? 1 : 1000;
-    if (Math.floor(Date.parse(first.started!) / precision) !== Math.floor(Date.parse(second.started!) / precision)) {
+    if (Math.floor(Date.parse(first.started) / precision) !== Math.floor(Date.parse(second.started) / precision)) {
       warnings.push("Reports have different start times. Tenant state can change between runs.");
     }
   }
@@ -262,8 +278,9 @@ export function compareReports(first: ComparisonReport, second: ComparisonReport
   for (const key of new Set([...left.keys(), ...right.keys()])) {
     const a = left.get(key);
     const b = right.get(key);
-    if (JSON.stringify(a?.outcomes) === JSON.stringify(b?.outcomes)) continue;
-    const task = (a ?? b)!.task;
+    const entry = a ?? b;
+    if (!entry || JSON.stringify(a?.outcomes) === JSON.stringify(b?.outcomes)) continue;
+    const { task } = entry;
     differences.push({ key, name: task.name, category: task.category, first: a?.outcomes ?? [], second: b?.outcomes ?? [] });
   }
   const warnings = comparisonWarnings(first, second);

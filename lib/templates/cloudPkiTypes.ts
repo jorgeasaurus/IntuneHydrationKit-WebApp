@@ -70,7 +70,7 @@ export function isCloudPkiCaKind(kind: CloudPkiTemplateKind | undefined): boolea
 /** Folder name immediately below Certificates/ (for example "CloudPKI", "Windows", "macOS", "iOS", "Android"). */
 export function getCloudPkiFolder(filePath: string): string {
   const parts = filePath.replace(/\\/g, "/").split("/");
-  return parts.length >= 2 ? parts[parts.length - 2] : "";
+  return parts.length >= 2 ? (parts[parts.length - 2] ?? "") : "";
 }
 
 /** Base file name without extension (for example "Cloud-PKI-Root-CA"). */

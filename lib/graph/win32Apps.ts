@@ -1,4 +1,4 @@
-import { GraphClient, isNotFoundError } from "./client";
+import { GraphClient, isNotFoundError, type FoundObject } from "./client";
 import {
   addHydrationMarker,
   HYDRATION_MARKER,
@@ -505,6 +505,16 @@ export function getWin32AppAttempts(error: unknown): number | null {
   return Array.isArray(attempts) ? attempts.length : null;
 }
 
+function toWin32AppCandidate(found: FoundObject): Win32LobApp | null {
+  if (typeof found.displayName !== "string") return null;
+  return {
+    id: found.id,
+    displayName: found.displayName,
+    description: typeof found.description === "string" ? found.description : undefined,
+    notes: typeof found.notes === "string" ? found.notes : undefined,
+  };
+}
+
 /** One app: create it, upload and commit the package, and publish the content version. Deletes the app on failure. */
 async function createWin32AppOnce(
   client: GraphClient,
@@ -518,8 +528,11 @@ async function createWin32AppOnce(
     APPS_ENDPOINT,
     buildWin32LobAppPayload(template, template.packageFileName, detectionScript, iconBase64),
     "beta",
-    (found) =>
-      !isStrictPrefix() || matchWin32Apps([found as unknown as Win32LobApp], template.displayName).owned.length > 0
+    (found) => {
+      if (!isStrictPrefix()) return true;
+      const candidate = toWin32AppCandidate(found);
+      return candidate !== null && matchWin32Apps([candidate], template.displayName).owned.length > 0;
+    }
   );
   try {
     const contentEndpoint = `${APPS_ENDPOINT}/${app.id}/microsoft.graph.win32LobApp/contentVersions`;

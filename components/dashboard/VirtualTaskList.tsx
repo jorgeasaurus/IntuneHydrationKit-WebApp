@@ -60,13 +60,16 @@ export function VirtualTaskList({
   const visibleRows: React.JSX.Element[] = [];
   for (let index = start; index < end; index += 1) {
     const task = tasks[index];
+    if (!task) continue;
+    const top = offsets[index] ?? 0;
+    const nextTop = offsets[index + 1] ?? top;
     visibleRows.push(
       <li
         key={task.id}
         aria-posinset={index + 1}
         aria-setsize={tasks.length}
         className="absolute inset-x-0 pb-2"
-        style={{ top: offsets[index], height: offsets[index + 1] - offsets[index] }}
+        style={{ top, height: nextTop - top }}
       >
         <TaskRow task={task} fixedHeight portalLink={portalLinks?.get(task.id)} />
       </li>,

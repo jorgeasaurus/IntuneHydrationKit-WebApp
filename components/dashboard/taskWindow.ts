@@ -19,7 +19,7 @@ export function buildRowOffsets(heights: readonly number[]): number[] {
   const offsets = new Array<number>(heights.length + 1);
   offsets[0] = 0;
   for (let i = 0; i < heights.length; i += 1) {
-    offsets[i + 1] = offsets[i] + heights[i];
+    offsets[i + 1] = (offsets[i] ?? 0) + (heights[i] ?? 0);
   }
   return offsets;
 }
@@ -31,7 +31,7 @@ function findRowAt(offsets: readonly number[], y: number): number {
   let high = rowCount - 1;
   while (low < high) {
     const mid = (low + high + 1) >> 1;
-    if (offsets[mid] <= y) low = mid;
+    if ((offsets[mid] ?? 0) <= y) low = mid;
     else high = mid - 1;
   }
   return Math.max(0, low);
@@ -50,7 +50,8 @@ export function getRowWindow(
   const rowCount = offsets.length - 1;
   if (rowCount <= 0) return { start: 0, end: 0 };
 
-  const top = Math.max(0, Math.min(scrollTop, offsets[rowCount] - viewportHeight));
+  const totalHeight = offsets[rowCount] ?? 0;
+  const top = Math.max(0, Math.min(scrollTop, totalHeight - viewportHeight));
   const first = findRowAt(offsets, top);
   const last = findRowAt(offsets, top + viewportHeight);
 

@@ -149,14 +149,15 @@ export async function executeEnrollmentTask(
   if (mode === "create") {
     if (isDepEnrollmentProfile(template)) {
       const tokens = await resolveDepTokens(context);
-      if (tokens.length === 0) return skipMissingDepToken(task, context);
+      const primaryToken = tokens[0];
+      if (!primaryToken) return skipMissingDepToken(task, context);
       if (await enrollmentProfileExists(client, template, tokens)) {
         return { task, success: true, skipped: true, skipKind: "noOp", error: "Already exists" };
       }
       if (isPreview) {
         return { task, success: true, skipped: false };
       }
-      const created = await createEnrollmentProfile(client, template, tokens[0].id);
+      const created = await createEnrollmentProfile(client, template, primaryToken.id);
       return { task, success: true, skipped: false, createdId: created.id };
     }
 

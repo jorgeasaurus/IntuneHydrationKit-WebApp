@@ -303,22 +303,24 @@ export function createSummary(
   // Group by category
   const categoryBreakdown: HydrationSummary["categoryBreakdown"] = {};
   for (const task of tasks) {
-    if (!categoryBreakdown[task.category]) {
-      categoryBreakdown[task.category] = {
+    let bucket = categoryBreakdown[task.category];
+    if (!bucket) {
+      bucket = {
         total: 0,
         success: 0,
         skipped: 0,
         failed: 0,
       };
+      categoryBreakdown[task.category] = bucket;
     }
 
-    categoryBreakdown[task.category].total++;
+    bucket.total++;
     if (task.status === "success") {
-      categoryBreakdown[task.category].success++;
+      bucket.success++;
     } else if (task.status === "skipped") {
-      categoryBreakdown[task.category].skipped++;
+      bucket.skipped++;
     } else if (task.status === "failed") {
-      categoryBreakdown[task.category].failed++;
+      bucket.failed++;
     }
   }
 

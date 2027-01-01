@@ -105,7 +105,7 @@ type BatchPrepareResult =
 /**
  * Endpoint mapping for each task category
  */
-const CATEGORY_ENDPOINTS: Record<string, string> = {
+const CATEGORY_ENDPOINTS = {
   groups: "/groups",
   filters: "/deviceManagement/assignmentFilters",
   compliance: "/deviceManagement/deviceCompliancePolicies",
@@ -116,7 +116,7 @@ const CATEGORY_ENDPOINTS: Record<string, string> = {
   securityIntent: "/deviceManagement/intents",
   driverUpdate: "/deviceManagement/windowsDriverUpdateProfiles",
   v2Compliance: "/deviceManagement/compliancePolicies",
-};
+} as const;
 
 
 /**
@@ -600,12 +600,11 @@ export async function executeTasksInBatches(
   let categoryProcessed = 0;
   let categoryTotal = 0;
 
-  for (let i = 0; i < tasks.length; i++) {
+  for (const [i, task] of tasks.entries()) {
     if ((await waitWhilePaused(context)) === "cancelled") {
       markPendingTasksCancelled(tasks, results, context);
       return results;
     }
-    const task = tasks[i];
 
     // Emit progress when entering a new category
     if (task.category !== currentCategory) {
@@ -1160,8 +1159,7 @@ async function resolveUnknownCreateOutcomes(
 
   const resend: PreparedBatchTask[] = [];
   const groups = [...byEndpoint.entries()];
-  for (let index = 0; index < groups.length; index++) {
-    const [endpoint, group] = groups[index];
+  for (const [index, [endpoint, group]] of groups.entries()) {
     emitStatus(context, `Checking the tenant for ${group.length} items with an unknown create result...`, "warning", "create");
     let found: Array<FoundObject | undefined> | undefined;
     try {
@@ -1223,37 +1221,63 @@ function isThrottleErrorMessage(message: string): boolean {
   return lower.includes("429") || lower.includes("toomanyrequests") || lower.includes("throttl");
 }
 
-/**
- * Update context caches after successful creation.
- * The cache is chosen from the endpoint that created the object.
- */
-function updateCacheAfterCreate(
-  { task, request }: PreparedBatchTask,
-  response: BatchResponse,
-  context: ExecutionContext
+function pickStringArray(primary: unknown, fallback: unknown): string[] {
+  const raw = primary ?? fallback;
+  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+}
+
+function toCachedDeviceGroup(
+  id: string,
+  displayName: string,
+  description: string,
+  created: Record<string, unknown> | undefined,
+  sent: Record<string, unknown>,
+): DeviceGroup {
+  const source = { ...sent, ...created };
+  const group: DeviceGroup = {
+    "@odata.type": "#microsoft.graph.group",
+    id,
+    displayName,
+    description,
+    groupTypes: pickStringArray(created?.groupTypes, sent.groupTypes),
+    mailEnabled: Boolean(source.mailEnabled),
+    mailNickname: typeof source.mailNickname === "string" ? source.mailNickname : "",
+    securityEnabled: source.securityEnabled === undefined ? true : Boolean(source.securityEnabled),
+  };
+  if (typeof source.membershipRule === "string") {
+    group.membershipRule = source.membershipRule;
+  }
+  if (source.membershipRuleProcessingState === "On" || source.membershipRuleProcessingState === "Paused") {
+    group.membershipRuleProcessingState = source.membershipRuleProcessingState;
+  }
+  return group;
+}
+
+function toCachedDeviceFilter(
+  id: string,
+  displayName: string,
+  description: string,
+  created: Record<string, unknown> | undefined,
+  sent: Record<string, unknown>,
+): DeviceFilter {
+  const source = { ...sent, ...created };
+  return {
+    "@odata.type": "#microsoft.graph.deviceAndAppManagementAssignmentFilter",
+    id,
+    displayName,
+    description,
+    platform: (source.platform ?? "windows10AndLater") as DeviceFilter["platform"],
+    rule: typeof source.rule === "string" ? source.rule : "",
+  };
+}
+
+function updateEndpointCacheAfterCreate(
+  url: string,
+  context: ExecutionContext,
+  entry: { id: string; name?: string; displayName?: string; description?: string },
 ): void {
-  const created = response.body as Record<string, unknown> | undefined;
-  const sent = (request.body ?? {}) as Record<string, unknown>;
-  const id = created?.id as string | undefined;
-  if (!id) return;
-  const name = (created?.name ?? sent.name ?? created?.displayName ?? sent.displayName) as string | undefined;
-  const displayName = (created?.displayName ?? sent.displayName ?? name) as string | undefined;
-  const description = (created?.description ?? sent.description) as string | undefined;
-
-  if (task.category === "groups") {
-    context.cachedIntuneGroups?.push(created as unknown as DeviceGroup);
-    return;
-  }
-  if (task.category === "filters") {
-    context.cachedFilters?.push(created as unknown as DeviceFilter);
-    return;
-  }
-  if (task.category === "conditionalAccess") {
-    context.cachedConditionalAccessPolicies?.push({ id, displayName });
-    return;
-  }
-
-  switch (request.url) {
+  const { id, name, displayName, description } = entry;
+  switch (url) {
     case CATEGORY_ENDPOINTS.compliance:
       context.cachedCompliancePolicies?.push({ id, displayName, description });
       break;
@@ -1276,6 +1300,43 @@ function updateCacheAfterCreate(
       context.cachedSecurityIntents?.push({ id, displayName, description });
       break;
   }
+}
+
+/**
+ * Update context caches after successful creation.
+ * The cache is chosen from the endpoint that created the object.
+ */
+function updateCacheAfterCreate(
+  { task, request }: PreparedBatchTask,
+  response: BatchResponse,
+  context: ExecutionContext
+): void {
+  const created = response.body as Record<string, unknown> | undefined;
+  const sent = (request.body ?? {}) as Record<string, unknown>;
+  const id = created?.id as string | undefined;
+  if (!id) return;
+  const name = (created?.name ?? sent.name ?? created?.displayName ?? sent.displayName) as string | undefined;
+  const displayName = (created?.displayName ?? sent.displayName ?? name) as string | undefined;
+  const description = (created?.description ?? sent.description) as string | undefined;
+
+  if (task.category === "groups") {
+    context.cachedIntuneGroups?.push(
+      toCachedDeviceGroup(id, displayName ?? task.itemName, description ?? "", created, sent)
+    );
+    return;
+  }
+  if (task.category === "filters") {
+    context.cachedFilters?.push(
+      toCachedDeviceFilter(id, displayName ?? task.itemName, description ?? "", created, sent)
+    );
+    return;
+  }
+  if (task.category === "conditionalAccess") {
+    context.cachedConditionalAccessPolicies?.push({ id, displayName });
+    return;
+  }
+
+  updateEndpointCacheAfterCreate(request.url, context, { id, name, displayName, description });
 }
 
 const CATEGORY_EXECUTION_CAPABILITIES: Partial<
