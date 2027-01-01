@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.6.158] - 2027-01-01
+
+### Changed
+
+- Category Learn more links open the README on `main`. Individual template links open the in-app template page, which shows the full original description and the assignment, prerequisite, and license notes that the short catalog text leaves out.
+
+- Documentation in the README, landing page, environment example, and architecture notes matches the current catalog counts, Cloud PKI permissions, licenses, and Node and environment requirements (#260).
+
+## [2.6.157] - 2027-01-01
+
+### Fixed
+
+- Sign-in restores the browser `window.open` function before MSAL opens the Microsoft popup, so a replaced `window.open` cannot fail every sign-in with `open is not a function`.
+
+### Changed
+
+- Catalog and wizard category descriptions are one short sentence. Longer assignment notes, license requirements, and setup details are on the linked README or Microsoft Learn page.
+
 ## [2.6.156] - 2027-01-01
 
 ### Changed

@@ -9,7 +9,9 @@ import {
   isMdeSecurityBaseline,
   isOibPolicyOverlappingMdeBaseline,
   MDE_BASELINE_ASSIGNMENT_WARNING,
+  MDE_BASELINE_HELP_URL,
   MDE_BASELINE_OVERLAPPING_OIB_PATHS,
+  ESP_HELP_URL,
 } from "@/templates/assignmentHelp";
 
 const MDE_BASELINE_PATH = path.join(
@@ -117,6 +119,12 @@ describe("assignment help", () => {
       "./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage"
     );
     expect(ESP_USERLESS_DEVICE_NOTE).not.toContain("SkipUserStatusPage set to 1");
+    expect(MDE_BASELINE_HELP_URL).toBe(
+      "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#microsoft-security-baselines"
+    );
+    expect(ESP_HELP_URL).toBe(
+      "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#enrollment-status-page"
+    );
   });
 
   it("lists every OpenIntuneBaseline template whose setting definition IDs overlap the MDE baseline", () => {

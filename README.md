@@ -40,13 +40,35 @@ The web app gives administrators a guided browser interface for the workflow in 
 | --- | --- | --- |
 | Use the four-stage wizard to sign in to a tenant and start an operation. | Ownership markers, assignment checks, and disabled Conditional Access policies protect delete operations. | Preview mode, live status, execution logs, and downloadable reports show what changed. |
 | **Deployment checks** | **Local template catalog** | **Execution control** |
-| The app checks for existing objects and caches tenant data. These actions reduce unnecessary work. | The catalog loads import-ready payloads from the bundled IntuneTemplates and CIS baseline manifests. It does not use the GitHub API at runtime. | The sequential queue limits Graph throttling. You can pause, resume, or cancel a run. |
+| The app checks for existing objects and caches tenant data. These actions reduce unnecessary work. | The catalog loads import-ready payloads from the bundled IntuneTemplates and CIS baseline manifests. It does not use the GitHub API at runtime. The current catalog has 1,045 objects. | Create runs batch Graph writes where the category supports it, and fall back to a sequential queue with a 2-second delay. You can pause, resume, or cancel a run. |
 
 ### Configuration types
 
+The bundled catalog has 1,045 objects:
+
+| Category | Count |
+| --- | ---: |
+| Entra groups | 67 |
+| Device filters | 44 |
+| Compliance policies | 11 |
+| App protection policies | 8 |
+| Win32 apps | 20 |
+| Conditional Access policies | 22 |
+| Enrollment profiles | 6 |
+| Compliance notification templates | 3 |
+| OpenIntuneBaseline policies | 110 |
+| CIS Intune baselines | 724 |
+| Apple software updates | 4 |
+| Windows remediations | 2 |
+| Microsoft security baselines | 2 |
+| Endpoint Privilege Management policies | 2 |
+| Windows maintenance windows | 2 |
+| Windows feature and quality updates | 4 |
+| Cloud PKI CAs and SCEP profiles | 14 |
+
 | Identity and targeting | Device management | Security and applications |
 | --- | --- | --- |
-| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, Windows feature and quality updates, and Cloud PKI CAs and SCEP certificate profiles | Security baselines, Conditional Access, Endpoint Privilege Management, app protection, mobile apps, and Win32 apps |
+| Entra groups and device filters | Compliance policies, enrollment profiles, notifications, Apple software updates, Windows remediations, Windows maintenance windows, Windows feature and quality updates, and Cloud PKI CAs and SCEP certificate profiles | OpenIntuneBaseline, CIS baselines, Microsoft security baselines, Conditional Access, Endpoint Privilege Management, app protection, and Win32 apps |
 
 #### Attaching compliance notification templates
 
@@ -62,6 +84,10 @@ To attach them to the scheduled actions of a compliance policy in the Microsoft 
 #### Apple ADE enrollment profiles
 
 The Enrollment category has 6 templates: the four Windows Autopilot, ESP, and Device Preparation profiles, plus `[IHD] iOS and iPadOS ADE Enrollment Profile` and `[IHD] macOS ADE Enrollment Profile`. The Apple profiles are created in `beta/deviceManagement/depOnboardingSettings/{id}/enrollmentProfiles`. The app reads the Apple Business Manager enrollment token (`depOnboardingSettings`) once per run and never stores the token. When the tenant has no token, every ADE profile is skipped with `No DEP token configured` and nothing is written. Preview mode uses the same lookup and writes nothing. These profiles need Intune Plan 1 and an Apple Business Manager enrollment token.
+
+#### Enrollment Status Page
+
+For userless devices (bulk provisioning package or shared devices) the default ESP blocks required Win32 apps because the device stays in the AccountSetup phase. Exclude those devices from the default ESP assignment, or deploy a custom OMA-URI profile setting `./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage` to Boolean true. See [Windows Autopilot Enrollment Status Page](https://learn.microsoft.com/en-us/intune/device-enrollment/windows/setup-status-page).
 
 #### Custom compliance policies
 
@@ -116,7 +142,17 @@ The app imports two Windows feature update policies: `[IHD] Windows 11 25H2 Feat
 
 The app also imports two Windows quality update policies: `[IHD] Windows Quality Updates - Standard` (hotpatch off: monthly and out-of-band updates install with a restart) and `[IHD] Windows Quality Updates - Hotpatch` (hotpatch on: eligible devices install monthly security updates without a restart, and take a baseline update with a restart each quarter). Both approve security updates right away and non-security updates after 7 days. The app creates them unassigned under **Devices > Windows > Windows updates > Quality updates** (see [Configure hotpatch updates](https://learn.microsoft.com/en-us/intune/device-updates/windows/configure-hotpatch)). Hotpatch needs Windows 11 Enterprise 24H2 or later, virtualization-based security (VBS) running, and on Arm64 devices CHPE turned off; devices that do not qualify get the standard cumulative update.
 
-Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5 (including Microsoft 365 E3/E5 and F3), Windows Education A3/A5, Windows VDA E3/E5, or Microsoft 365 Business Premium. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
+Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5/F3 (including Microsoft 365 E3/E5/F3), Windows Education A3/A5, Windows VDA E3/E5, Microsoft 365 Business Premium, or Windows 365 Enterprise. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
+
+#### Apple software updates
+
+The Apple Software Updates category has 4 declarative device management (DDM) templates: Enforce Latest Version and Enforce Targeted Version for iOS/iPadOS (17.0 or later) and macOS (14.0 or later). Enforce Latest Version installs the latest release 7 days after Apple releases it, at 02:00 device local time. Enforce Targeted Version requires a Target OS Version (for example 26.2) and a Target Date Time in device local time (yyyy-MM-ddTHH:mm:ss) before import; do not assign it alongside Enforce Latest Version. These templates replace the retired Apple MDM software update policies.
+
+#### Win32 apps and WinGet bootstrap
+
+The Win32 Apps category has 20 templates: four starter WinGet apps (7-Zip, Google Chrome, Mozilla Firefox, and Visual Studio Code) with prebuilt packages, Autopilot Branding (Cleanup), and 15 opt-in WinGet catalog apps. The wizard does not select the opt-in apps by default. Ten further WinGet catalog entries are listed as not offered because the newest catalog version has no machine-scope x64 installer: Claude Code, Claude, Greenshot, Microsoft Teams, Notion, PsTools Suite, Slack, Windows App, Windows Terminal, and WinSCP.
+
+WinGet apps install with `--scope machine` on x64. When a WinGet install or uninstall script runs as SYSTEM and WinGet is missing, the script bootstraps App Installer. On ARM64 it prefers the ARM64 App Installer package and can fall back to the x64 package. SYSTEM serializes bootstrap with an exclusive Program Files lock file (`WinGetBootstrap.lock`), refuses a bootstrap path that a standard user can write or own, and uses a downloaded VC++ runtime or App Installer file only when it has a valid signature from Microsoft Corporation.
 
 #### Cloud PKI CAs and SCEP certificate profiles
 
@@ -127,7 +163,7 @@ The Cloud PKI Certificates category (`cloudPki`) has 14 templates (see [Microsof
 
 Templates hold no certificates, private keys, or secrets. At runtime, objects are created in dependency order: root CA, issuing CA, trusted certificate profiles (public X.509 certificate read from each CA's `certificateDownloadUrl`), and SCEP profiles (issuing CA `scepServerUrl` keeping `{{CloudPKIFQDN}}` and `rootCertificate@odata.bind` pointing to the platform's trusted root profile).
 
-Cloud PKI creates require the Microsoft Cloud PKI license (`CLOUD_PKI` service plan, included in the Cloud PKI add-on and Microsoft 365 E5). The license check fails closed: when the license is missing or cannot be verified, all 14 templates are skipped with a clear reason and nothing is written. Only CAs carrying the hydration marker and prefixed name are reused; paused or revoked kit CAs stop dependents immediately without polling.
+Cloud PKI creates require the Microsoft Cloud PKI license (`CLOUD_PKI` service plan, included in the Cloud PKI add-on, Microsoft Intune Suite, and Microsoft 365 E5). The license check fails closed: when the license is missing or cannot be verified, all 14 templates are skipped with a clear reason and nothing is written. Only CAs carrying the hydration marker and prefixed name are reused; paused or revoked kit CAs stop dependents immediately without polling.
 
 Delete mode removes SCEP profiles first, then trusted certificate profiles, then issuing CA, then root CA. If any SCEP or trusted profile cannot be removed (for example, due to active assignments), downstream deletes stop. The app never pauses or revokes a CA: an active or paused issuing CA is skipped with manual revocation steps in **Tenant administration > Cloud PKI**, and a root CA is deleted only after no issuing CA remains anchored to it. Selecting only platform profiles for delete leaves the shared CAs in place.
 
@@ -137,16 +173,16 @@ The web app supports the Global (commercial) cloud only. For sovereign clouds, s
 
 | Layer | Technology |
 | --- | --- |
-| Application | Next.js 15 App Router and TypeScript strict mode |
-| Authentication | MSAL React with delegated Microsoft Graph access |
+| Application | Next.js 15.5 App Router, React 18.3, and TypeScript strict mode |
+| Authentication | `@azure/msal-browser` 5.29 and `@azure/msal-react` 5.8 with delegated Microsoft Graph access |
 | Interface | shadcn/ui, Radix UI, Tailwind CSS, and Lucide React |
 | State | React Context and local React state |
 | Feedback | Sonner notifications and live task status |
 
 ## Prerequisites
 
-- Node.js 18.17 or later
-- npm 9.0 or later
+- Node.js 24.x (`package.json` `engines` and `.nvmrc`)
+- npm that ships with Node.js 24
 - Microsoft Entra ID (Azure AD) tenant
 - Entra ID app registration with required permissions
 
@@ -206,7 +242,10 @@ Edit `.env.local` with your values:
 NEXT_PUBLIC_MSAL_CLIENT_ID=your-client-id-here
 NEXT_PUBLIC_MSAL_AUTHORITY=https://login.microsoftonline.com/common
 NEXT_PUBLIC_MSAL_REDIRECT_URI=http://localhost:3000
+NEXT_PUBLIC_SITE_URL=https://www.intunehydrationkit.com
 ```
+
+`NEXT_PUBLIC_MSAL_CLIENT_ID` is required. The app uses the browser origin for MSAL redirects and falls back to `NEXT_PUBLIC_MSAL_REDIRECT_URI` only when no origin is known. `NEXT_PUBLIC_SITE_URL` is the canonical site URL for metadata, robots.txt, and the sitemap. `NEXT_PUBLIC_APP_VERSION` is injected at build time from `package.json`.
 
 ### 4. Set Up Entra ID App Registration
 
@@ -228,25 +267,22 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-## Recent updates
-
-### January 2026
-
-| Area | Update |
-| --- | --- |
-| Wizard | Reduced the workflow to four stages and moved template loading to the local catalog. |
-| App protection | Added 10 policies, PowerShell module parity, platform detection, and a 90% reduction in API requests. |
-| Execution | Added duplicate-run protection, pause and resume controls, cancellation, and cache versioning. |
-| Interface | Improved mobile layouts, dark mode, live task status, and application branding. |
-
 ## Available Scripts
 
 - `npm run dev` - Start development server
 - `npm run dev:turbo` - Start development server with Turbopack
-- `npm run build` - Build for production
+- `npm run build` - Build for production (`prebuild` regenerates the template catalog)
 - `npm run start` - Start production server
 - `npm run lint` - Run ESLint
 - `npm run type-check` - Run TypeScript type checking
+- `npm run test` - Start Vitest in watch mode
+- `npm run test:run` - Run unit tests once
+- `npm run test:coverage` - Run unit tests with coverage
+- `npm run test:e2e` - Run Playwright tests
+- `npm run generate:templates` - Generate the template catalog
+- `npm run sync:templates` - Sync templates from the PowerShell module
+- `npm run check:templates` - Check template parity with the PowerShell module
+- `npm run smoke` - Run the tenant smoke runner
 
 ## Project Structure
 
@@ -255,24 +291,32 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 │   ├── layout.tsx           # Root layout with providers
 │   ├── page.tsx             # Landing page
 │   ├── wizard/              # 4-step configuration wizard
-│   └── dashboard/           # Live execution, results, and reporting
+│   ├── dashboard/           # Live execution, results, and reporting
+│   ├── templates/           # Template catalog and detail pages
+│   ├── drift/               # Read-only tenant drift scan
+│   ├── history/             # Run history
+│   └── api/win32-upload/    # Win32 package upload relay
 ├── components/
 │   ├── ui/                  # shadcn/ui components
 │   ├── auth/                # Authentication components
 │   ├── wizard/              # Wizard step components
 │   ├── dashboard/           # Dashboard components (progress, task list, controls)
-│   └── providers/           # React providers
+│   ├── landing/             # Landing page content, counts, and FAQ
+│   └── templates/           # Template catalog components
 ├── lib/
 │   ├── auth/                # MSAL configuration
-│   ├── graph/               # Graph API client & operations
+│   ├── graph/               # Graph API client and operations
 │   ├── hydration/           # Task execution engine
 │   ├── templates/           # Template loader (local files)
+│   ├── win32/               # Win32 packaging and WinGet scripts
 │   └── utils/               # Utility functions
 ├── public/
-│   └── IntuneTemplates/     # Bundled Intune and OpenIntuneBaseline payloads
+│   ├── IntuneTemplates/     # Bundled Intune and OpenIntuneBaseline payloads
+│   ├── CISIntuneBaselines/  # Bundled CIS baseline payloads
+│   └── win32-apps/          # Prebuilt Win32 packages and starter scripts
 ├── types/                   # TypeScript type definitions
 ├── hooks/                   # Custom React hooks
-└── templates/               # Template metadata
+└── templates/               # Template metadata and generated catalog
 ```
 
 ## Wizard Workflow
@@ -298,7 +342,7 @@ The web app does not support sovereign clouds, such as US Government (GCC High, 
 
 1. **Create** - Deploy new configurations (skips existing objects)
 2. **Preview** - Show what would happen without making changes
-3. **Delete** - Remove configurations created by this tool (only deletes items with hydration marker)
+3. **Delete** - Remove configurations created by this tool after verifying hydration markers, assignments, and Conditional Access disabled state
 
 ## Security Considerations
 
@@ -316,14 +360,14 @@ The web app does not support sovereign clouds, such as US Government (GCC High, 
 - **No Network Dependency**: No GitHub API calls during template loading
 
 ### API Efficiency
-- **Pre-fetch Optimization**: App Protection operations reduced from 10 API calls to 1 (90% reduction)
+- **Pre-fetch Optimization**: App Protection existence checks read the iOS and Android policy lists once per run
 - **Smart Caching**: Policies cached in execution context and synchronized after create/delete
-- **Rate Limiting Protection**: 2-second delay between tasks + exponential backoff on 429 errors
+- **Rate Limiting Protection**: Batch creates with a delay between batches, a 2-second delay on the sequential path, and exponential backoff on 429 errors
 
 ### Execution Reliability
 - **Duplicate Prevention**: Execution lock prevents React Strict Mode double-invocation
-- **Error Recovery**: Comprehensive error handling with retry logic (max 3 attempts)
-- **Graceful Degradation**: Failed tasks don't block subsequent operations
+- **Error Recovery**: Retry logic with up to 3 retries after the first attempt
+- **Graceful Degradation**: Failed tasks do not block later tasks unless Stop on first error is enabled
 
 ## Deployment
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, FileCode2 } from "lucide-react";
 import { Navigation } from "@/components/Navigation";
+import { DescriptionHelp } from "@/components/templates/DescriptionHelp";
 import { PowerShellScriptPanel } from "@/components/templates/PowerShellScriptPanel";
 import {
   CopyElementTextButton,
@@ -217,8 +218,14 @@ export function TemplateDetailPage({ item, payload, winGetApp }: TemplateDetailP
                   {item.displayName}
                 </h1>
                 <p className="max-w-3xl text-base leading-7 text-muted-foreground">
-                  {item.description}
+                  {item.searchDescription ?? item.description}
                 </p>
+                {item.readmeHelpUrl ? (
+                  <DescriptionHelp
+                    href={item.readmeHelpUrl}
+                    ariaLabel={`Learn more about ${item.displayName}`}
+                  />
+                ) : null}
                 <div className="flex flex-wrap items-center gap-3">
                   <CopyLinkButton />
                 </div>

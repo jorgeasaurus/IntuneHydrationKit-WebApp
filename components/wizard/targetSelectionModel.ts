@@ -11,6 +11,8 @@ export interface Target {
   id: TaskCategory;
   label: string;
   description: string;
+  searchDescription?: string;
+  helpUrl?: string;
   count: number;
   hasSubcategories?: boolean;
 }
@@ -36,6 +38,8 @@ export const TARGETS: Target[] = Object.entries(TEMPLATE_METADATA).map(([key, me
   id: key as TaskCategory,
   label: meta.displayName,
   description: meta.description,
+  searchDescription: "searchDescription" in meta ? meta.searchDescription : undefined,
+  helpUrl: "helpUrl" in meta ? meta.helpUrl : undefined,
   count: meta.count,
   hasSubcategories: "hasSubcategories" in meta ? meta.hasSubcategories : false,
 }));
@@ -308,7 +312,10 @@ function targetMatchesSearch({
     return true;
   }
 
-  if (target.description.toLowerCase().includes(search)) {
+  if (
+    target.description.toLowerCase().includes(search) ||
+    target.searchDescription?.toLowerCase().includes(search)
+  ) {
     return true;
   }
 
