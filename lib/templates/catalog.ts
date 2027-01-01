@@ -25,10 +25,13 @@ import {
 import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
 import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import {
+  appendHelpNote,
   ESP_HELP_URL,
+  ESP_USERLESS_DEVICE_NOTE,
   isEspEnrollmentProfile,
   isMdeSecurityBaseline,
   isOibPolicyOverlappingMdeBaseline,
+  MDE_BASELINE_ASSIGNMENT_WARNING,
   MDE_BASELINE_HELP_URL,
   PROJECT_README_BASE,
 } from "@/templates/assignmentHelp";
@@ -78,6 +81,8 @@ export interface TemplateDocumentationItem {
   categoryLabel: string;
   displayName: string;
   description: string;
+  /** Original description retained for catalog search when the display text is shortened. */
+  searchDescription?: string;
   helpUrl?: string;
   subcategory?: string;
   platform?: TemplatePlatform;
@@ -405,6 +410,18 @@ const PROJECT_BLOB_BASE = "https://github.com/jorgeasaurus/IntuneHydrationKit-We
 
 /** Shorten the catalog display only; template payloads keep their original descriptions. */
 function shortenCatalogItem(item: TemplateDocumentationItem): TemplateDocumentationItem {
+  const shortened = summarizeCatalogItem(item);
+  if (shortened.description === item.description) return shortened;
+  let searchDescription = item.description;
+  if (item.helpUrl === ESP_HELP_URL) {
+    searchDescription = appendHelpNote(searchDescription, ESP_USERLESS_DEVICE_NOTE);
+  } else if (item.helpUrl === MDE_BASELINE_HELP_URL) {
+    searchDescription = appendHelpNote(searchDescription, MDE_BASELINE_ASSIGNMENT_WARNING);
+  }
+  return { ...shortened, searchDescription };
+}
+
+function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocumentationItem {
   if (item.helpUrl === ESP_HELP_URL) {
     return {
       ...item,

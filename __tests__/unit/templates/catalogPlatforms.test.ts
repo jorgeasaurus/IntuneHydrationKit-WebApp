@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { matchesTemplateSearch } from "@/lib/templates/presentation";
 import {
   getPlatformFilterOrder,
   loadTemplateDocumentationCatalog,
@@ -9,6 +10,21 @@ import {
 } from "@/lib/templates/catalog";
 
 describe("template catalog platforms", () => {
+  it("keeps original description keywords searchable after shortening", async () => {
+    const catalog = await loadTemplateDocumentationCatalog();
+    const android = catalog.items.find(
+      (item) => item.displayName.includes("Android Enterprise Basic Data Protection")
+    )!;
+    expect(android.description).not.toContain("attestation");
+    expect(matchesTemplateSearch(android, "attestation")).toBe(true);
+
+    const esp = catalog.items.find(
+      (item) => item.category === "enrollment" && item.displayName.includes("Enrollment Status Page")
+    )!;
+    expect(esp.description).not.toContain("SkipUserStatusPage");
+    expect(matchesTemplateSearch(esp, "SkipUserStatusPage")).toBe(true);
+  });
+
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
