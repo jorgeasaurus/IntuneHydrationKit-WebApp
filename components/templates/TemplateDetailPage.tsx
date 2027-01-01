@@ -223,8 +223,7 @@ export function TemplateDetailPage({ item, payload, winGetApp }: TemplateDetailP
                 {item.helpUrl ? (
                   <DescriptionHelp
                     href={item.helpUrl}
-                    label="Assignment guidance"
-                    ariaLabel={`Assignment guidance for ${item.displayName}`}
+                    ariaLabel={`Learn more about ${item.displayName}`}
                   />
                 ) : null}
                 <div className="flex flex-wrap items-center gap-3">

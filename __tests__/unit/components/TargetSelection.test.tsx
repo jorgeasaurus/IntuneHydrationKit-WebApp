@@ -347,7 +347,7 @@ describe('TargetSelection', () => {
     })
 
     render(<TargetSelectionHarness />)
-    expect(screen.getByText(`OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, BYOD, and Windows 365. Do not assign overlapping Defender or OpenIntuneBaseline policies to the same devices.`)).toBeInTheDocument()
+    expect(screen.getByText(`OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365 (avoid overlapping Defender assignments).`)).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Entra Groups'))
     expect(await screen.findByLabelText(`${IMPORT_PREFIX}Windows Devices`)).toBeChecked()

@@ -144,8 +144,7 @@ export const CatalogItemRow = memo(function CatalogItemRow({
             <div className="pb-3">
               <DescriptionHelp
                 href={item.helpUrl}
-                label="Assignment guidance"
-                ariaLabel={`Assignment guidance for ${item.displayName}`}
+                ariaLabel={`Learn more about ${item.displayName}`}
               />
             </div>
           ) : null}

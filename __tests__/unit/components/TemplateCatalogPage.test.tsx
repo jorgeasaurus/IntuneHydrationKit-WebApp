@@ -162,7 +162,6 @@ describe('TemplateCatalogPage', () => {
       screen.getByRole('button', { name: 'Show CIS Baselines templates' })
     ).toHaveClass('flex', 'items-start', 'justify-start')
 
-
     await user.type(screen.getByLabelText(/Search template catalog/i), 'Windows Devices')
 
     expect(screen.queryByText(/Baseline - Windows Hardening/i)).not.toBeInTheDocument()

@@ -144,6 +144,10 @@ The app also imports two Windows quality update policies: `[IHD] Windows Quality
 
 Feature and quality update policies require a Windows Autopatch entitlement: Windows Enterprise E3/E5/F3 (including Microsoft 365 E3/E5/F3), Windows Education A3/A5, Windows VDA E3/E5, Microsoft 365 Business Premium, or Windows 365 Enterprise. When the pre-flight check finds none of these licenses, the run skips the templates with a clear reason, and delete mode does not read the feature update profiles or quality update policies lists.
 
+#### Apple software updates
+
+The Apple Software Updates category has 4 declarative device management (DDM) templates: Enforce Latest Version and Enforce Targeted Version for iOS/iPadOS (17.0 or later) and macOS (14.0 or later). Enforce Latest Version installs the latest release 7 days after Apple releases it, at 02:00 device local time. Enforce Targeted Version requires a Target OS Version (for example 26.2) and a Target Date Time in device local time (yyyy-MM-ddTHH:mm:ss) before import; do not assign it alongside Enforce Latest Version. These templates replace the retired Apple MDM software update policies.
+
 #### Win32 apps and WinGet bootstrap
 
 The Win32 Apps category has 20 templates: four starter WinGet apps (7-Zip, Google Chrome, Mozilla Firefox, and Visual Studio Code) with prebuilt packages, Autopilot Branding (Cleanup), and 15 opt-in WinGet catalog apps. The wizard does not select the opt-in apps by default. Ten further WinGet catalog entries are listed as not offered because the newest catalog version has no machine-scope x64 installer: Claude Code, Claude, Greenshot, Microsoft Teams, Notion, PsTools Suite, Slack, Windows App, Windows Terminal, and WinSCP.

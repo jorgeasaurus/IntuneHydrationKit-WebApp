@@ -5,8 +5,6 @@
 import oibManifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
 import {
   ESP_HELP_URL,
-  ESP_USERLESS_DEVICE_SUMMARY,
-  MDE_BASELINE_ASSIGNMENT_SUMMARY,
   MDE_BASELINE_HELP_URL,
   PROJECT_README_BASE,
 } from "./assignmentHelp";
@@ -43,7 +41,7 @@ export const TEMPLATE_METADATA = {
   },
   baseline: {
     displayName: "OpenIntuneBaseline",
-    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, BYOD, and Windows 365. ${MDE_BASELINE_ASSIGNMENT_SUMMARY}`,
+    description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365 (avoid overlapping Defender assignments).`,
     helpUrl: MDE_BASELINE_HELP_URL,
     count: oibManifest.totalFiles,
     icon: "ShieldCheck",
@@ -63,12 +61,13 @@ export const TEMPLATE_METADATA = {
   win32Apps: {
     displayName: "Win32 Apps",
     description: `Windows applications and Autopilot scripts packaged for Intune deployment (${WINGET_CATALOG_WIN32_APPS.length} WinGet catalog apps are opt-in)`,
+    helpUrl: `${PROJECT_README_BASE}#win32-apps-and-winget-bootstrap`,
     count: getWin32AppTemplates().length,
     icon: "Package",
   },
   enrollment: {
     displayName: "Enrollment Profiles",
-    description: `Windows Autopilot, ESP, Device Preparation, and Apple ADE profiles. ${ESP_USERLESS_DEVICE_SUMMARY}`,
+    description: "Enrollment profiles for Autopilot, ESP, device preparation, and Apple ADE (userless devices can stall on the default ESP).",
     helpUrl: ESP_HELP_URL,
     count: templateCatalog.enrollment.length,
     icon: "Download",
@@ -94,7 +93,8 @@ export const TEMPLATE_METADATA = {
   },
   appleUpdates: {
     displayName: "Apple Software Updates",
-    description: "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS",
+    description: "Declarative device management (DDM) software update enforcement for macOS and iOS/iPadOS.",
+    helpUrl: `${PROJECT_README_BASE}#apple-software-updates`,
     count: templateCatalog.appleUpdates.length,
     icon: "RefreshCw",
   },
