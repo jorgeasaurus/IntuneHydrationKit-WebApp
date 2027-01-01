@@ -43,7 +43,7 @@ export const TEMPLATE_METADATA = {
   },
   baseline: {
     displayName: "OpenIntuneBaseline",
-    searchDescription: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
+    searchDescription: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
     description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365 (avoid overlapping Defender assignments).`,
     helpUrl: MDE_BASELINE_HELP_URL,
     count: oibManifest.totalFiles,

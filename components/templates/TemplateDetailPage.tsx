@@ -218,11 +218,11 @@ export function TemplateDetailPage({ item, payload, winGetApp }: TemplateDetailP
                   {item.displayName}
                 </h1>
                 <p className="max-w-3xl text-base leading-7 text-muted-foreground">
-                  {item.description}
+                  {item.searchDescription ?? item.description}
                 </p>
-                {item.helpUrl ? (
+                {item.readmeHelpUrl ? (
                   <DescriptionHelp
-                    href={item.helpUrl}
+                    href={item.readmeHelpUrl}
                     ariaLabel={`Learn more about ${item.displayName}`}
                   />
                 ) : null}

@@ -5,7 +5,7 @@
  */
 
 export const PROJECT_README_BASE =
-  "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/dev/README.md";
+  "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md";
 
 export const MDE_BASELINE_HELP_URL = `${PROJECT_README_BASE}#microsoft-security-baselines`;
 export const ESP_HELP_URL =
@@ -16,6 +16,15 @@ export const MDE_BASELINE_ASSIGNMENT_WARNING =
 
 export const ESP_USERLESS_DEVICE_NOTE =
   "For userless devices (bulk provisioning package or shared devices) the default ESP blocks required Win32 apps because the device stays in the AccountSetup phase. Exclude those devices from the default ESP assignment, or deploy a custom OMA-URI profile setting ./Device/Vendor/MSFT/DMClient/Provider/MS DM Server/FirstSyncStatus/SkipUserStatusPage to Boolean true.";
+
+export const APPLE_UPDATE_PREREQUISITE_NOTE =
+  "Apple software updates require iOS/iPadOS 17.0 or later, or macOS 14.0 or later. Enforce Targeted Version needs a Target OS Version and a Target Date Time before import, and must not be assigned alongside Enforce Latest Version.";
+
+export const CLOUD_PKI_LICENSE_NOTE =
+  "Requires the Microsoft Cloud PKI license (Cloud PKI add-on, Microsoft Intune Suite, or Microsoft 365 E5).";
+
+export const WINDOWS_UPDATE_LICENSE_NOTE =
+  "Requires a Windows Autopatch entitlement: Windows Enterprise E3/E5/F3, Windows Education A3/A5, Windows VDA E3/E5, Microsoft 365 Business Premium, Microsoft 365 E3/E5/F3/A3/A5, or Windows 365 Enterprise.";
 
 /**
  * OpenIntuneBaseline Windows Settings Catalog paths whose setting definition IDs

@@ -251,8 +251,8 @@ describe('template catalog', () => {
     expect(catalog.categories.find((category) => category.id === 'win32Apps')?.count).toBe(20)
     expect(catalog.categories.find((category) => category.id === 'baseline')?.count).toBe(2)
     expect(catalog.categories.find((category) => category.id === 'baseline')?.description).toBe(`OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365 (avoid overlapping Defender assignments).`)
-    expect(catalog.categories.find((category) => category.id === 'baseline')?.helpUrl).toContain('#microsoft-security-baselines')
-    expect(catalog.categories.find((category) => category.id === 'enrollment')?.helpUrl).toContain('#enrollment-status-page')
+    expect(catalog.categories.find((category) => category.id === 'baseline')?.helpUrl).toBe('https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#microsoft-security-baselines')
+    expect(catalog.categories.find((category) => category.id === 'enrollment')?.helpUrl).toBe('https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/main/README.md#enrollment-status-page')
     expect(catalog.categories.find((category) => category.id === 'cisBaseline')?.count).toBe(1)
 
     const baselineItem = catalog.items.find(

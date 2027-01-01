@@ -26,6 +26,8 @@ import { IMPORT_PREFIX } from "@/lib/utils/hydrationMarker";
 import { WINDOWS_QUALITY_UPDATE_POLICY_TYPE } from "@/lib/templates/windowsUpdateTypes";
 import {
   appendHelpNote,
+  APPLE_UPDATE_PREREQUISITE_NOTE,
+  CLOUD_PKI_LICENSE_NOTE,
   ESP_HELP_URL,
   ESP_USERLESS_DEVICE_NOTE,
   isEspEnrollmentProfile,
@@ -34,6 +36,7 @@ import {
   MDE_BASELINE_ASSIGNMENT_WARNING,
   MDE_BASELINE_HELP_URL,
   PROJECT_README_BASE,
+  WINDOWS_UPDATE_LICENSE_NOTE,
 } from "@/templates/assignmentHelp";
 import { getWin32AppTemplates } from "@/templates/win32Apps";
 import type { Win32AppTemplate } from "@/templates/win32Apps";
@@ -84,6 +87,8 @@ export interface TemplateDocumentationItem {
   /** Original description retained for catalog search when the display text is shortened. */
   searchDescription?: string;
   helpUrl?: string;
+  /** Category README link shown on the template detail page. */
+  readmeHelpUrl?: string;
   subcategory?: string;
   platform?: TemplatePlatform;
   itemType: string;
@@ -406,19 +411,38 @@ function securityBaselineItemDescription(policy: {
 }
 
 const LONG_DESCRIPTION_LENGTH = 180;
-const PROJECT_BLOB_BASE = "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/blob/dev";
+
+function categoryDetailNote(item: TemplateDocumentationItem): string | undefined {
+  if (item.category === "appleUpdates") return APPLE_UPDATE_PREREQUISITE_NOTE;
+  if (item.category === "cloudPki") return CLOUD_PKI_LICENSE_NOTE;
+  if (item.category === "windowsUpdates") return WINDOWS_UPDATE_LICENSE_NOTE;
+  return undefined;
+}
 
 /** Shorten the catalog display only; template payloads keep their original descriptions. */
 function shortenCatalogItem(item: TemplateDocumentationItem): TemplateDocumentationItem {
-  const shortened = summarizeCatalogItem(item);
-  if (shortened.description === item.description) return shortened;
+  const summarized = summarizeCatalogItem(item);
   let searchDescription = item.description;
   if (item.helpUrl === ESP_HELP_URL) {
     searchDescription = appendHelpNote(searchDescription, ESP_USERLESS_DEVICE_NOTE);
   } else if (item.helpUrl === MDE_BASELINE_HELP_URL) {
     searchDescription = appendHelpNote(searchDescription, MDE_BASELINE_ASSIGNMENT_WARNING);
   }
-  return { ...shortened, searchDescription };
+  const detailNote = categoryDetailNote(item);
+  if (detailNote) searchDescription = appendHelpNote(searchDescription, detailNote);
+
+  const descriptionChanged = summarized.description !== item.description;
+  // These category links cover only a subset of the category's templates.
+  const readmeHelpUrl =
+    item.category === "enrollment" || item.category === "baseline"
+      ? item.helpUrl
+      : CATEGORY_METADATA[item.category].helpUrl;
+  return {
+    ...summarized,
+    helpUrl: descriptionChanged || item.helpUrl ? getTemplatePath(item) : summarized.helpUrl,
+    readmeHelpUrl,
+    searchDescription: searchDescription !== summarized.description ? searchDescription : undefined,
+  };
 }
 
 function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocumentationItem {
@@ -442,23 +466,6 @@ function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocument
     .replace(/\s*(?:-\s*)?Imported by Intune Hydration Kit\.?\s*$/, "")
     .trim();
   if (text.length <= LONG_DESCRIPTION_LENGTH) return item;
-
-  let helpUrl = CATEGORY_METADATA[item.category].helpUrl;
-  let filePath: string | undefined;
-  if (item.payloadSource.kind === "inline") {
-    if (item.sourcePath?.includes("/") && item.sourcePath.endsWith(".json")) {
-      filePath = "public/IntuneTemplates/" + item.sourcePath;
-    }
-  } else if (item.payloadSource.kind === "oib" || item.payloadSource.kind === "cis") {
-    filePath = getTemplateFilePath(item);
-  }
-  if (filePath) {
-    helpUrl = PROJECT_BLOB_BASE + "/" + filePath.split("/").map(encodeURIComponent).join("/");
-  } else if (item.category === "appProtection") {
-    helpUrl =
-      "https://github.com/jorgeasaurus/IntuneHydrationKit-WebApp/tree/dev/public/IntuneTemplates/AppProtection";
-  }
-  if (!helpUrl) return item;
 
   const sentences = text.split(/(?<=[.!?])\s+/);
   let short = sentences[0];
@@ -491,7 +498,7 @@ function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocument
     short = item.categoryLabel + " template with additional settings in the linked details.";
   }
   if (!/[.!?]$/.test(short)) short += ".";
-  return { ...item, description: short, helpUrl };
+  return { ...item, description: short };
 }
 
 export async function loadTemplateDocumentationCatalog(): Promise<TemplateDocumentationCatalog> {
