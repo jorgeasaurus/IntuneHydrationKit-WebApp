@@ -7,11 +7,12 @@
  */
 
 import { findHydrationConditionalAccessPolicy } from "@/lib/graph/conditionalAccess";
-import type { DeviceFilter, DeviceGroup } from "@/types/graph";
-import type { FilterTemplate, GroupTemplate } from "@/lib/templates/loader";
 import { IMPORT_PREFIX, isStrictPrefix, namesMatch } from "@/lib/utils/hydrationMarker";
 import type { ExecutionContext } from "./types";
 import { normalizeName } from "./utils";
+
+export { buildGroupCreateBody } from "@/lib/graph/groups";
+export { buildFilterCreateBody } from "@/lib/graph/filters";
 
 const LOWER_DEFAULT_PREFIX = IMPORT_PREFIX.toLowerCase();
 
@@ -82,44 +83,4 @@ export function findExistingConditionalAccessPolicy(
   // A kit policy can carry the other marker format, for example
   // "Require MFA [Imported by Intune Hydration Kit]" for the template "[IHD] Require MFA".
   return (policies && findHydrationConditionalAccessPolicy(policies, displayName)) ?? undefined;
-}
-
-/**
- * Create body of a group template. A template without a membership rule is a static group.
- * The caller adds the hydration marker to the description.
- */
-export function buildGroupCreateBody(template: GroupTemplate | DeviceGroup | Record<string, unknown>): DeviceGroup {
-  if ("@odata.type" in template) return template as DeviceGroup;
-  const displayName = typeof template.displayName === "string" ? template.displayName : "";
-  const description = typeof template.description === "string" ? template.description : "";
-  const membershipRule = typeof template.membershipRule === "string" ? template.membershipRule : undefined;
-  const isStaticGroup = template.isStaticGroup === true || !membershipRule;
-  const base = {
-    "@odata.type": "#microsoft.graph.group" as const,
-    displayName,
-    description,
-    mailEnabled: false,
-    mailNickname: displayName.replace(/[^a-zA-Z0-9]/g, ""),
-    securityEnabled: true,
-  };
-  return isStaticGroup
-    ? { ...base, groupTypes: [] }
-    : {
-        ...base,
-        groupTypes: ["DynamicMembership"],
-        membershipRule,
-        membershipRuleProcessingState: "On",
-      };
-}
-
-/** Create body of a device filter template. The caller adds the hydration marker to the description. */
-export function buildFilterCreateBody(template: FilterTemplate | DeviceFilter | Record<string, unknown>): DeviceFilter {
-  if ("@odata.type" in template) return template as DeviceFilter;
-  return {
-    "@odata.type": "#microsoft.graph.deviceAndAppManagementAssignmentFilter",
-    displayName: typeof template.displayName === "string" ? template.displayName : "",
-    description: typeof template.description === "string" ? template.description : "",
-    platform: template.platform as DeviceFilter["platform"],
-    rule: typeof template.rule === "string" ? template.rule : "",
-  };
 }

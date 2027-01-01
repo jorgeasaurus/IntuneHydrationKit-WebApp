@@ -4,6 +4,7 @@
  * Loads templates from local IntuneTemplates directory
  */
 
+import { utf8ToBase64 } from "@/lib/utils/base64";
 import { HYDRATION_MARKER, addHydrationMarker, addImportPrefix, getImportPrefix, isStrictPrefix } from "@/lib/utils/hydrationMarker";
 import { DEVICE_FILTER_TEMPLATE_PATHS } from "@/templates/filterManifest";
 import templateCatalog from "@/templates/generated/templateCatalog.json";
@@ -483,40 +484,7 @@ function transformOIBPolicy(
   };
 }
 
-export interface AppleUpdateTemplate {
-  "@odata.type"?: string;
-  name: string;
-  displayName: string;
-  description: string;
-  platforms: string;
-  settings: unknown[];
-  _appleUpdateFilePath: string;
-  [key: string]: unknown;
-}
-
-/**
- * Fetch the Apple declarative device management (DDM) software update policies from local
- * templates. They are Settings Catalog policies, so `name` is the name that Graph stores.
- */
-export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Promise<AppleUpdateTemplate[]> {
-  return loadJsonTemplateFiles(templateCatalog.appleUpdates, (data, file) => {
-    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
-    const name = addImportPrefix(data.name);
-    return [
-      {
-        ...data,
-        name,
-        displayName: name,
-        description: addHydrationMarker(data.description as string | undefined),
-        platforms: String(data.platforms ?? ""),
-        settings: data.settings,
-        _appleUpdateFilePath: file,
-      },
-    ];
-  }, { report });
-}
-
-export interface SecurityBaselineTemplate {
+interface SettingsCatalogPolicyTemplateBase {
   "@odata.type"?: string;
   name: string;
   displayName: string;
@@ -524,8 +492,69 @@ export interface SecurityBaselineTemplate {
   platforms: string;
   settings: unknown[];
   templateReference?: Record<string, unknown>;
-  _securityBaselineFilePath: string;
   [key: string]: unknown;
+}
+
+export interface AppleUpdateTemplate extends SettingsCatalogPolicyTemplateBase {
+  _appleUpdateFilePath: string;
+}
+
+export interface SecurityBaselineTemplate extends SettingsCatalogPolicyTemplateBase {
+  _securityBaselineFilePath: string;
+}
+
+export interface EndpointPrivilegeManagementTemplate extends SettingsCatalogPolicyTemplateBase {
+  _endpointPrivilegeManagementFilePath: string;
+}
+
+export interface MaintenanceWindowTemplate extends SettingsCatalogPolicyTemplateBase {
+  _maintenanceWindowFilePath: string;
+}
+
+/**
+ * Shared loader for Settings Catalog template categories (Apple updates, Microsoft security
+ * baselines, Endpoint Privilege Management, and Windows maintenance windows).
+ * All four store Graph `name` (prefixed) alongside `displayName`, hydration marker, and settings.
+ */
+async function fetchSettingsCatalogCategory<
+  TPathField extends string,
+  TTemplate extends SettingsCatalogPolicyTemplateBase & Record<TPathField, string>,
+>(
+  files: readonly string[],
+  pathField: TPathField,
+  report?: TemplateLoadReport
+): Promise<TTemplate[]> {
+  return loadJsonTemplateFiles<TTemplate>(
+    files,
+    (data, file) => {
+      if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
+      const name = addImportPrefix(data.name);
+      return [
+        {
+          ...data,
+          name,
+          displayName: name,
+          description: addHydrationMarker(data.description as string | undefined),
+          platforms: String(data.platforms ?? ""),
+          settings: data.settings,
+          [pathField]: file,
+        } as TTemplate,
+      ];
+    },
+    { report }
+  );
+}
+
+/**
+ * Fetch the Apple declarative device management (DDM) software update policies from local
+ * templates. They are Settings Catalog policies, so `name` is the name that Graph stores.
+ */
+export async function fetchAppleUpdatePolicies(report?: TemplateLoadReport): Promise<AppleUpdateTemplate[]> {
+  return fetchSettingsCatalogCategory<"_appleUpdateFilePath", AppleUpdateTemplate>(
+    templateCatalog.appleUpdates,
+    "_appleUpdateFilePath",
+    report
+  );
 }
 
 /**
@@ -534,32 +563,11 @@ export interface SecurityBaselineTemplate {
  * templateReference, so `name` is the name that Graph stores.
  */
 export async function fetchSecurityBaselinePolicies(report?: TemplateLoadReport): Promise<SecurityBaselineTemplate[]> {
-  return loadJsonTemplateFiles(templateCatalog.securityBaselines, (data, file) => {
-    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
-    const name = addImportPrefix(data.name);
-    return [
-      {
-        ...data,
-        name,
-        displayName: name,
-        description: addHydrationMarker(data.description as string | undefined),
-        platforms: String(data.platforms ?? ""),
-        settings: data.settings,
-        _securityBaselineFilePath: file,
-      },
-    ];
-  }, { report });
-}
-
-export interface EndpointPrivilegeManagementTemplate {
-  "@odata.type"?: string;
-  name: string;
-  displayName: string;
-  description: string;
-  platforms: string;
-  settings: unknown[];
-  _endpointPrivilegeManagementFilePath: string;
-  [key: string]: unknown;
+  return fetchSettingsCatalogCategory<"_securityBaselineFilePath", SecurityBaselineTemplate>(
+    templateCatalog.securityBaselines,
+    "_securityBaselineFilePath",
+    report
+  );
 }
 
 /**
@@ -569,32 +577,10 @@ export interface EndpointPrivilegeManagementTemplate {
 export async function fetchEndpointPrivilegeManagementPolicies(
   report?: TemplateLoadReport
 ): Promise<EndpointPrivilegeManagementTemplate[]> {
-  return loadJsonTemplateFiles(templateCatalog.endpointPrivilegeManagement, (data, file) => {
-    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
-    const name = addImportPrefix(data.name);
-    return [
-      {
-        ...data,
-        name,
-        displayName: name,
-        description: addHydrationMarker(data.description as string | undefined),
-        platforms: String(data.platforms ?? ""),
-        settings: data.settings,
-        _endpointPrivilegeManagementFilePath: file,
-      },
-    ];
-  }, { report });
-}
-
-export interface MaintenanceWindowTemplate {
-  "@odata.type"?: string;
-  name: string;
-  displayName: string;
-  description: string;
-  platforms: string;
-  settings: unknown[];
-  _maintenanceWindowFilePath: string;
-  [key: string]: unknown;
+  return fetchSettingsCatalogCategory<
+    "_endpointPrivilegeManagementFilePath",
+    EndpointPrivilegeManagementTemplate
+  >(templateCatalog.endpointPrivilegeManagement, "_endpointPrivilegeManagementFilePath", report);
 }
 
 /**
@@ -604,21 +590,11 @@ export interface MaintenanceWindowTemplate {
 export async function fetchMaintenanceWindowPolicies(
   report?: TemplateLoadReport
 ): Promise<MaintenanceWindowTemplate[]> {
-  return loadJsonTemplateFiles(templateCatalog.maintenanceWindows, (data, file) => {
-    if (typeof data.name !== "string" || !Array.isArray(data.settings)) return [];
-    const name = addImportPrefix(data.name);
-    return [
-      {
-        ...data,
-        name,
-        displayName: name,
-        description: addHydrationMarker(data.description as string | undefined),
-        platforms: String(data.platforms ?? ""),
-        settings: data.settings,
-        _maintenanceWindowFilePath: file,
-      },
-    ];
-  }, { report });
+  return fetchSettingsCatalogCategory<"_maintenanceWindowFilePath", MaintenanceWindowTemplate>(
+    templateCatalog.maintenanceWindows,
+    "_maintenanceWindowFilePath",
+    report
+  );
 }
 
 /**
@@ -634,13 +610,6 @@ export interface RemediationTemplate {
   remediationScriptContent?: string;
   _remediationFilePath: string;
   [key: string]: unknown;
-}
-
-/** Base64 of the UTF-8 bytes of a text. `btoa` alone accepts only Latin-1 characters. */
-function encodeUtf8Base64(text: string): string {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary);
 }
 
 /**
@@ -681,7 +650,7 @@ async function resolveRemediationScriptBase64(
     // text() decodes UTF-8 and drops a byte order mark, as File.ReadAllText does in the module.
     const content = await response.text();
     if (!content.trim()) throw new Error(`${label} '${scriptFile}' is empty.`);
-    return encodeUtf8Base64(content);
+    return utf8ToBase64(content);
   }
 
   if (typeof inlineBase64 === "string" && inlineBase64.trim()) {

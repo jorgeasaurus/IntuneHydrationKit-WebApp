@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { executeTasks } from "@/lib/hydration/engine";
 import {
-  executeMaintenanceWindowTask,
-  findMaintenanceWindowTemplate,
-} from "@/lib/hydration/taskExecutors/maintenanceWindowTask";
+  executeSettingsCatalogCategoryTask,
+  findSettingsCatalogCategoryTemplate,
+} from "@/lib/hydration/taskExecutors/settingsCatalogCategoryTask";
 import { buildTaskQueueAsync } from "@/lib/hydration/taskQueue";
 import { findTemplatePlaceholders } from "@/lib/hydration/templatePlaceholders";
 import {
@@ -191,7 +191,7 @@ describe("executeMaintenanceWindowTask (create)", () => {
     const client = createClient();
     const context = createContext(client);
 
-    const result = await executeMaintenanceWindowTask(createTask(template), context);
+    const result = await executeSettingsCatalogCategoryTask(createTask(template), context);
 
     expect(result).toMatchObject({ success: true, skipped: false, createdId: "new-id" });
     expect(client.post).toHaveBeenCalledTimes(1);
@@ -223,7 +223,7 @@ describe("executeMaintenanceWindowTask (create)", () => {
       const templates = await loadTemplates();
       const client = createClient();
 
-      const result = await executeMaintenanceWindowTask(createTask(findLoaded(templates, kind)), createContext(client));
+      const result = await executeSettingsCatalogCategoryTask(createTask(findLoaded(templates, kind)), createContext(client));
 
       expect(result.success).toBe(true);
       expect(client.post).toHaveBeenCalledTimes(1);
@@ -257,7 +257,7 @@ describe("executeMaintenanceWindowTask (create)", () => {
     const template = findLoaded(templates, "Monthly");
     const client = createClient();
 
-    const result = await executeMaintenanceWindowTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template),
       createContext(client, { cachedSettingsCatalogPolicies: [{ id: "old", name: template.name, description: "" }] })
     );
@@ -288,7 +288,7 @@ describe("executeMaintenanceWindowTask (create)", () => {
     cacheTemplates("maintenanceWindows", [template]);
     const client = createClient();
 
-    const result = await executeMaintenanceWindowTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template),
       createContext(client, { isPreview })
     );
@@ -308,7 +308,7 @@ describe("executeMaintenanceWindowTask (create)", () => {
       status: "pending",
     };
 
-    const result = await executeMaintenanceWindowTask(task, createContext(client));
+    const result = await executeSettingsCatalogCategoryTask(task, createContext(client));
 
     expect(result).toMatchObject({ success: false, skipped: false, error: "Template not found" });
     expect(client.post).not.toHaveBeenCalled();
@@ -318,7 +318,7 @@ describe("executeMaintenanceWindowTask (create)", () => {
     const templates = await loadTemplates();
     const client = createClient();
 
-    const result = await executeMaintenanceWindowTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(findLoaded(templates, "Weekly")),
       createContext(client, { cachedSettingsCatalogPolicies: undefined })
     );
@@ -332,13 +332,13 @@ describe("executeMaintenanceWindowTask (create)", () => {
     const template = findLoaded(templates, "Monthly");
 
     expect(
-      findMaintenanceWindowTemplate({
+      findSettingsCatalogCategoryTemplate("maintenanceWindows", {
         ...createTask(template),
         itemName: "other",
         templatePath: template._maintenanceWindowFilePath,
       })
     ).toBe(template);
-    expect(findMaintenanceWindowTemplate(createTask(template))).toBe(template);
+    expect(findSettingsCatalogCategoryTemplate("maintenanceWindows", createTask(template))).toBe(template);
   });
 });
 
@@ -359,7 +359,7 @@ describe("executeMaintenanceWindowTask (delete)", () => {
     const tenantPolicy = { id: "pol-1", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeMaintenanceWindowTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
@@ -374,7 +374,7 @@ describe("executeMaintenanceWindowTask (delete)", () => {
     const tenantPolicy = { id: "pol-2", name: template.name, description: "Created by an admin" };
     const client = deleteClient(tenantPolicy);
 
-    const result = await executeMaintenanceWindowTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );
@@ -389,7 +389,7 @@ describe("executeMaintenanceWindowTask (delete)", () => {
     const tenantPolicy = { id: "pol-3", name: template.name, description: addHydrationMarker("") };
     const client = deleteClient(tenantPolicy, [{ id: "assignment" }]);
 
-    const result = await executeMaintenanceWindowTask(
+    const result = await executeSettingsCatalogCategoryTask(
       createTask(template, "delete"),
       createContext(client, { operationMode: "delete", cachedSettingsCatalogPolicies: [tenantPolicy] })
     );

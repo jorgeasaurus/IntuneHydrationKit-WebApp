@@ -23,12 +23,32 @@ vi.mock("@/lib/templates/loader", () => ({
   getCachedTemplates: mockGetCachedTemplates,
 }));
 
-vi.mock("@/lib/hydration/policyCreators", () => ({
-  createSettingsCatalogPolicy: mockCreateSettingsCatalogPolicy,
-  createDeviceConfigurationPolicy: mockCreateDeviceConfigurationPolicy,
-  createDriverUpdateProfile: mockCreateDriverUpdateProfile,
-  createBaselineCompliancePolicy: mockCreateBaselineCompliancePolicy,
-}));
+vi.mock("@/lib/hydration/policyCreators", () => {
+  const unexpected = (name: string) =>
+    vi.fn(() => {
+      throw new Error(`Unexpected call to unmocked policyCreators.${name}`);
+    });
+  return {
+    buildBaselineCompliancePayload: unexpected("buildBaselineCompliancePayload"),
+    buildCISCompliancePayload: unexpected("buildCISCompliancePayload"),
+    buildCISDeviceConfigurationPayload: unexpected("buildCISDeviceConfigurationPayload"),
+    buildCISGroupPolicyConfigurationPayload: unexpected("buildCISGroupPolicyConfigurationPayload"),
+    buildCISSecurityIntentPayload: unexpected("buildCISSecurityIntentPayload"),
+    buildDeviceConfigurationPayload: unexpected("buildDeviceConfigurationPayload"),
+    buildDriverUpdateProfilePayload: unexpected("buildDriverUpdateProfilePayload"),
+    buildSettingsCatalogPayload: unexpected("buildSettingsCatalogPayload"),
+    buildV2CompliancePayload: unexpected("buildV2CompliancePayload"),
+    createSettingsCatalogPolicy: mockCreateSettingsCatalogPolicy,
+    createDeviceConfigurationPolicy: mockCreateDeviceConfigurationPolicy,
+    createDriverUpdateProfile: mockCreateDriverUpdateProfile,
+    createBaselineCompliancePolicy: mockCreateBaselineCompliancePolicy,
+    createCISCompliancePolicy: unexpected("createCISCompliancePolicy"),
+    createCISDeviceConfiguration: unexpected("createCISDeviceConfiguration"),
+    createCISGroupPolicyConfiguration: unexpected("createCISGroupPolicyConfiguration"),
+    createCISSecurityIntent: unexpected("createCISSecurityIntent"),
+    createV2CompliancePolicy: unexpected("createV2CompliancePolicy"),
+  };
+});
 
 vi.mock("@/lib/graph/appProtection", () => ({
   createAppProtectionPolicy: mockCreateAppProtectionPolicy,

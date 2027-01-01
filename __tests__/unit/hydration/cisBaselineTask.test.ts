@@ -34,14 +34,32 @@ vi.mock("@/lib/hydration/policyDetection", () => ({
   detectCISPolicyType: mockDetectCISPolicyType,
 }));
 
-vi.mock("@/lib/hydration/policyCreators", () => ({
-  createSettingsCatalogPolicy: mockCreateSettingsCatalogPolicy,
-  createV2CompliancePolicy: mockCreateV2CompliancePolicy,
-  createCISCompliancePolicy: mockCreateCISCompliancePolicy,
-  createCISDeviceConfiguration: mockCreateCISDeviceConfiguration,
-  createCISGroupPolicyConfiguration: mockCreateCISGroupPolicyConfiguration,
-  createCISSecurityIntent: mockCreateCISSecurityIntent,
-}));
+vi.mock("@/lib/hydration/policyCreators", () => {
+  const unexpected = (name: string) =>
+    vi.fn(() => {
+      throw new Error(`Unexpected call to unmocked policyCreators.${name}`);
+    });
+  return {
+    buildBaselineCompliancePayload: unexpected("buildBaselineCompliancePayload"),
+    buildCISCompliancePayload: unexpected("buildCISCompliancePayload"),
+    buildCISDeviceConfigurationPayload: unexpected("buildCISDeviceConfigurationPayload"),
+    buildCISGroupPolicyConfigurationPayload: unexpected("buildCISGroupPolicyConfigurationPayload"),
+    buildCISSecurityIntentPayload: unexpected("buildCISSecurityIntentPayload"),
+    buildDeviceConfigurationPayload: unexpected("buildDeviceConfigurationPayload"),
+    buildDriverUpdateProfilePayload: unexpected("buildDriverUpdateProfilePayload"),
+    buildSettingsCatalogPayload: unexpected("buildSettingsCatalogPayload"),
+    buildV2CompliancePayload: unexpected("buildV2CompliancePayload"),
+    createBaselineCompliancePolicy: unexpected("createBaselineCompliancePolicy"),
+    createDeviceConfigurationPolicy: unexpected("createDeviceConfigurationPolicy"),
+    createDriverUpdateProfile: unexpected("createDriverUpdateProfile"),
+    createSettingsCatalogPolicy: mockCreateSettingsCatalogPolicy,
+    createV2CompliancePolicy: mockCreateV2CompliancePolicy,
+    createCISCompliancePolicy: mockCreateCISCompliancePolicy,
+    createCISDeviceConfiguration: mockCreateCISDeviceConfiguration,
+    createCISGroupPolicyConfiguration: mockCreateCISGroupPolicyConfiguration,
+    createCISSecurityIntent: mockCreateCISSecurityIntent,
+  };
+});
 
 import { executeCISBaselineTask } from "@/lib/hydration/taskExecutors/cisBaselineTask";
 

@@ -12,7 +12,8 @@ vi.mock("@/lib/templates/loader", () => ({
   getCachedTemplates: mockGetCachedTemplates,
 }));
 
-vi.mock("@/lib/graph/groups", () => ({
+vi.mock("@/lib/graph/groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/graph/groups")>()),
   createGroup: mockCreateGroup,
 }));
 
