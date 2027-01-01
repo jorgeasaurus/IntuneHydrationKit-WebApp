@@ -485,7 +485,7 @@ function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocument
     item.category === "windowsUpdates" &&
     text.startsWith("Windows quality update policy with hotpatch on:")
   ) {
-    short = "Installs monthly Windows security updates without a restart on eligible devices.";
+    short = "Installs Windows hotpatch updates on eligible devices, without restarts between quarterly baseline updates.";
   }
   if (short.length > LONG_DESCRIPTION_LENGTH) {
     short = item.categoryLabel + " template with additional settings in the linked details.";

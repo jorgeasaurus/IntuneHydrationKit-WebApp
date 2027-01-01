@@ -5,6 +5,8 @@
 import oibManifest from "@/public/IntuneTemplates/OpenIntuneBaseline/manifest.json";
 import {
   ESP_HELP_URL,
+  ESP_USERLESS_DEVICE_NOTE,
+  MDE_BASELINE_ASSIGNMENT_WARNING,
   MDE_BASELINE_HELP_URL,
   PROJECT_README_BASE,
 } from "./assignmentHelp";
@@ -41,6 +43,7 @@ export const TEMPLATE_METADATA = {
   },
   baseline: {
     displayName: "OpenIntuneBaseline",
+    searchDescription: `Baseline v${oibManifest.windowsVersion} includes macOS, Windows, and BYOD policies. ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
     description: `OpenIntuneBaseline v${oibManifest.windowsVersion} policies for Windows, macOS, iOS/iPadOS, BYOD, and Windows 365 (avoid overlapping Defender assignments).`,
     helpUrl: MDE_BASELINE_HELP_URL,
     count: oibManifest.totalFiles,
@@ -67,6 +70,7 @@ export const TEMPLATE_METADATA = {
   },
   enrollment: {
     displayName: "Enrollment Profiles",
+    searchDescription: `Windows Autopilot, ESP, Device Preparation, and Apple ADE profiles. ${ESP_USERLESS_DEVICE_NOTE}`,
     description: "Enrollment profiles for Autopilot, ESP, device preparation, and Apple ADE (userless devices can stall on the default ESP).",
     helpUrl: ESP_HELP_URL,
     count: templateCatalog.enrollment.length,
@@ -100,6 +104,7 @@ export const TEMPLATE_METADATA = {
   },
   remediations: {
     displayName: "Windows Remediations",
+    searchDescription: "Unassigned Windows detection and remediation script packages (device health scripts)",
     description: "Unassigned Windows detection and remediation script packages.",
     helpUrl: `${PROJECT_README_BASE}#windows-remediations`,
     count: templateCatalog.remediations.length,
@@ -107,6 +112,7 @@ export const TEMPLATE_METADATA = {
   },
   securityBaselines: {
     displayName: "Microsoft Security Baselines",
+    searchDescription: `Unassigned Microsoft 365 Apps for Enterprise (Version 2512) and Microsoft Defender for Endpoint (Version 24H1) security baselines with Microsoft default values (Defender for Endpoint baseline requires a Defender for Endpoint license). ${MDE_BASELINE_ASSIGNMENT_WARNING}`,
     description:
       "Unassigned Microsoft 365 Apps and Defender for Endpoint security baselines with Microsoft default values.",
     helpUrl: MDE_BASELINE_HELP_URL,
@@ -115,6 +121,7 @@ export const TEMPLATE_METADATA = {
   },
   endpointPrivilegeManagement: {
     displayName: "Endpoint Privilege Management",
+    searchDescription: "Unassigned Windows EPM elevation settings (deny unmanaged elevations) and a user-confirmed elevation rule template (requires EPM add-on, Intune Suite, or Microsoft 365 E5)",
     description: "Unassigned Endpoint Privilege Management elevation settings and rules.",
     helpUrl: `${PROJECT_README_BASE}#endpoint-privilege-management`,
     count: templateCatalog.endpointPrivilegeManagement.length,
@@ -122,6 +129,7 @@ export const TEMPLATE_METADATA = {
   },
   maintenanceWindows: {
     displayName: "Windows Maintenance Windows",
+    searchDescription: "Windows update maintenance window policies for OS and driver updates (requires Windows 11 24H2 with KB5077181 or later)",
     description: "Windows update maintenance window policies for OS and driver updates.",
     helpUrl: `${PROJECT_README_BASE}#windows-update-maintenance-windows`,
     count: templateCatalog.maintenanceWindows.length,
@@ -129,6 +137,7 @@ export const TEMPLATE_METADATA = {
   },
   windowsUpdates: {
     displayName: "Windows Updates",
+    searchDescription: "Unassigned Windows feature update policies that pin Windows 11 25H2 or 26H2, and quality update policies (standard and hotpatch)",
     description: "Unassigned Windows feature update and quality update policies.",
     helpUrl: `${PROJECT_README_BASE}#windows-feature-and-quality-updates`,
     count: templateCatalog.windowsUpdates.length,
@@ -136,6 +145,7 @@ export const TEMPLATE_METADATA = {
   },
   cloudPki: {
     displayName: "Cloud PKI Certificates",
+    searchDescription: "Microsoft Cloud PKI root and issuing CA with unassigned trusted root, trusted issuing CA, and SCEP user certificate profiles for Windows, macOS, iOS/iPadOS, and Android (requires Cloud PKI license)",
     description: "Microsoft Cloud PKI certification authorities and SCEP certificate profiles.",
     helpUrl: `${PROJECT_README_BASE}#cloud-pki-cas-and-scep-certificate-profiles`,
     count: templateCatalog.cloudPki.length,
