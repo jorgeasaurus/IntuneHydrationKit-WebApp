@@ -232,9 +232,17 @@ export function analyzeSourceFile(sourceFile, checker) {
 
       if (isUnionOrEnum) {
         const unionMembers = exprType.isUnion() ? exprType.types : [exprType];
-        const literalMembers = unionMembers
-          .map(getLiteralKey)
-          .filter((key) => key !== null);
+        const literalMembers = [
+          ...new Set(
+            unionMembers.flatMap((member) => {
+              if (member.flags & ts.TypeFlags.Boolean) {
+                return ["boolean:true", "boolean:false"];
+              }
+              const key = getLiteralKey(member);
+              return key === null ? [] : [key];
+            }),
+          ),
+        ];
 
         if (literalMembers.length >= 2) {
           const handled = new Set();
