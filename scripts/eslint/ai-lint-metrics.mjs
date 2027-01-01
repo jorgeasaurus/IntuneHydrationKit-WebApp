@@ -292,6 +292,8 @@ export function analyzeSnippet(code, filename = "snippet.ts") {
     module: ts.ModuleKind.ESNext,
     strict: true,
     noEmit: true,
+    noLib: true,
+    types: [],
     jsx: filename.endsWith(".tsx") ? ts.JsxEmit.Preserve : ts.JsxEmit.None,
   };
   const host = ts.createCompilerHost(compilerOptions);
