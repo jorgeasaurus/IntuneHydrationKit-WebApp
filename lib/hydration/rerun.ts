@@ -171,10 +171,10 @@ export function createRerunPlan(kind: RerunKind, source: RerunSource): RerunPlan
   const base = {
     tenantId: source.tenantId,
     homeAccountId: source.homeAccountId,
-    tenantName: source.tenantName,
-    cloudEnvironment: source.cloudEnvironment,
+    ...(source.tenantName !== undefined ? { tenantName: source.tenantName } : {}),
+    ...(source.cloudEnvironment !== undefined ? { cloudEnvironment: source.cloudEnvironment } : {}),
     operationMode: source.operationMode,
-    licenses: source.licenses,
+    ...(source.licenses !== undefined ? { licenses: source.licenses } : {}),
   };
 
   if (kind === "live") {
@@ -237,7 +237,7 @@ export async function buildRerunTaskQueue(
   // source run are selected by name: an opt-in app that the first run created stays available.
   const win32AppNames = sourceTasks.filter((task) => task.category === "win32Apps").map((task) => task.itemName);
   const templateTasks = await buildTaskQueueAsync(categories, operationMode, {
-    shouldCancel: options.shouldCancel,
+    ...(options.shouldCancel !== undefined ? { shouldCancel: options.shouldCancel } : {}),
     ...(win32AppNames.length > 0 ? { categorySelections: { win32Apps: { selectedItems: win32AppNames } } } : {}),
   });
   const templateKeys = new Set(templateTasks.map((task) => getTaskKey(task.category, task)));

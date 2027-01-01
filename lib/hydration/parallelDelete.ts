@@ -133,7 +133,11 @@ export async function executeDeletesInParallel(
       context.onTaskComplete?.(task);
     } else {
       task.status = "failed";
-      task.error = result.error;
+      if (result.error !== undefined) {
+        task.error = result.error;
+      } else {
+        delete task.error;
+      }
       context.onTaskError?.(task, new Error(result.error));
     }
     results.push(result);

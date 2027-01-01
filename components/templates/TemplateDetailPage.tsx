@@ -42,7 +42,7 @@ function DetailField({ label, children }: { label: string; children: React.React
   );
 }
 
-function DetailsSection({ item, odataType }: { item: TemplateDocumentationItem; odataType?: string }) {
+function DetailsSection({ item, odataType }: { item: TemplateDocumentationItem; odataType?: string | undefined }) {
   const filePath = getTemplateFilePath(item);
 
   return (

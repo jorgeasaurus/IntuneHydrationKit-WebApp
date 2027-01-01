@@ -99,7 +99,7 @@ export const msalConfig: Configuration = {
           case LogLevel.Warning:
             console.warn(message);
             return;
-          default:
+          case LogLevel.Trace:
             return;
         }
       },

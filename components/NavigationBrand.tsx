@@ -4,9 +4,9 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 interface NavigationBrandProps {
-  showWordmark?: boolean;
-  className?: string;
-  href?: string | null;
+  showWordmark?: boolean | undefined;
+  className?: string | undefined;
+  href?: string | null | undefined;
 }
 
 export function NavigationBrand({

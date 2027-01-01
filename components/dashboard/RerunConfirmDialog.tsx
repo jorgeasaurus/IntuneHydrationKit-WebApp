@@ -22,7 +22,7 @@ export interface RerunConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   kind: RerunKind;
-  tenantName?: string;
+  tenantName?: string | undefined;
   tenantId: string;
   operationMode: OperationMode;
   /** Preview state of the new run. */
@@ -30,7 +30,7 @@ export interface RerunConfirmDialogProps {
   objectCount: number;
   onConfirm: () => void;
   onDownloadLog: () => void;
-  onDownloadReport?: () => void;
+  onDownloadReport?: (() => void) | undefined;
 }
 
 const TITLES: Record<RerunKind, (count: number) => string> = {

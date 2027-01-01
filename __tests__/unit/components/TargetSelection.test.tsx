@@ -1027,4 +1027,38 @@ describe('TargetSelection', () => {
     await user.click(screen.getByRole('button', { name: 'Review Selection' }))
     expect(setCategorySelections).toHaveBeenCalledWith({ win32Apps: { selectedItems: ['7-Zip - [IHD]'] } })
   })
+
+  it('merges baseline path-only search matches in Select All and Deselect All without overwriting them', async () => {
+    const user = userEvent.setup()
+
+    render(<TargetSelectionHarness />)
+
+    // Load baseline items (displayName = file path such as "windows/policy-1.json") and manifest.
+    await user.click(screen.getByLabelText('OpenIntuneBaseline'))
+    await waitFor(() => expect(fetchOIBManifestMock).toHaveBeenCalled())
+
+    const baselineRegion = getCategoryRegion('Select OpenIntuneBaseline Policies')
+    await user.click(within(baselineRegion).getByText('Windows'))
+    await user.click(within(baselineRegion).getByText('macOS'))
+    expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
+    expect(screen.getByLabelText('macOS Baseline')).toBeChecked()
+
+    // Search for a substring present only in baseline file paths (".json"), not in displayName/platform/policyType.
+    await user.type(screen.getByPlaceholderText('Search categories and policies...'), '.json')
+
+    // Deselect All should remove path-matched baseline policies rather than restoring them from original state.
+    await user.click(screen.getByRole('button', { name: 'Deselect All' }))
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(await screen.findByLabelText('Windows Baseline')).not.toBeChecked()
+    expect(screen.getByLabelText('macOS Baseline')).not.toBeChecked()
+
+    // Select All with the same path-only search should re-select path-matched baseline policies rather than clobbering with [].
+    await user.type(screen.getByPlaceholderText('Search categories and policies...'), '.json')
+    await user.click(screen.getByRole('button', { name: 'Select All' }))
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(await screen.findByLabelText('Windows Baseline')).toBeChecked()
+    expect(screen.getByLabelText('macOS Baseline')).toBeChecked()
+  })
 })

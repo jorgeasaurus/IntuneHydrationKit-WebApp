@@ -65,8 +65,8 @@ function getRestoredFinishedRun(record: ExecutionRecord): FinishedRun | null {
     configuration: {
       tenantId: record.tenantId,
       homeAccountId: record.homeAccountId,
-      tenantName: record.tenantName,
-      cloudEnvironment: record.cloudEnvironment,
+      ...(record.tenantName !== undefined ? { tenantName: record.tenantName } : {}),
+      ...(record.cloudEnvironment !== undefined ? { cloudEnvironment: record.cloudEnvironment } : {}),
       operationMode: record.operationMode,
       isPreview: record.isPreview,
       selectedObjectCount: record.selectedObjectCount,

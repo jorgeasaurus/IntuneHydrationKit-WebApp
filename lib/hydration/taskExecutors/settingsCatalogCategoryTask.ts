@@ -152,7 +152,13 @@ async function createSettingsCatalogCategoryPolicy(
       template as Record<string, unknown>
     );
     policies.push({ id: created.id, name: policyName, description: "" });
-    return { task, success: true, skipped: false, createdId: created.id, warning: created.warning };
+    return {
+      task,
+      success: true,
+      skipped: false,
+      createdId: created.id,
+      ...(created.warning !== undefined ? { warning: created.warning } : {}),
+    };
   } catch (error) {
     if (isRunCancelledError(error)) throw error;
     const errorMessage = error instanceof Error ? error.message : String(error);

@@ -29,7 +29,7 @@ export interface CatalogPayloadState {
 
 interface CatalogItemRowProps {
   item: TemplateDocumentationItem;
-  payloadState?: CatalogPayloadState;
+  payloadState?: CatalogPayloadState | undefined;
   onCopyPayload: (itemId: string) => void;
 }
 

@@ -37,35 +37,35 @@ const taskBaseShape = {
   category: taskCategorySchema,
   operation: operationModeSchema,
   itemName: z.string().min(1),
-  templatePath: z.string().optional(),
+  templatePath: z.string().exactOptional(),
   match: z.strictObject({
     id: z.string().min(1), name: z.string().min(1),
     matchType: z.enum(["exact", "normalized"]),
-    portalUrl: z.string().url().startsWith("https://intune.microsoft.com/").optional(),
-  }).optional(),
+    portalUrl: z.string().url().startsWith("https://intune.microsoft.com/").exactOptional(),
+  }).exactOptional(),
   drift: z.strictObject({
     status: z.enum(["matches", "different", "notChecked"]),
-    differences: z.array(z.string()), reason: z.string().optional(),
-  }).optional(),
+    differences: z.array(z.string()), reason: z.string().exactOptional(),
+  }).exactOptional(),
   update: z.strictObject({
     objectId: z.string().min(1), applied: z.boolean(), differences: z.array(z.string()),
-  }).optional(),
+  }).exactOptional(),
   createdObject: z.strictObject({
     id: z.string().min(1),
-    policyType: z.string().min(1).optional(),
-  }).optional(),
+    policyType: z.string().min(1).exactOptional(),
+  }).exactOptional(),
   // Strict: a record with a customization that the schema cannot read exactly is not restored,
   // so a retry can never upload a package with other choices than the first attempt.
-  autopilotBranding: autopilotBrandingCustomizationSchema.optional(),
+  autopilotBranding: autopilotBrandingCustomizationSchema.exactOptional(),
   // Strict for the same reason: a retry pins the same WinGet version as the first attempt.
-  wingetVersion: winGetVersionChoiceSchema.optional(),
-  error: z.string().optional(),
-  errorStatus: z.number().int().optional(),
-  errorCode: z.string().optional(),
-  warning: z.string().optional(),
-  attempts: z.number().int().positive().optional(),
-  startTime: dateSchema.optional(),
-  endTime: dateSchema.optional(),
+  wingetVersion: winGetVersionChoiceSchema.exactOptional(),
+  error: z.string().exactOptional(),
+  errorStatus: z.number().int().exactOptional(),
+  errorCode: z.string().exactOptional(),
+  warning: z.string().exactOptional(),
+  attempts: z.number().int().positive().exactOptional(),
+  startTime: dateSchema.exactOptional(),
+  endTime: dateSchema.exactOptional(),
 };
 const taskSchema = z.discriminatedUnion("status", [
   z.strictObject({
@@ -84,7 +84,7 @@ const activityMessageSchema = z.strictObject({
   timestamp: dateSchema,
   message: z.string(),
   type: z.enum(ACTIVITY_MESSAGE_TYPES),
-  category: z.string().optional(),
+  category: z.string().exactOptional(),
 });
 
 const issueSchema = z.strictObject({
@@ -104,18 +104,18 @@ const summarySchema = z.strictObject({
   provenance: z.strictObject({
     runId: z.string().min(1), appVersion: z.string().min(1),
     baselineVersion: z.string().min(1), baselineSourceSha: z.string().regex(/^[a-f0-9]{40}$/),
-  }).optional(),
+  }).exactOptional(),
   tenantId: z.string().min(1),
-  tenantName: z.string().optional(),
+  tenantName: z.string().exactOptional(),
   operationMode: operationModeSchema,
   startTime: dateSchema,
   endTime: dateSchema,
   duration: z.number().nonnegative(),
-  pausedDuration: z.number().positive().optional(),
+  pausedDuration: z.number().positive().exactOptional(),
   stats: z.strictObject({
     total: z.number().int().nonnegative(),
     created: z.number().int().nonnegative(),
-    updated: z.number().int().positive().optional(),
+    updated: z.number().int().positive().exactOptional(),
     deleted: z.number().int().nonnegative(),
     skipped: z.number().int().nonnegative(),
     failed: z.number().int().nonnegative(),
@@ -131,15 +131,15 @@ const summarySchema = z.strictObject({
       batchedTaskCount: z.number().int().nonnegative(),
       sequentialTaskCount: z.number().int().nonnegative(),
     })
-    .optional(),
+    .exactOptional(),
 });
 
 const recordBase = z.strictObject({
   tenantId: z.string().min(1),
   homeAccountId: z.string().min(1),
-  tenantName: z.string().optional(),
+  tenantName: z.string().exactOptional(),
   /** Cloud of the run. The admin portal links use it. Records saved before this field was added do not have it. */
-  cloudEnvironment: z.enum(CLOUD_ENVIRONMENTS).optional(),
+  cloudEnvironment: z.enum(CLOUD_ENVIRONMENTS).exactOptional(),
   operationMode: operationModeSchema,
   isPreview: z.boolean(),
   selectedObjectCount: z.number().int().nonnegative(),
@@ -147,13 +147,13 @@ const recordBase = z.strictObject({
   activityLog: z.array(activityMessageSchema),
   startTime: dateSchema.nullable(),
   /** Paused time of the run. Records saved before this field was added do not have it. */
-  pausedMs: z.number().nonnegative().optional(),
+  pausedMs: z.number().nonnegative().exactOptional(),
   /** Wizard scope of the run, for "Run this for real". Older records do not have it. */
   // A stored scope that the schema cannot read exactly is dropped, so the run stays readable
   // but "Run this for real" is not offered from it (fail closed).
   scope: runScopeSchema.optional().catch(undefined),
   /** Pre-flight license results of the run. Older records do not have it. */
-  licenses: runLicensesSchema.optional(),
+  licenses: runLicensesSchema.exactOptional(),
 });
 
 const reportableRecordSchema = recordBase.extend({
@@ -254,12 +254,12 @@ const executionRecordSchema = z
         record.endTime !== null &&
         summaryMatchesExecution(record.summary, {
           tenantId: record.tenantId,
-          tenantName: record.tenantName,
+          ...(record.tenantName !== undefined ? { tenantName: record.tenantName } : {}),
           operationMode: record.operationMode,
           startTime: record.startTime,
           endTime: record.endTime,
           tasks: record.tasks,
-          pausedMs: record.pausedMs,
+          ...(record.pausedMs !== undefined ? { pausedMs: record.pausedMs } : {}),
         });
       const batchStats = record.summary.batchStats;
       const batchStatsMatch =
@@ -298,8 +298,21 @@ export function readExecutionRecord(storage: Storage): ExecutionRecord | null {
   }
 }
 
+function omitUndefinedFields(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(omitUndefinedFields);
+  }
+  if (value !== null && typeof value === "object" && !(value instanceof Date)) {
+    const entries = Object.entries(value)
+      .filter(([, entryValue]) => entryValue !== undefined)
+      .map(([key, entryValue]) => [key, omitUndefinedFields(entryValue)]);
+    return Object.fromEntries(entries);
+  }
+  return value;
+}
+
 export function writeExecutionRecord(storage: Storage, record: ExecutionRecord): void {
-  const validated = executionRecordSchema.parse(record);
+  const validated = executionRecordSchema.parse(omitUndefinedFields(record));
   storage.setItem(EXECUTION_RECORD_STORAGE_KEY, JSON.stringify(validated));
 }
 

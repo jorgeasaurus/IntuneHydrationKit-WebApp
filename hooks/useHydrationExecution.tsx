@@ -231,7 +231,9 @@ export function useHydrationExecution() {
         hasWindowsRemediationLicense: configuration.licenses?.hasWindowsRemediationLicense ?? true,
         hasWindowsAutopatchLicense: configuration.licenses?.hasWindowsAutopatchLicense ?? true,
         // Cloud PKI fails closed: when undefined, the engine verifies subscribed SKUs before create.
-        hasCloudPkiLicense: configuration.licenses?.hasCloudPkiLicense,
+        ...(configuration.licenses?.hasCloudPkiLicense !== undefined
+          ? { hasCloudPkiLicense: configuration.licenses.hasCloudPkiLicense }
+          : {}),
         hasEndpointPrivilegeManagementLicense:
           configuration.licenses?.hasEndpointPrivilegeManagementLicense ?? true,
         hasDefenderForEndpointLicense: configuration.licenses?.hasDefenderForEndpointLicense ?? true,
@@ -331,16 +333,17 @@ export function useHydrationExecution() {
       throw new Error("Invalid wizard state. Please complete the wizard first.");
     }
     const scope = getWizardRunScope(state);
+    const licenses = getWizardRunLicenses(state);
     const configuration: ExecutionRunConfiguration = {
       tenantId: tenantConfig.tenantId,
       homeAccountId: tenantConfig.homeAccountId,
-      tenantName: tenantConfig.tenantName,
+      ...(tenantConfig.tenantName !== undefined ? { tenantName: tenantConfig.tenantName } : {}),
       cloudEnvironment: tenantConfig.cloudEnvironment,
       operationMode,
       isPreview: state.isPreview,
       selectedObjectCount: getEstimatedTaskCount(state.selectedTargets, state.categorySelections),
-      scope,
-      licenses: getWizardRunLicenses(state),
+      ...(scope !== undefined ? { scope } : {}),
+      ...(licenses !== undefined ? { licenses } : {}),
     };
     // The queue uses the wizard state directly. The stored scope is only for a later live run.
     await runExecution(configuration, ({ shouldCancel, onProgress }) =>
@@ -375,7 +378,7 @@ export function useHydrationExecution() {
           });
         }
         return buildRerunTaskQueue(plan.sourceTasks, configuration.operationMode, { shouldCancel, onProgress });
-      }, { claimedRunLockRelease });
+      }, claimedRunLockRelease !== undefined ? { claimedRunLockRelease } : {});
     },
     [runExecution],
   );

@@ -26,16 +26,16 @@ interface ExecutionControlsProps {
   isCompleted: boolean;
   outcome: ExecutionOutcome | null;
   startTime: Date;
-  endTime?: Date | null;
+  endTime?: Date | null | undefined;
   /** Total time of closed engine pause waits, in milliseconds. */
-  pausedMs?: number;
+  pausedMs?: number | undefined;
   /** Start of the open engine pause wait, or null. */
-  pauseStartedAt?: Date | null;
-  batchProgress?: BatchProgress | null;
-  onPause?: () => void;
-  onResume?: () => void;
-  onCancel?: () => void;
-  onDownloadLog?: () => void;
+  pauseStartedAt?: Date | null | undefined;
+  batchProgress?: BatchProgress | null | undefined;
+  onPause?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+  onCancel?: (() => void) | undefined;
+  onDownloadLog?: (() => void) | undefined;
 }
 
 /**

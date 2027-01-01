@@ -7,7 +7,7 @@ import { HydrationTask } from "@/types/hydration";
 import { DeviceFilter } from "@/types/graph";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
-import { requireTenantCache } from "../utils";
+import { buildCreatedTaskResult, requireTenantCache } from "../utils";
 import { buildFilterCreateBody, findExistingFilter } from "../existingObjects";
 import { updateExistingObject } from "../updateResolver";
 import { createFilter } from "@/lib/graph/filters";
@@ -69,12 +69,7 @@ export async function executeFilterTask(
       context.cachedFilters.push(created);
     }
 
-    return {
-      task,
-      success: true,
-      skipped: false,
-      createdId: created.id,
-    };
+    return buildCreatedTaskResult(task, created.id);
   }
 
   return { task, success: false, skipped: false, error: "Invalid operation mode" };

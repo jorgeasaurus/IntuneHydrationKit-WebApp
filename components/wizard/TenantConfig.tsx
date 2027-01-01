@@ -301,7 +301,7 @@ export function TenantConfig(): React.JSX.Element {
     setTenantConfig({
       tenantId,
       homeAccountId,
-      tenantName: tenantName || undefined,
+      ...(tenantName ? { tenantName } : {}),
       cloudEnvironment: "global",
     });
     nextStep();

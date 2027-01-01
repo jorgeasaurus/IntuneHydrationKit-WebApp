@@ -350,7 +350,7 @@ export function createSummary(
 
   return {
     tenantId,
-    tenantName,
+    ...(tenantName !== undefined ? { tenantName } : {}),
     operationMode,
     startTime,
     endTime,
@@ -360,8 +360,8 @@ export function createSummary(
     categoryBreakdown,
     errors,
     warnings,
-    batchStats,
-    provenance,
+    ...(batchStats !== undefined ? { batchStats } : {}),
+    ...(provenance !== undefined ? { provenance } : {}),
   };
 }
 

@@ -7,7 +7,7 @@ import { HydrationTask } from "@/types/hydration";
 import { DeviceGroup } from "@/types/graph";
 import { ExecutionContext, ExecutionResult } from "../types";
 import { executeDeleteTask } from "../deleteResolver";
-import { requireTenantCache } from "../utils";
+import { buildCreatedTaskResult, requireTenantCache } from "../utils";
 import { buildGroupCreateBody, findExistingGroup } from "../existingObjects";
 import { updateExistingObject } from "../updateResolver";
 import {
@@ -55,7 +55,9 @@ async function createGroupFromTemplate(
   const { group, ownerError } = await createGroupWithServicePrincipalOwner(context.client, body, owner.id);
   return {
     group,
-    warning: ownerError ? `Created, but the service principal owner was not added: ${ownerError}` : undefined,
+    ...(ownerError
+      ? { warning: `Created, but the service principal owner was not added: ${ownerError}` }
+      : {}),
   };
 }
 
@@ -112,13 +114,7 @@ export async function executeGroupTask(
       context.cachedIntuneGroups.push(created);
     }
 
-    return {
-      task,
-      success: true,
-      skipped: false,
-      createdId: created.id,
-      warning,
-    };
+    return buildCreatedTaskResult(task, created.id, warning);
   }
 
   return { task, success: false, skipped: false, error: "Invalid operation mode" };

@@ -209,7 +209,9 @@ function prepare(kind: CompareKind, template: JsonRecord, actual: JsonRecord): {
         expected: normalizeCompliance(cleanPolicyRecursively(template) as JsonRecord),
         received: normalizeCompliance(actual),
       };
-    default:
+    case "SettingsCatalog":
+    case "DeviceConfiguration":
+    case "DriverUpdateProfiles":
       return { expected: template, received: actual };
   }
 }

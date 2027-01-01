@@ -240,8 +240,12 @@ export async function createCompliancePolicy(
       const scriptRef = policyBody.deviceCompliancePolicyScript;
       if (scriptRef && typeof scriptRef === "object") {
         policyBody.deviceCompliancePolicyScript = {
-          deviceComplianceScriptId: scriptRef.deviceComplianceScriptId,
-          rulesContent: scriptRef.rulesContent,
+          ...(scriptRef.deviceComplianceScriptId !== undefined
+            ? { deviceComplianceScriptId: scriptRef.deviceComplianceScriptId }
+            : {}),
+          ...(scriptRef.rulesContent !== undefined
+            ? { rulesContent: scriptRef.rulesContent }
+            : {}),
         };
       }
     }

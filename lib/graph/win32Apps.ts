@@ -510,8 +510,8 @@ function toWin32AppCandidate(found: FoundObject): Win32LobApp | null {
   return {
     id: found.id,
     displayName: found.displayName,
-    description: typeof found.description === "string" ? found.description : undefined,
-    notes: typeof found.notes === "string" ? found.notes : undefined,
+    ...(typeof found.description === "string" ? { description: found.description } : {}),
+    ...(typeof found.notes === "string" ? { notes: found.notes } : {}),
   };
 }
 

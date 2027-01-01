@@ -109,7 +109,7 @@ async function linkDevicePreparationGroup(
     task,
     success: false,
     skipped: false,
-    createdId: policyId,
+    ...(policyId !== undefined ? { createdId: policyId } : {}),
     error: `Policy created, but ${reason}`,
     ...getGraphErrorInfo(error),
   });
@@ -158,7 +158,12 @@ export async function executeEnrollmentTask(
         return { task, success: true, skipped: false };
       }
       const created = await createEnrollmentProfile(client, template, primaryToken.id);
-      return { task, success: true, skipped: false, createdId: created.id };
+      return {
+      task,
+      success: true,
+      skipped: false,
+      ...(created.id !== undefined ? { createdId: created.id } : {}),
+    };
     }
 
     if (profileType === "devicePreparation") {
@@ -202,7 +207,12 @@ export async function executeEnrollmentTask(
     const groupName = profileType === "devicePreparation" ? getDevicePreparationGroupName(profileName) : undefined;
     if (groupName) return linkDevicePreparationGroup(task, context, created.id, groupName);
 
-    return { task, success: true, skipped: false, createdId: created.id };
+    return {
+      task,
+      success: true,
+      skipped: false,
+      ...(created.id !== undefined ? { createdId: created.id } : {}),
+    };
   }
 
   return { task, success: false, skipped: false, error: "Invalid operation mode" };

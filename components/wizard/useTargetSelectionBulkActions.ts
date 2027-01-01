@@ -9,7 +9,6 @@ import {
   getBaselinePolicyPathsMatchingSearch,
   getCISPolicyPathsForPlatforms,
   getCISPolicyPathsMatchingSearch,
-  getMatchingItemNames,
   getMatchingTargets,
   PLATFORM_CATEGORIES,
   platformMatchesItem,
@@ -17,6 +16,14 @@ import {
   type CategoryItem,
   type OSPlatformFilterId,
 } from "@/components/wizard/targetSelectionModel";
+import {
+  collectSearchAdditions,
+  filterSelectionAfterPlatformRemoval,
+  getSelectableNamesForPlatforms,
+  mergeSelectionAdditions,
+  removeSearchMatchesFromCategories,
+  subtractSet,
+} from "@/components/wizard/targetSelectionHelpers";
 import type { CISBaselineManifest, OIBManifest } from "@/lib/templates/loader";
 
 interface UseTargetSelectionBulkActionsOptions {
@@ -41,204 +48,347 @@ interface UseTargetSelectionBulkActionsOptions {
   invalidatePendingSelectionUpdates: () => void;
 }
 
-export function useTargetSelectionBulkActions({
-  searchQuery,
-  targets,
-  categoryItems,
-  selectedItems,
-  baselineManifest,
-  cisManifest,
-  cisLoading,
-  setTargets,
-  setExpandedCategories,
-  setSelectedItems,
-  setSelectedCISPolicies,
-  ensureCategoryItems,
-  ensureBaselineManifest,
-  ensureCISManifest,
-  ensureAllCategoryItems,
-  startSelectionUpdate,
-  invalidatePendingSelectionUpdates,
-}: UseTargetSelectionBulkActionsOptions) {
+function selectAllMatchingSearch(
+  options: UseTargetSelectionBulkActionsOptions,
+  search: string
+): void {
+  const matchingTargetIds = getMatchingTargets(
+    TARGETS,
+    search,
+    options.categoryItems,
+    options.baselineManifest,
+    options.cisManifest
+  ).map((target) => target.id);
+  const matchingTargetIdSet = new Set<TaskCategory>(matchingTargetIds);
+
+  options.setTargets((prev) => [...new Set([...prev, ...matchingTargetIds])]);
+  options.setExpandedCategories((prev) => new Set([...prev, ...matchingTargetIds]));
+
+  const additions = collectSearchAdditions(options.categoryItems, search);
+  if (options.baselineManifest && matchingTargetIdSet.has("baseline")) {
+    const manifestMatches = getBaselinePolicyPathsMatchingSearch(options.baselineManifest.files, search);
+    additions.baseline = [...new Set([...(additions.baseline ?? []), ...manifestMatches])];
+  }
+  if (Object.keys(additions).length > 0) {
+    options.setSelectedItems((prev) => mergeSelectionAdditions(prev, additions));
+  }
+
+  if (options.cisManifest && matchingTargetIdSet.has("cisBaseline")) {
+    const matchingCIS = getCISPolicyPathsMatchingSearch(options.cisManifest.files, search);
+    options.setSelectedCISPolicies((prev) => new Set([...prev, ...matchingCIS]));
+  }
+}
+
+interface PlatformSelectionBatch {
+  categories: TaskCategory[];
+  regularAndBaseline: Record<string, string[]>;
+  cisPolicies: string[] | null;
+}
+
+function collectPlatformSelectionBatch(
+  categories: readonly TaskCategory[],
+  allCategoryItems: Record<string, CategoryItem[]>,
+  platforms: readonly OSPlatformFilterId[],
+  baselineManifest: OIBManifest | null,
+  cisManifest: CISBaselineManifest | null
+): PlatformSelectionBatch {
+  const categorySet = new Set<TaskCategory>(categories);
+  const enabled: TaskCategory[] = [];
+  const regularAndBaseline: Record<string, string[]> = {};
+
+  for (const category of categories) {
+    if (category === "baseline" || category === "cisBaseline") continue;
+    const matchingNames = getSelectableNamesForPlatforms(
+      allCategoryItems[category] ?? [],
+      category,
+      platforms
+    );
+    if (matchingNames.length > 0) {
+      enabled.push(category);
+      regularAndBaseline[category] = matchingNames;
+    }
+  }
+
+  if (baselineManifest && categorySet.has("baseline")) {
+    const matchingBaseline = getBaselinePolicyPathsForPlatforms(baselineManifest.files, [...platforms]);
+    if (matchingBaseline.length > 0) {
+      enabled.push("baseline");
+      regularAndBaseline.baseline = matchingBaseline;
+    }
+  }
+
+  let cisPolicies: string[] | null = null;
+  if (cisManifest && categorySet.has("cisBaseline")) {
+    const matchingCIS = getCISPolicyPathsForPlatforms(cisManifest.files, [...platforms]);
+    if (matchingCIS.length > 0) {
+      enabled.push("cisBaseline");
+      cisPolicies = matchingCIS;
+    }
+  }
+
+  return { categories: enabled, regularAndBaseline, cisPolicies };
+}
+
+async function selectAllForPlatforms(
+  options: UseTargetSelectionBulkActionsOptions,
+  platforms: OSPlatformFilterId[],
+  isCurrent: () => boolean
+): Promise<void> {
+  const allPlatformCategories = new Set<TaskCategory>();
+  platforms.forEach((platform) =>
+    PLATFORM_CATEGORIES[platform].forEach((category) => allPlatformCategories.add(category))
+  );
+
+  const categoryList = [...allPlatformCategories];
+  const { allCategoryItems, loadedBaselineManifest, loadedCISManifest } =
+    await loadPlatformCatalogs(options, categoryList, true);
+  if (!isCurrent()) return;
+
+  const batch = collectPlatformSelectionBatch(
+    categoryList,
+    allCategoryItems,
+    platforms,
+    loadedBaselineManifest,
+    loadedCISManifest
+  );
+
+  const newSelected: Record<string, Set<string>> = {};
+  for (const [category, names] of Object.entries(batch.regularAndBaseline)) {
+    newSelected[category] = new Set(names);
+  }
+  if (batch.cisPolicies) {
+    options.setSelectedCISPolicies(new Set(batch.cisPolicies));
+  }
+
+  options.setTargets(batch.categories);
+  options.setExpandedCategories(new Set(batch.categories));
+  options.setSelectedItems(newSelected);
+}
+
+async function selectAllUnfiltered(
+  options: UseTargetSelectionBulkActionsOptions,
+  isCurrent: () => boolean
+): Promise<void> {
+  const allTargetIds = TARGETS.map((target) => target.id);
+  options.setTargets(allTargetIds);
+  options.setExpandedCategories(new Set(allTargetIds));
+
+  const categoryItemsToSelect = await options.ensureAllCategoryItems(allTargetIds);
+  if (!isCurrent()) return;
+  const newSelected: Record<string, Set<string>> = {};
+  for (const [category, items] of Object.entries(categoryItemsToSelect)) {
+    // Opt-in items (WinGet catalog apps) are not part of Select All.
+    newSelected[category] = new Set(getDefaultSelectableItems(items).map((item) => item.displayName));
+  }
+  options.setSelectedItems((prev) => ({ ...prev, ...newSelected }));
+
+  const manifest = options.baselineManifest || (await options.ensureBaselineManifest());
+  if (!isCurrent()) return;
+  if (manifest) {
+    options.setSelectedItems((prev) => ({
+      ...prev,
+      baseline: new Set(manifest.files.map((file) => file.path)),
+    }));
+  }
+
+  const cis = options.cisLoading
+    ? options.cisManifest
+    : options.cisManifest || (await options.ensureCISManifest());
+  if (!isCurrent()) return;
+  if (cis) {
+    options.setSelectedCISPolicies(new Set(cis.files.map((file) => file.path)));
+  }
+}
+
+function deselectAllMatchingSearch(
+  options: UseTargetSelectionBulkActionsOptions,
+  search: string
+): void {
+  const newSelected = removeSearchMatchesFromCategories(
+    options.categoryItems,
+    options.selectedItems,
+    search
+  );
+  if (options.baselineManifest) {
+    const matchingPolicySet = new Set(
+      getBaselinePolicyPathsMatchingSearch(options.baselineManifest.files, search)
+    );
+    const baselineAfterCategoryPass = newSelected.baseline ?? options.selectedItems.baseline;
+    newSelected.baseline = subtractSet(baselineAfterCategoryPass, matchingPolicySet);
+  }
+  options.setSelectedItems((prev) => ({ ...prev, ...newSelected }));
+
+  if (options.cisManifest) {
+    const matchingCISSet = new Set(
+      getCISPolicyPathsMatchingSearch(options.cisManifest.files, search)
+    );
+    options.setSelectedCISPolicies((prev) => subtractSet(prev, matchingCISSet));
+  }
+}
+
+async function loadPlatformCatalogs(
+  options: UseTargetSelectionBulkActionsOptions,
+  platformCategories: readonly TaskCategory[],
+  reuseLoaded = false
+) {
+  const platformCategorySet = new Set<TaskCategory>(platformCategories);
+  const loadableCategories = platformCategories.filter(
+    (category) => category !== "baseline" && category !== "cisBaseline"
+  );
+  const loadedEntries = await Promise.all(
+    loadableCategories.map(async (category) => [
+      category,
+      reuseLoaded && options.categoryItems[category]
+        ? options.categoryItems[category]
+        : await options.ensureCategoryItems(category),
+    ] as const)
+  );
+
+  const allCategoryItems: Record<string, CategoryItem[]> = { ...options.categoryItems };
+  for (const [category, items] of loadedEntries) {
+    if (items.length > 0) allCategoryItems[category] = items;
+  }
+
+  const loadedBaselineManifest = platformCategorySet.has("baseline")
+    ? options.baselineManifest || (await options.ensureBaselineManifest())
+    : options.baselineManifest;
+  const loadedCISManifest = platformCategorySet.has("cisBaseline")
+    ? options.cisManifest || (await options.ensureCISManifest())
+    : options.cisManifest;
+
+  return { allCategoryItems, loadedBaselineManifest, loadedCISManifest };
+}
+
+async function applyAddedPlatformFilter(
+  options: UseTargetSelectionBulkActionsOptions,
+  platformId: OSPlatformFilterId,
+  isCurrent: () => boolean,
+  isPlatformStillActive: () => boolean
+): Promise<void> {
+  const platformCategories = PLATFORM_CATEGORIES[platformId];
+  const { allCategoryItems, loadedBaselineManifest, loadedCISManifest } =
+    await loadPlatformCatalogs(options, platformCategories);
+  if (!isCurrent() || !isPlatformStillActive()) return;
+
+  const batch = collectPlatformSelectionBatch(
+    platformCategories,
+    allCategoryItems,
+    [platformId],
+    loadedBaselineManifest,
+    loadedCISManifest
+  );
+
+  const targetSet = new Set(options.targets);
+  const categoriesToEnable = batch.categories.filter((category) => !targetSet.has(category));
+
+  if (batch.cisPolicies) {
+    const cisAdditions = batch.cisPolicies;
+    options.setSelectedCISPolicies((prev) => new Set([...prev, ...cisAdditions]));
+  }
+
+  if (categoriesToEnable.length > 0) {
+    options.setTargets((prev) => [...new Set([...prev, ...categoriesToEnable])]);
+    options.setExpandedCategories((prev) => new Set([...prev, ...categoriesToEnable]));
+  }
+
+  if (Object.keys(batch.regularAndBaseline).length > 0) {
+    options.setSelectedItems((prev) => mergeSelectionAdditions(prev, batch.regularAndBaseline));
+  }
+}
+
+function applyRemovedPlatformFilter(
+  options: UseTargetSelectionBulkActionsOptions,
+  platformId: OSPlatformFilterId,
+  remainingPlatforms: OSPlatformFilterId[]
+): void {
+  const newSelectedItems: Record<string, Set<string>> = {};
+
+  for (const [cat, items] of Object.entries(options.categoryItems)) {
+    const category = cat as TaskCategory;
+    const current = options.selectedItems[category];
+    if (!current) continue;
+
+    const itemsByName = new Map(items.map((item) => [item.displayName, item]));
+    newSelectedItems[category] = filterSelectionAfterPlatformRemoval(
+      current,
+      itemsByName,
+      (item, platform) => platformMatchesItem(platform, item, category),
+      platformId,
+      remainingPlatforms
+    );
+  }
+
+  if (options.baselineManifest && options.selectedItems.baseline) {
+    const baselineFilesByPath = new Map(
+      options.baselineManifest.files.map((file) => [file.path, file])
+    );
+    newSelectedItems.baseline = filterSelectionAfterPlatformRemoval(
+      options.selectedItems.baseline,
+      baselineFilesByPath,
+      baselineFileMatchesPlatform,
+      platformId,
+      remainingPlatforms
+    );
+  }
+
+  if (options.cisManifest) {
+    const cisFilesByPath = new Map(options.cisManifest.files.map((file) => [file.path, file]));
+    options.setSelectedCISPolicies((prev) =>
+      filterSelectionAfterPlatformRemoval(
+        prev,
+        cisFilesByPath,
+        cisFileMatchesPlatform,
+        platformId,
+        remainingPlatforms
+      )
+    );
+  }
+
+  options.setSelectedItems((prev) => ({ ...prev, ...newSelectedItems }));
+}
+
+export function useTargetSelectionBulkActions(options: UseTargetSelectionBulkActionsOptions) {
   const [selectedPlatformFilters, setSelectedPlatformFilters] = useState<Set<string>>(new Set());
   const activePlatformFiltersRef = useRef<Set<string>>(new Set());
 
   const handleSelectAll = async () => {
-    const isCurrent = startSelectionUpdate();
-    const search = searchQuery.toLowerCase().trim();
-    const hasPlatformFilters = selectedPlatformFilters.size > 0;
+    const isCurrent = options.startSelectionUpdate();
+    const search = options.searchQuery.toLowerCase().trim();
 
     if (search) {
-      const matchingTargetIds = getMatchingTargets(
-        TARGETS,
-        search,
-        categoryItems,
-        baselineManifest,
-        cisManifest
-      ).map((target) => target.id);
-      const matchingTargetIdSet = new Set<TaskCategory>(matchingTargetIds);
-      setTargets(prev => [...new Set([...prev, ...matchingTargetIds])]);
-      setExpandedCategories(prev => new Set([...prev, ...matchingTargetIds]));
-
-      const additions: Record<string, string[]> = {};
-      for (const [cat, items] of Object.entries(categoryItems)) {
-        const matchingNames = getMatchingItemNames(items, search);
-        if (matchingNames.length > 0) {
-          additions[cat] = matchingNames;
-        }
-      }
-      if (Object.keys(additions).length > 0) {
-        setSelectedItems((prev) => {
-          const next = { ...prev };
-          for (const [cat, names] of Object.entries(additions)) {
-            next[cat] = new Set([...(prev[cat] || []), ...names]);
-          }
-          return next;
-        });
-      }
-
-      if (baselineManifest && matchingTargetIdSet.has("baseline")) {
-        const matchingPolicies = getBaselinePolicyPathsMatchingSearch(baselineManifest.files, search);
-        setSelectedItems(prev => ({
-          ...prev,
-          baseline: new Set([...(prev.baseline || []), ...matchingPolicies])
-        }));
-      }
-
-      if (cisManifest && matchingTargetIdSet.has("cisBaseline")) {
-        const matchingCIS = getCISPolicyPathsMatchingSearch(cisManifest.files, search);
-        setSelectedCISPolicies(prev => new Set([...prev, ...matchingCIS]));
-      }
+      selectAllMatchingSearch(options, search);
       return;
     }
 
-    if (hasPlatformFilters) {
-      const platforms = [...selectedPlatformFilters] as OSPlatformFilterId[];
-      const allPlatformCategories = new Set<TaskCategory>();
-      platforms.forEach(p => PLATFORM_CATEGORIES[p].forEach(c => allPlatformCategories.add(c)));
-
-      const categoriesToEnable: TaskCategory[] = [];
-      const newSelected: Record<string, Set<string>> = {};
-      const selectableCategories = [...allPlatformCategories].filter(
-        category => category !== "baseline" && category !== "cisBaseline"
+    if (selectedPlatformFilters.size > 0) {
+      await selectAllForPlatforms(
+        options,
+        [...selectedPlatformFilters] as OSPlatformFilterId[],
+        isCurrent
       );
-      const categoryEntries = await Promise.all(
-        selectableCategories.map(async category => [
-          category,
-          categoryItems[category] || await ensureCategoryItems(category),
-        ] as const)
-      );
-
-      for (const [category, items] of categoryEntries) {
-        const matchingItems = getDefaultSelectableItems(items).filter(item =>
-          platforms.some(platform => platformMatchesItem(platform, item, category))
-        );
-
-        if (matchingItems.length > 0) {
-          categoriesToEnable.push(category);
-          newSelected[category] = new Set(matchingItems.map(i => i.displayName));
-        }
-      }
-
-      const manifest = allPlatformCategories.has("baseline")
-        ? baselineManifest || await ensureBaselineManifest()
-        : baselineManifest;
-      if (manifest && allPlatformCategories.has("baseline")) {
-        const matchingBaseline = getBaselinePolicyPathsForPlatforms(manifest.files, platforms);
-        if (matchingBaseline.length > 0) {
-          categoriesToEnable.push("baseline");
-          newSelected.baseline = new Set(matchingBaseline);
-        }
-      }
-
-      const cis = allPlatformCategories.has("cisBaseline")
-        ? cisManifest || await ensureCISManifest()
-        : cisManifest;
-      if (!isCurrent()) return;
-      if (cis && allPlatformCategories.has("cisBaseline")) {
-        const matchingCIS = getCISPolicyPathsForPlatforms(cis.files, platforms);
-        if (matchingCIS.length > 0) {
-          categoriesToEnable.push("cisBaseline");
-          setSelectedCISPolicies(new Set(matchingCIS));
-        }
-      }
-
-      setTargets(categoriesToEnable);
-      setExpandedCategories(new Set(categoriesToEnable));
-      setSelectedItems(newSelected);
       return;
     }
 
-    const allTargetIds = TARGETS.map(t => t.id);
-    setTargets(allTargetIds);
-    setExpandedCategories(new Set(allTargetIds));
-
-    const categoryItemsToSelect = await ensureAllCategoryItems(allTargetIds);
-    if (!isCurrent()) return;
-    const newSelected: Record<string, Set<string>> = {};
-    for (const [cat, items] of Object.entries(categoryItemsToSelect)) {
-      // Opt-in items (WinGet catalog apps) are not part of Select All.
-      newSelected[cat] = new Set(getDefaultSelectableItems(items).map(i => i.displayName));
-    }
-    setSelectedItems(prev => ({ ...prev, ...newSelected }));
-
-    const manifest = baselineManifest || await ensureBaselineManifest();
-    if (!isCurrent()) return;
-    if (manifest) {
-      setSelectedItems(prev => ({
-        ...prev,
-        baseline: new Set(manifest.files.map(f => f.path))
-      }));
-    }
-
-    const cis = cisLoading ? cisManifest : cisManifest || await ensureCISManifest();
-    if (!isCurrent()) return;
-    if (cis) {
-      setSelectedCISPolicies(new Set(cis.files.map(f => f.path)));
-    }
+    await selectAllUnfiltered(options, isCurrent);
   };
 
   const handleDeselectAll = () => {
-    invalidatePendingSelectionUpdates();
-    const search = searchQuery.toLowerCase().trim();
+    options.invalidatePendingSelectionUpdates();
+    const search = options.searchQuery.toLowerCase().trim();
 
     if (search) {
-      const newSelected: Record<string, Set<string>> = {};
-      for (const [cat, items] of Object.entries(categoryItems)) {
-        const current = selectedItems[cat] || new Set();
-        const matchingNameSet = new Set(getMatchingItemNames(items, search));
-        newSelected[cat] = new Set([...current].filter(name => !matchingNameSet.has(name)));
-      }
-      setSelectedItems(prev => ({ ...prev, ...newSelected }));
-
-      if (baselineManifest) {
-        const matchingPolicies = getBaselinePolicyPathsMatchingSearch(baselineManifest.files, search);
-        const matchingPolicySet = new Set(matchingPolicies);
-        setSelectedItems(prev => {
-          const current = prev.baseline || new Set();
-          return {
-            ...prev,
-            baseline: new Set([...current].filter(p => !matchingPolicySet.has(p)))
-          };
-        });
-      }
-
-      if (cisManifest) {
-        const matchingCIS = getCISPolicyPathsMatchingSearch(cisManifest.files, search);
-        const matchingCISSet = new Set(matchingCIS);
-        setSelectedCISPolicies(prev => new Set([...prev].filter(p => !matchingCISSet.has(p))));
-      }
+      deselectAllMatchingSearch(options, search);
       return;
     }
 
-    setTargets([]);
-    setExpandedCategories(new Set());
-    setSelectedItems({});
-    setSelectedCISPolicies(new Set());
+    options.setTargets([]);
+    options.setExpandedCategories(new Set());
+    options.setSelectedItems({});
+    options.setSelectedCISPolicies(new Set());
   };
 
   const togglePlatformFilter = async (platformId: OSPlatformFilterId) => {
-    const isCurrent = startSelectionUpdate();
+    const isCurrent = options.startSelectionUpdate();
     const isCurrentlySelected = activePlatformFiltersRef.current.has(platformId);
     const nextPlatformFilters = new Set(activePlatformFiltersRef.current);
     if (isCurrentlySelected) {
@@ -250,121 +400,20 @@ export function useTargetSelectionBulkActions({
     setSelectedPlatformFilters(nextPlatformFilters);
 
     if (!isCurrentlySelected) {
-      const platformCategories = PLATFORM_CATEGORIES[platformId];
-      const platformCategorySet = new Set<TaskCategory>(platformCategories);
-      const targetSet = new Set(targets);
-      const categoriesToEnable: TaskCategory[] = [];
-
-      const loadableCategories = platformCategories.filter(
-        cat => cat !== "baseline" && cat !== "cisBaseline"
+      await applyAddedPlatformFilter(
+        options,
+        platformId,
+        isCurrent,
+        () => activePlatformFiltersRef.current.has(platformId)
       );
-      const loadedEntries = await Promise.all(
-        loadableCategories.map(async category => [category, await ensureCategoryItems(category)] as const)
-      );
-      const allCategoryItems: Record<string, CategoryItem[]> = { ...categoryItems };
-      for (const [category, items] of loadedEntries) {
-        if (items.length > 0) {
-          allCategoryItems[category] = items;
-        }
-      }
-
-      const loadedBaselineManifest = platformCategorySet.has("baseline")
-        ? baselineManifest || await ensureBaselineManifest()
-        : baselineManifest;
-      const loadedCISManifest = platformCategorySet.has("cisBaseline")
-        ? cisManifest || await ensureCISManifest()
-        : cisManifest;
-      if (!isCurrent() || !activePlatformFiltersRef.current.has(platformId)) return;
-
-      const additions: Record<string, string[]> = {};
-      for (const category of platformCategories) {
-        if (category === "baseline" || category === "cisBaseline") continue;
-
-        const items = allCategoryItems[category] || [];
-        const matchingItems = getDefaultSelectableItems(items).filter(item => platformMatchesItem(platformId, item, category));
-        if (matchingItems.length > 0) {
-          if (!targetSet.has(category)) {
-            categoriesToEnable.push(category);
-          }
-          additions[category] = matchingItems.map(i => i.displayName);
-        }
-      }
-
-      if (loadedBaselineManifest && platformCategorySet.has("baseline")) {
-        const matchingBaseline = getBaselinePolicyPathsForPlatforms(loadedBaselineManifest.files, [platformId]);
-        if (matchingBaseline.length > 0) {
-          if (!targetSet.has("baseline")) {
-            categoriesToEnable.push("baseline");
-          }
-          additions.baseline = matchingBaseline;
-        }
-      }
-
-      if (loadedCISManifest && platformCategorySet.has("cisBaseline")) {
-        const matchingCIS = getCISPolicyPathsForPlatforms(loadedCISManifest.files, [platformId]);
-        if (matchingCIS.length > 0) {
-          if (!targetSet.has("cisBaseline")) {
-            categoriesToEnable.push("cisBaseline");
-          }
-          setSelectedCISPolicies(prev => new Set([...prev, ...matchingCIS]));
-        }
-      }
-
-      if (categoriesToEnable.length > 0) {
-        setTargets(prev => [...new Set([...prev, ...categoriesToEnable])]);
-        setExpandedCategories(prev => new Set([...prev, ...categoriesToEnable]));
-      }
-
-      if (Object.keys(additions).length > 0) {
-        setSelectedItems((prev) => {
-          const next = { ...prev };
-          for (const [cat, names] of Object.entries(additions)) {
-            next[cat] = new Set([...(prev[cat] || []), ...names]);
-          }
-          return next;
-        });
-      }
       return;
     }
 
-    const remainingPlatforms = [...nextPlatformFilters] as OSPlatformFilterId[];
-    const newSelectedItems: Record<string, Set<string>> = {};
-
-    for (const [cat, items] of Object.entries(categoryItems)) {
-      const category = cat as TaskCategory;
-      const current = selectedItems[category];
-      if (!current) continue;
-
-      const itemsByName = new Map(items.map(item => [item.displayName, item]));
-      newSelectedItems[category] = new Set([...current].filter(itemName => {
-        const item = itemsByName.get(itemName);
-        if (!item) return true;
-        if (!platformMatchesItem(platformId, item, category)) return true;
-        return remainingPlatforms.some(p => platformMatchesItem(p, item, category));
-      }));
-    }
-
-    if (baselineManifest && selectedItems.baseline) {
-      const baselineFilesByPath = new Map(baselineManifest.files.map(file => [file.path, file]));
-      newSelectedItems.baseline = new Set([...selectedItems.baseline].filter(path => {
-        const file = baselineFilesByPath.get(path);
-        if (!file) return true;
-        if (!baselineFileMatchesPlatform(file, platformId)) return true;
-        return remainingPlatforms.some(p => baselineFileMatchesPlatform(file, p));
-      }));
-    }
-
-    if (cisManifest) {
-      const cisFilesByPath = new Map(cisManifest.files.map(file => [file.path, file]));
-      setSelectedCISPolicies(prev => new Set([...prev].filter(path => {
-        const file = cisFilesByPath.get(path);
-        if (!file) return true;
-        if (!cisFileMatchesPlatform(file, platformId)) return true;
-        return remainingPlatforms.some(p => cisFileMatchesPlatform(file, p));
-      })));
-    }
-
-    setSelectedItems(prev => ({ ...prev, ...newSelectedItems }));
+    applyRemovedPlatformFilter(
+      options,
+      platformId,
+      [...nextPlatformFilters] as OSPlatformFilterId[]
+    );
   };
 
   return {

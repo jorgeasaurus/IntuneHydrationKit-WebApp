@@ -509,12 +509,13 @@ async function executeCreateCa(
       body,
       "beta"
     );
+    const caType =
+      created.cloudCertificationAuthorityType ?? template.cloudCertificationAuthorityType;
     const cacheEntry: TenantCloudCertificationAuthority = {
       ...created,
       displayName: created.displayName ?? template.displayName,
       description: created.description ?? String(body.description),
-      cloudCertificationAuthorityType:
-        created.cloudCertificationAuthorityType ?? template.cloudCertificationAuthorityType,
+      ...(caType !== undefined ? { cloudCertificationAuthorityType: caType } : {}),
     };
     existingCas.push(cacheEntry);
 

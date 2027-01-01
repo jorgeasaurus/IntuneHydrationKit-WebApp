@@ -7,7 +7,7 @@ import type { OperationMode } from "@/types/hydration";
 
 interface ExecutionApprovalCardProps {
   isPreview: boolean;
-  operationMode?: OperationMode;
+  operationMode?: OperationMode | undefined;
   estimatedObjects: number;
   approved: boolean;
   onApprovedChange: (approved: boolean) => void;

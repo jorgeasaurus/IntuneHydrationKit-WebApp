@@ -249,31 +249,301 @@ function assertIncompleteLoadCoversSelection(
   );
 }
 
-/**
- * Build task queue from selected categories (async version)
- * Fetches real templates from local IntuneTemplates directory
- */
-export async function buildTaskQueueAsync(
-  selectedCategories: TaskCategory[],
+type ProgressEmitter = QueueOptions["onProgress"];
+
+async function loadCategoryTemplatesForQueue(
+  category: TaskCategory,
+  label: string,
   operationMode: OperationMode,
-  options?: QueueOptions,
-): Promise<HydrationTask[]> {
-  const emit = options?.onProgress;
-  const throwIfCancelled = (): void => {
-    if (options?.shouldCancel?.()) {
-      throw new Error("Task queue construction cancelled.");
+  selection: CategorySelections[keyof CategorySelections] | undefined,
+  selectedKeys: Set<string> | undefined,
+  options: QueueOptions | undefined,
+  throwIfCancelled: () => void,
+  emit: ProgressEmitter,
+): Promise<{ categoryTemplates: TemplateItem[]; items: TemplateItem[] }> {
+  if (selectedKeys?.size === 0) {
+    emit?.(`No ${label.toLowerCase()} items are selected`, "info");
+    return { categoryTemplates: [], items: [] };
+  }
+
+  const source = getTemplateSource(category, selectedKeys, options);
+  // An incomplete list from an earlier failed load is never reused; it is reloaded instead.
+  const cached = getCachedTemplates(source.cacheKey, { completeOnly: true }) as TemplateItem[] | null;
+  let templates: TemplateItem[];
+
+  if (cached) {
+    emit?.(`Using ${cached.length} cached templates for ${label}`, "info");
+    templates = cached;
+  } else {
+    emit?.(`Fetching templates for ${label}...`);
+    const report: TemplateLoadReport = { failedFiles: [] };
+    throwIfCancelled();
+    templates = await source.load(throwIfCancelled, report);
+    throwIfCancelled();
+    const complete = report.failedFiles.length === 0;
+    if (!complete) {
+      // A delete with a direct selection queues the selected tenant object names as they
+      // are, so it does not need the templates. CIS is the exception: its selection is a
+      // list of file paths that the templates map to display names.
+      const queuesSelectionDirectly =
+        operationMode === "delete" &&
+        category !== "cisBaseline" &&
+        !!selection &&
+        "selectedItems" in selection &&
+        !!selection.selectedItems?.length;
+      if (queuesSelectionDirectly) {
+        emit?.(
+          `${report.failedFiles.length} ${label.toLowerCase()} template file(s) failed to load; the selected items are queued by name`,
+          "warning",
+        );
+      } else {
+        assertIncompleteLoadCoversSelection(category, label, templates, selectedKeys, report.failedFiles);
+        emit?.(
+          `${report.failedFiles.length} ${label.toLowerCase()} template file(s) failed to load; every selected template loaded`,
+          "warning",
+        );
+      }
     }
-  };
-  const loadTemplates = async <T>(load: () => Promise<T>): Promise<T> => {
-    throwIfCancelled();
-    const value = await load();
-    throwIfCancelled();
-    return value;
-  };
-  console.log(`[Task Queue] Building task queue for categories:`, selectedCategories);
-  emit?.(
-    `Preparing ${selectedCategories.length} categor${selectedCategories.length === 1 ? "y" : "ies"}: ${selectedCategories.join(", ")}`,
+    // Only the unfiltered template list is cached; the selection is applied per run. An incomplete
+    // list stays readable for this run's executors but is reloaded by the next run.
+    cacheTemplates(source.cacheKey, templates, { complete });
+  }
+
+  const items = selectedKeys
+    ? templates.filter((template) => selectedKeys.has(getTemplateSelectionKey(category, template)))
+    : getUnselectedDefaultTemplates(category, operationMode, templates);
+  if (selectedKeys) {
+    emit?.(`Filtered to ${items.length} of ${templates.length} ${label.toLowerCase()} based on selection`, "info");
+  }
+  return { categoryTemplates: templates, items };
+}
+
+function appendDirectCisDeleteTasks(
+  tasks: HydrationTask[],
+  nextId: () => string,
+  operationMode: OperationMode,
+  directSelectedItems: readonly string[],
+  items: TemplateItem[],
+): void {
+  const pathToDisplayName = new Map<string, string>();
+  for (const item of items) {
+    const displayName = item.displayName || item.name;
+    if (item._cisFilePath && displayName) {
+      pathToDisplayName.set(item._cisFilePath, displayName);
+    }
+  }
+
+  for (const selectedPath of directSelectedItems) {
+    const displayName =
+      pathToDisplayName.get(selectedPath) ||
+      selectedPath.replace(/\.json$/, "").split("/").pop() ||
+      selectedPath;
+    tasks.push({
+      id: nextId(),
+      category: "cisBaseline",
+      operation: operationMode,
+      itemName: displayName,
+      templatePath: selectedPath,
+      status: "pending",
+    });
+  }
+}
+
+function appendDirectCloudPkiDeleteTasks(
+  tasks: HydrationTask[],
+  nextId: () => string,
+  operationMode: OperationMode,
+  directSelectedItems: readonly string[],
+  categoryTemplates: TemplateItem[],
+): void {
+  // Delete Cloud PKI objects in reverse dependency order: SCEP -> trusted -> issuing CA -> root CA.
+  const cloudPkiTemplates = categoryTemplates.filter(isCloudPkiTemplate);
+  const resolved = directSelectedItems.map((itemName) => {
+    const match = cloudPkiTemplates.find((template) => namesMatch(template.displayName, itemName));
+    return {
+      itemName,
+      templatePath: match?._cloudPkiFilePath,
+      rank: match ? getCloudPkiKindOrder(match._cloudPkiKind, "delete") : -1,
+      folder: match?._cloudPkiFolder ?? "",
+    };
+  });
+  resolved.sort((left, right) => {
+    if (left.rank !== right.rank) return left.rank - right.rank;
+    const folderDiff = left.folder.localeCompare(right.folder, "en");
+    return folderDiff !== 0 ? folderDiff : left.itemName.localeCompare(right.itemName, "en");
+  });
+  for (const entry of resolved) {
+    tasks.push({
+      id: nextId(),
+      category: "cloudPki",
+      operation: operationMode,
+      itemName: entry.itemName,
+      ...(entry.templatePath ? { templatePath: entry.templatePath } : {}),
+      status: "pending",
+    });
+  }
+}
+
+function appendDirectDeleteTasks(
+  tasks: HydrationTask[],
+  nextId: () => string,
+  category: TaskCategory,
+  operationMode: OperationMode,
+  directSelectedItems: readonly string[],
+  items: TemplateItem[],
+  categoryTemplates: TemplateItem[],
+): void {
+  console.log(
+    `[Task Queue] Using ${directSelectedItems.length} selected items directly for ${category} (delete mode)`,
   );
+
+  // For cisBaseline, selectedItems contains file paths - need to look up displayNames
+  if (category === "cisBaseline" && items.length > 0) {
+    appendDirectCisDeleteTasks(tasks, nextId, operationMode, directSelectedItems, items);
+    return;
+  }
+
+  if (category === "cloudPki") {
+    appendDirectCloudPkiDeleteTasks(tasks, nextId, operationMode, directSelectedItems, categoryTemplates);
+    return;
+  }
+
+  for (const itemName of directSelectedItems) {
+    tasks.push({ id: nextId(), category, operation: operationMode, itemName, status: "pending" });
+  }
+}
+
+function getTemplatePathForTask(category: TaskCategory, item: TemplateItem): string | undefined {
+  if (category === "cisBaseline") return typeof item._cisFilePath === "string" ? item._cisFilePath : undefined;
+  if (category === "baseline") return typeof item._oibFilePath === "string" ? item._oibFilePath : undefined;
+  if (category === "cloudPki") return typeof item._cloudPkiFilePath === "string" ? item._cloudPkiFilePath : undefined;
+  return undefined;
+}
+
+function resolveTemplateItemName(item: TemplateItem): string {
+  const filePath = typeof item._cisFilePath === "string" ? item._cisFilePath : undefined;
+  const extractedName = filePath ? filePath.replace(/\.json$/, "").split("/").pop() : undefined;
+  // Use name first (matches batchExecutor lookup order: p.name || p.displayName)
+  return (
+    (typeof item.name === "string" ? item.name : undefined) ||
+    item.displayName ||
+    extractedName ||
+    "Unknown Policy"
+  );
+}
+
+function appendTemplateItemsAsTasks(
+  tasks: HydrationTask[],
+  nextId: () => string,
+  category: TaskCategory,
+  operationMode: OperationMode,
+  items: TemplateItem[],
+  hasBaselineSelections: boolean,
+): void {
+  if (operationMode === "delete" && hasBaselineSelections) {
+    console.log(`[Task Queue] Using ${items.length} baseline items for ${category} (${operationMode} mode)`);
+    for (const item of items) {
+      tasks.push({
+        id: nextId(),
+        category,
+        operation: operationMode,
+        itemName: item.name || item.displayName || "Unknown Policy",
+        ...(item._oibFilePath !== undefined ? { templatePath: item._oibFilePath } : {}),
+        status: "pending",
+      });
+    }
+    return;
+  }
+
+  const orderedItems =
+    category === "cloudPki"
+      ? sortCloudPkiTemplates(items.filter(isCloudPkiTemplate), operationMode)
+      : items;
+  console.log(
+    `[Task Queue] Creating ${orderedItems.length} tasks for ${category}:`,
+    orderedItems
+      .slice(0, 5)
+      .map((item) => item.displayName || item.name || "Unknown")
+      .concat(orderedItems.length > 5 ? ["..."] : []),
+  );
+
+  for (const item of orderedItems) {
+    const templatePath = getTemplatePathForTask(category, item);
+    tasks.push({
+      id: nextId(),
+      category,
+      operation: operationMode,
+      itemName: resolveTemplateItemName(item),
+      ...(templatePath !== undefined ? { templatePath } : {}),
+      status: "pending",
+    });
+  }
+}
+
+function appendStrictComplianceScriptDeletes(
+  tasks: HydrationTask[],
+  nextId: () => string,
+  category: TaskCategory,
+  operationMode: OperationMode,
+  items: TemplateItem[],
+): void {
+  // A strict prefix delete also removes the compliance script of each Custom Compliance
+  // template. Its task comes after the compliance policies, because they use the script.
+  if (category !== "compliance" || operationMode !== "delete" || !isStrictPrefix()) return;
+  for (const item of items) {
+    const itemName = getComplianceScriptDisplayName(item);
+    if (itemName) tasks.push({ id: nextId(), category, operation: operationMode, itemName, status: "pending" });
+  }
+}
+
+async function queueTasksForCategory(
+  tasks: HydrationTask[],
+  nextId: () => string,
+  category: TaskCategory,
+  categoryIndex: number,
+  totalCategories: number,
+  operationMode: OperationMode,
+  options: QueueOptions | undefined,
+  throwIfCancelled: () => void,
+  emit: ProgressEmitter,
+): Promise<void> {
+  throwIfCancelled();
+  console.log(`[Task Queue] Processing category: ${category}`);
+  const label = getTaskCategoryLabel(category);
+  emit?.(`[${categoryIndex + 1}/${totalCategories}] Loading templates for ${label}...`);
+
+  const selection = options?.categorySelections?.[category as keyof CategorySelections];
+  const selectedKeys = getSelectedKeys(category, options);
+  const { categoryTemplates, items } = await loadCategoryTemplatesForQueue(
+    category,
+    label,
+    operationMode,
+    selection,
+    selectedKeys,
+    options,
+    throwIfCancelled,
+    emit,
+  );
+
+  emit?.(`Queuing ${items.length} ${label.toLowerCase()} tasks`, "success");
+
+  const directSelectedItems =
+    selection && "selectedItems" in selection && selection.selectedItems?.length
+      ? selection.selectedItems
+      : undefined;
+  const hasBaselineSelections = category === "baseline" && selectedKeys !== undefined;
+
+  if (operationMode === "delete" && directSelectedItems) {
+    appendDirectDeleteTasks(tasks, nextId, category, operationMode, directSelectedItems, items, categoryTemplates);
+  } else {
+    appendTemplateItemsAsTasks(tasks, nextId, category, operationMode, items, hasBaselineSelections);
+  }
+
+  appendStrictComplianceScriptDeletes(tasks, nextId, category, operationMode, items);
+}
+
+function logQueueInputs(selectedCategories: TaskCategory[], options: QueueOptions | undefined): void {
+  console.log(`[Task Queue] Building task queue for categories:`, selectedCategories);
   if (options?.selectedCISCategories) {
     console.log(`[Task Queue] Selected CIS categories:`, options.selectedCISCategories);
   }
@@ -283,241 +553,10 @@ export async function buildTaskQueueAsync(
   if (options?.categorySelections) {
     console.log(`[Task Queue] Category selections provided for:`, Object.keys(options.categorySelections));
   }
-  const tasks: HydrationTask[] = [];
-  let taskId = 1;
+}
 
-  for (const [categoryIndex, category] of selectedCategories.entries()) {
-    throwIfCancelled();
-    console.log(`[Task Queue] Processing category: ${category}`);
-    const label = getTaskCategoryLabel(category);
-    emit?.(`[${categoryIndex + 1}/${selectedCategories.length}] Loading templates for ${label}...`);
-    const categorySelections = options?.categorySelections;
-    const selectionKey = category as keyof CategorySelections;
-    const selection = categorySelections?.[selectionKey];
-    const selectedKeys = getSelectedKeys(category, options);
-
-    let items: TemplateItem[] = [];
-    let categoryTemplates: TemplateItem[] = [];
-    if (selectedKeys?.size === 0) {
-      emit?.(`No ${label.toLowerCase()} items are selected`, "info");
-    } else {
-      const source = getTemplateSource(category, selectedKeys, options);
-      // An incomplete list from an earlier failed load is never reused; it is reloaded instead.
-      const cached = getCachedTemplates(source.cacheKey, { completeOnly: true }) as TemplateItem[] | null;
-      let templates: TemplateItem[];
-      if (cached) {
-        emit?.(`Using ${cached.length} cached templates for ${label}`, "info");
-        templates = cached;
-      } else {
-        emit?.(`Fetching templates for ${label}...`);
-        const report: TemplateLoadReport = { failedFiles: [] };
-        templates = await loadTemplates(() => source.load(throwIfCancelled, report));
-        const complete = report.failedFiles.length === 0;
-        if (!complete) {
-          // A delete with a direct selection queues the selected tenant object names as they
-          // are, so it does not need the templates. CIS is the exception: its selection is a
-          // list of file paths that the templates map to display names.
-          const queuesSelectionDirectly =
-            operationMode === "delete" &&
-            category !== "cisBaseline" &&
-            !!selection &&
-            "selectedItems" in selection &&
-            !!selection.selectedItems?.length;
-          if (queuesSelectionDirectly) {
-            emit?.(
-              `${report.failedFiles.length} ${label.toLowerCase()} template file(s) failed to load; the selected items are queued by name`,
-              "warning",
-            );
-          } else {
-            assertIncompleteLoadCoversSelection(category, label, templates, selectedKeys, report.failedFiles);
-            emit?.(
-              `${report.failedFiles.length} ${label.toLowerCase()} template file(s) failed to load; every selected template loaded`,
-              "warning",
-            );
-          }
-        }
-        // Only the unfiltered template list is cached; the selection is applied per run. An incomplete
-        // list stays readable for this run's executors but is reloaded by the next run.
-        cacheTemplates(source.cacheKey, templates, { complete });
-      }
-
-      categoryTemplates = templates;
-      items = selectedKeys
-        ? templates.filter((template) => selectedKeys.has(getTemplateSelectionKey(category, template)))
-        : getUnselectedDefaultTemplates(category, operationMode, templates);
-      if (selectedKeys) {
-        emit?.(`Filtered to ${items.length} of ${templates.length} ${label.toLowerCase()} based on selection`, "info");
-      }
-    }
-
-    // Report how many tasks are being queued for this category
-    emit?.(`Queuing ${items.length} ${label.toLowerCase()} tasks`, "success");
-
-    // For delete mode with specific selections, use selectedItems directly
-    // This ensures all selected items appear in the task queue, even if they don't exist in templates
-    // During execution, items that don't exist in the tenant will be marked as "skipped"
-
-    // Check if we have direct selections for this category
-    const directSelectedItems =
-      selection && "selectedItems" in selection && selection.selectedItems?.length
-        ? selection.selectedItems
-        : undefined;
-
-    // Special handling for baseline which uses baselineSelection instead of categorySelections
-    const hasBaselineSelections = category === "baseline" && selectedKeys !== undefined;
-
-    if (operationMode === "delete" && directSelectedItems) {
-      console.log(
-        `[Task Queue] Using ${directSelectedItems.length} selected items directly for ${category} (delete mode)`,
-      );
-
-      // For cisBaseline, selectedItems contains file paths - need to look up displayNames
-      if (category === "cisBaseline" && items.length > 0) {
-        const pathToDisplayName = new Map<string, string>();
-        for (const item of items) {
-          const filePath = item._cisFilePath;
-          const displayName = item.displayName || item.name;
-          if (filePath && displayName) {
-            pathToDisplayName.set(filePath, displayName);
-          }
-        }
-
-        for (const selectedPath of directSelectedItems) {
-          // Use displayName if found, otherwise extract name from path
-          const displayName =
-            pathToDisplayName.get(selectedPath) ||
-            selectedPath
-              .replace(/\.json$/, "")
-              .split("/")
-              .pop() ||
-            selectedPath;
-          tasks.push({
-            id: `task-${taskId++}`,
-            category,
-            operation: operationMode,
-            itemName: displayName,
-            templatePath: selectedPath,
-            status: "pending",
-          });
-        }
-      } else if (category === "cloudPki") {
-        // Delete Cloud PKI objects in reverse dependency order: SCEP -> trusted -> issuing CA -> root CA.
-        const cloudPkiTemplates = categoryTemplates.filter(isCloudPkiTemplate);
-        const resolved = directSelectedItems.map((itemName) => {
-          const match = cloudPkiTemplates.find((template) => namesMatch(template.displayName, itemName));
-          return {
-            itemName,
-            templatePath: match?._cloudPkiFilePath,
-            rank: match ? getCloudPkiKindOrder(match._cloudPkiKind, "delete") : -1,
-            folder: match?._cloudPkiFolder ?? "",
-          };
-        });
-        resolved.sort((left, right) => {
-          if (left.rank !== right.rank) return left.rank - right.rank;
-          const folderDiff = left.folder.localeCompare(right.folder, "en");
-          if (folderDiff !== 0) return folderDiff;
-          return left.itemName.localeCompare(right.itemName, "en");
-        });
-        for (const entry of resolved) {
-          tasks.push({
-            id: `task-${taskId++}`,
-            category,
-            operation: operationMode,
-            itemName: entry.itemName,
-            ...(entry.templatePath ? { templatePath: entry.templatePath } : {}),
-            status: "pending",
-          });
-        }
-      } else {
-        for (const itemName of directSelectedItems) {
-          tasks.push({
-            id: `task-${taskId++}`,
-            category,
-            operation: operationMode,
-            itemName,
-            status: "pending",
-          });
-        }
-      }
-    } else if (operationMode === "delete" && hasBaselineSelections) {
-      // For baseline in delete mode, create tasks from the filtered items array
-      // The items array was already filtered by selectedPolicies paths in the switch case above
-      console.log(`[Task Queue] Using ${items.length} baseline items for ${category} (${operationMode} mode)`);
-      for (const item of items) {
-        // Use name first (matches batchExecutor lookup order: p.name || p.displayName)
-        const itemName = item.name || item.displayName || "Unknown Policy";
-        tasks.push({
-          id: `task-${taskId++}`,
-          category,
-          operation: operationMode,
-          itemName,
-          templatePath: item._oibFilePath,
-          status: "pending",
-        });
-      }
-    } else {
-      const orderedItems =
-        category === "cloudPki"
-          ? sortCloudPkiTemplates(items.filter(isCloudPkiTemplate), operationMode)
-          : items;
-      console.log(
-        `[Task Queue] Creating ${orderedItems.length} tasks for ${category}:`,
-        orderedItems
-          .slice(0, 5)
-          .map((i) => i.displayName || i.name || "Unknown")
-          .concat(orderedItems.length > 5 ? ["..."] : []),
-      );
-
-      for (const item of orderedItems) {
-        // For file paths, extract just the name without extension
-        const filePath = typeof item._cisFilePath === "string" ? item._cisFilePath : undefined;
-        const oibFilePath = typeof item._oibFilePath === "string" ? item._oibFilePath : undefined;
-        const cloudPkiFilePath = typeof item._cloudPkiFilePath === "string" ? item._cloudPkiFilePath : undefined;
-        const extractedName = filePath
-          ? filePath
-              .replace(/\.json$/, "")
-              .split("/")
-              .pop()
-          : undefined;
-        // Use name first (matches batchExecutor lookup order: p.name || p.displayName)
-        const itemName =
-          (typeof item.name === "string" ? item.name : undefined) ||
-          item.displayName ||
-          extractedName ||
-          "Unknown Policy";
-
-        tasks.push({
-          id: `task-${taskId++}`,
-          category,
-          operation: operationMode,
-          itemName,
-          templatePath:
-            category === "cisBaseline"
-              ? filePath
-              : category === "baseline"
-                ? oibFilePath
-                : category === "cloudPki"
-                  ? cloudPkiFilePath
-                  : undefined,
-          status: "pending",
-        });
-      }
-    }
-
-    // A strict prefix delete also removes the compliance script of each Custom Compliance
-    // template. Its task comes after the compliance policies, because they use the script.
-    if (category === "compliance" && operationMode === "delete" && isStrictPrefix()) {
-      for (const item of items) {
-        const itemName = getComplianceScriptDisplayName(item);
-        if (itemName) tasks.push({ id: `task-${taskId++}`, category, operation: operationMode, itemName, status: "pending" });
-      }
-    }
-  }
-
-  // Deduplicate tasks by itemName within each category to prevent multiple creations/deletions
-  // This handles cases where templates might have duplicate displayNames or where the same
-  // policy appears in multiple template sources
-  const seenItems = new Map<string, Set<string>>(); // category -> set of itemNames
+function deduplicateQueuedTasks(tasks: HydrationTask[], emit: ProgressEmitter): HydrationTask[] {
+  const seenItems = new Map<string, Set<string>>();
   const deduplicatedTasks = tasks.filter((task) => {
     let categoryItems = seenItems.get(task.category);
     if (!categoryItems) {
@@ -538,7 +577,48 @@ export async function buildTaskQueueAsync(
     console.log(`[Task Queue] Removed ${duplicateCount} duplicate task(s)`);
     emit?.(`Removed ${duplicateCount} duplicate task(s)`, "info");
   }
+  return deduplicatedTasks;
+}
 
+/**
+ * Build task queue from selected categories (async version)
+ * Fetches real templates from local IntuneTemplates directory
+ */
+export async function buildTaskQueueAsync(
+  selectedCategories: TaskCategory[],
+  operationMode: OperationMode,
+  options?: QueueOptions,
+): Promise<HydrationTask[]> {
+  const emit = options?.onProgress;
+  const throwIfCancelled = (): void => {
+    if (options?.shouldCancel?.()) {
+      throw new Error("Task queue construction cancelled.");
+    }
+  };
+  logQueueInputs(selectedCategories, options);
+  emit?.(
+    `Preparing ${selectedCategories.length} categor${selectedCategories.length === 1 ? "y" : "ies"}: ${selectedCategories.join(", ")}`,
+  );
+
+  const tasks: HydrationTask[] = [];
+  let taskId = 1;
+  const nextId = () => `task-${taskId++}`;
+
+  for (const [categoryIndex, category] of selectedCategories.entries()) {
+    await queueTasksForCategory(
+      tasks,
+      nextId,
+      category,
+      categoryIndex,
+      selectedCategories.length,
+      operationMode,
+      options,
+      throwIfCancelled,
+      emit,
+    );
+  }
+
+  const deduplicatedTasks = deduplicateQueuedTasks(tasks, emit);
   emit?.(`Deduplication complete. ${deduplicatedTasks.length} tasks ready for execution`, "success");
   console.log(`[Task Queue] Task queue built successfully with ${deduplicatedTasks.length} total tasks`);
   return attachWinGetVersions(

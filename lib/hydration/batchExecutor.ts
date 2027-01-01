@@ -674,7 +674,7 @@ function recordBatchResponseSuccess(
     task,
     success: true,
     skipped: false,
-    createdId,
+    ...(createdId !== undefined ? { createdId } : {}),
     ...(item.warning ? { warning: item.warning } : {}),
   });
   context.onTaskComplete?.(task);
@@ -1253,6 +1253,20 @@ function toCachedDeviceFilter(
   };
 }
 
+function toPolicyCacheEntry(
+  id: string,
+  name: string | undefined,
+  displayName: string | undefined,
+  description: string | undefined
+): { id: string; name?: string; displayName?: string; description?: string } {
+  return {
+    id,
+    ...(name !== undefined ? { name } : {}),
+    ...(displayName !== undefined ? { displayName } : {}),
+    ...(description !== undefined ? { description } : {}),
+  };
+}
+
 function updateCacheAfterCreate(
   { task, request }: PreparedBatchTask,
   response: BatchResponse,
@@ -1279,11 +1293,14 @@ function updateCacheAfterCreate(
     return;
   }
   if (task.category === "conditionalAccess") {
-    context.cachedConditionalAccessPolicies?.push({ id, displayName });
+    context.cachedConditionalAccessPolicies?.push(toPolicyCacheEntry(id, undefined, displayName, undefined));
     return;
   }
 
-  getPolicyTypeSpecByEndpoint(request.url)?.pushToCache(context, { id, name, displayName, description });
+  getPolicyTypeSpecByEndpoint(request.url)?.pushToCache(
+    context,
+    toPolicyCacheEntry(id, name, displayName, description)
+  );
 }
 
 const CATEGORY_EXECUTION_CAPABILITIES: Partial<
@@ -1364,10 +1381,10 @@ function findPolicyTypeInCache(
       return { status: "unloaded" };
     }
     const fallbackMatch = findByNamePrecedence(fallbackCache, lowerName, normalizedName, (item) => item.name, false);
-    return { status: "checked", match: fallbackMatch };
+    return fallbackMatch !== undefined ? { status: "checked", match: fallbackMatch } : { status: "checked" };
   }
 
-  return { status: "checked", match: undefined };
+  return { status: "checked" };
 }
 
 /**

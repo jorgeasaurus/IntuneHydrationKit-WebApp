@@ -85,14 +85,14 @@ export interface TemplateDocumentationItem {
   displayName: string;
   description: string;
   /** Original description retained for catalog search when the display text is shortened. */
-  searchDescription?: string;
-  helpUrl?: string;
+  searchDescription?: string | undefined;
+  helpUrl?: string | undefined;
   /** Category README link shown on the template detail page. */
-  readmeHelpUrl?: string;
-  subcategory?: string;
-  platform?: TemplatePlatform;
+  readmeHelpUrl?: string | undefined;
+  subcategory?: string | undefined;
+  platform?: TemplatePlatform | undefined;
   itemType: string;
-  sourcePath?: string;
+  sourcePath?: string | undefined;
   payloadSource: TemplateDocumentationPayloadSource;
 }
 
@@ -308,11 +308,12 @@ function getCategorySummary(
   category: TaskCategory,
   items: TemplateDocumentationItem[]
 ): TemplateDocumentationCategorySummary {
+  const { label, description, helpUrl } = CATEGORY_METADATA[category];
   return {
     id: category,
-    label: CATEGORY_METADATA[category].label,
-    description: CATEGORY_METADATA[category].description,
-    helpUrl: CATEGORY_METADATA[category].helpUrl,
+    label,
+    description,
+    ...(helpUrl !== undefined ? { helpUrl } : {}),
     count: items.length,
   };
 }
@@ -437,12 +438,21 @@ function shortenCatalogItem(item: TemplateDocumentationItem): TemplateDocumentat
     item.category === "enrollment" || item.category === "baseline"
       ? item.helpUrl
       : CATEGORY_METADATA[item.category].helpUrl;
-  return {
+  const nextHelpUrl =
+    descriptionChanged || item.helpUrl ? getTemplatePath(item) : summarized.helpUrl;
+  const nextSearchDescription =
+    searchDescription !== summarized.description ? searchDescription : undefined;
+  const result: TemplateDocumentationItem = {
     ...summarized,
-    helpUrl: descriptionChanged || item.helpUrl ? getTemplatePath(item) : summarized.helpUrl,
-    readmeHelpUrl,
-    searchDescription: searchDescription !== summarized.description ? searchDescription : undefined,
+    ...(nextHelpUrl !== undefined ? { helpUrl: nextHelpUrl } : {}),
+    ...(readmeHelpUrl !== undefined ? { readmeHelpUrl } : {}),
   };
+  if (nextSearchDescription !== undefined) {
+    result.searchDescription = nextSearchDescription;
+  } else {
+    delete result.searchDescription;
+  }
+  return result;
 }
 
 function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocumentationItem {
@@ -995,7 +1005,8 @@ export function getTemplateSourceLabel(item: Pick<TemplateDocumentationItem, "pa
       return "OpenIntuneBaseline";
     case "cis":
       return "CIS Intune Benchmarks";
-    default:
+    case "inline":
+    case "win32":
       return "Intune Hydration Kit";
   }
 }
@@ -1011,7 +1022,7 @@ export function getTemplateFilePath(
       return `public/CISIntuneBaselines/${item.payloadSource.file.path}`;
     case "win32":
       return `public${item.payloadSource.template.packageUrl}`;
-    default:
+    case "inline":
       return item.sourcePath;
   }
 }

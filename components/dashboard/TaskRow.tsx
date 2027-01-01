@@ -71,9 +71,9 @@ function formatDuration(task: HydrationTask): string | null {
 interface TaskRowProps {
   task: HydrationTask;
   /** Clamp the content so the row fits its fixed windowed slot. */
-  fixedHeight?: boolean;
+  fixedHeight?: boolean | undefined;
   /** Admin portal link for an object that this task created. */
-  portalLink?: PortalLink;
+  portalLink?: PortalLink | undefined;
 }
 
 /** One task card. The caller supplies the list item wrapper. */

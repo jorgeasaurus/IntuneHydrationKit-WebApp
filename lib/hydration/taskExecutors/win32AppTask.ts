@@ -351,7 +351,7 @@ async function getCreateConflicts(
   for (const delay of DELETE_VISIBILITY_RETRY_DELAYS_MS) {
     if (!result.recentAppNotVisible) break;
     await waitForVisibilityRetry(delay, context);
-    context.cachedWin32LobApps = undefined;
+    delete context.cachedWin32LobApps;
     result = await getMatchingApps(template, context);
   }
   const { nameMatches } = result.matches;
@@ -411,7 +411,7 @@ async function getDeleteCandidates(
     if (result.apps.length > 0) break;
     await waitForVisibilityRetry(delay, context);
     // Read the collection again: the cached one is from before the wait.
-    context.cachedWin32LobApps = undefined;
+    delete context.cachedWin32LobApps;
     result = await getOwnedMatchingApps(template, context);
     reads += 1;
     logRead(reads, result);
@@ -486,7 +486,7 @@ export async function executeWin32AppTask(
         rememberRecentWin32App({
           id: incompleteAppId,
           displayName: template.displayName,
-          tenantId: context.tenantId,
+          ...(context.tenantId !== undefined ? { tenantId: context.tenantId } : {}),
         });
       }
       // The engine builds the result of a thrown error without the attempts, so a failed app attempt returns it.
@@ -502,7 +502,11 @@ export async function executeWin32AppTask(
     if (context.cachedWin32LobApps && app.displayName) {
       context.cachedWin32LobApps.push(app);
     }
-    rememberRecentWin32App({ id: app.id, displayName: template.displayName, tenantId: context.tenantId });
+    rememberRecentWin32App({
+      id: app.id,
+      displayName: template.displayName,
+      ...(context.tenantId !== undefined ? { tenantId: context.tenantId } : {}),
+    });
     return { task, success: true, skipped: false, createdId: app.id, attempts };
   }
 

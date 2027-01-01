@@ -18,7 +18,7 @@ export interface ContinueRunProps {
   disabledReason: string | null;
   onStart: (kind: RerunKind) => void;
   onDownloadLog: () => void;
-  onDownloadReport?: () => void;
+  onDownloadReport?: (() => void) | undefined;
 }
 
 /** Actions on a completed run: retry the failed tasks, or run a preview for real. */

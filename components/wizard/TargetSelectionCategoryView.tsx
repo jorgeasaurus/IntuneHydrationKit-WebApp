@@ -580,14 +580,13 @@ function CategoryPanel({
   selected: Set<string>;
   isLoading: boolean;
 }) {
-  switch (target.id) {
-    case "cisBaseline":
-      return <CISPolicyPanel model={model} />;
-    case "baseline":
-      return <BaselinePolicyPanel model={model} selected={selected} isLoading={isLoading} />;
-    default:
-      return <GenericCategoryPanel model={model} target={target} items={items} selected={selected} isLoading={isLoading} />;
+  if (target.id === "cisBaseline") {
+    return <CISPolicyPanel model={model} />;
   }
+  if (target.id === "baseline") {
+    return <BaselinePolicyPanel model={model} selected={selected} isLoading={isLoading} />;
+  }
+  return <GenericCategoryPanel model={model} target={target} items={items} selected={selected} isLoading={isLoading} />;
 }
 
 export function TargetSelectionCategoryView({

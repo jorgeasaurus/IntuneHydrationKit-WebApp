@@ -212,9 +212,9 @@ export type CISPolicyType =
 export interface BuildTaskQueueOptions {
   selectedCategories: TaskCategory[];
   operationMode: OperationMode;
-  selectedCISCategories?: CISCategoryId[];
-  baselineSelection?: BaselineSelection;
-  categorySelections?: CategorySelections;
-  shouldCancel?: () => boolean;
-  onProgress?: (message: string, type?: ActivityMessage["type"]) => void;
+  selectedCISCategories?: CISCategoryId[] | undefined;
+  baselineSelection?: BaselineSelection | undefined;
+  categorySelections?: CategorySelections | undefined;
+  shouldCancel?: (() => boolean) | undefined;
+  onProgress?: ((message: string, type?: ActivityMessage["type"]) => void) | undefined;
 }

@@ -71,7 +71,12 @@ async function createAppProtectionBaseline(
   }
   const created = await createAppProtectionPolicy(context.client, template as AppProtectionTemplate);
   appProtectionPolicies.push(created);
-  return { task, success: true, skipped: false, createdId: created.id };
+  return {
+    task,
+    success: true,
+    skipped: false,
+    ...(created.id !== undefined ? { createdId: created.id } : {}),
+  };
 }
 
 async function findExistingOibPolicy(
