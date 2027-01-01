@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.6.156] - 2027-01-01
+
 ### Changed
 
 - The WinGet install and uninstall scripts serialize SYSTEM bootstrap with an exclusive Program Files lock file, refuse a bootstrap path that a standard user can write or own, and omit the named mutex `Global\IntuneHydrationKit-WinGetBootstrap`. SYSTEM checks Program Files, the hydration directory, the WinGet directory, and `winget.exe` before it runs the machine copy. This matches the PowerShell module bootstrap from module PR #201 and the follow-up in module PR #202.
