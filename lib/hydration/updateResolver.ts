@@ -26,8 +26,6 @@ import { compareWithTemplate, formatDifference, type ObjectComparison } from "./
 import { buildFilterCreateBody, buildGroupCreateBody } from "./existingObjects";
 import { getGraphErrorInfo } from "./graphError";
 import type { ExecutionContext, ExecutionResult } from "./types";
-import type { DeviceFilter, DeviceGroup } from "@/types/graph";
-import type { FilterTemplate, GroupTemplate } from "@/lib/templates/loader";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -57,7 +55,7 @@ export const UPDATE_SUPPORT: Partial<Record<TaskCategory, UpdateSupport>> = {
     apiVersion: "v1.0",
     updatableFields: new Set(["membershipRule", "membershipRuleProcessingState"]),
     templateValues: (template) => {
-      const body = buildGroupCreateBody(template as unknown as GroupTemplate | DeviceGroup);
+      const body = buildGroupCreateBody(template);
       return { membershipRule: body.membershipRule, membershipRuleProcessingState: body.membershipRuleProcessingState };
     },
   },
@@ -65,7 +63,7 @@ export const UPDATE_SUPPORT: Partial<Record<TaskCategory, UpdateSupport>> = {
     path: (id) => `/deviceManagement/assignmentFilters/${id}`,
     apiVersion: "beta",
     updatableFields: new Set(["rule"]),
-    templateValues: (template) => ({ rule: buildFilterCreateBody(template as unknown as FilterTemplate | DeviceFilter).rule }),
+    templateValues: (template) => ({ rule: buildFilterCreateBody(template).rule }),
   },
 };
 
@@ -83,7 +81,7 @@ export function isUpdateSupported(category: TaskCategory): boolean {
 }
 
 function rootField(path: string): string {
-  return path.split(/[.[]/)[0];
+  return path.split(/[.[]/)[0] ?? "";
 }
 
 type UpdatePlan =

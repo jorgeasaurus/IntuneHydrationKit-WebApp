@@ -17,9 +17,12 @@ export function getSelectedWinGetVersions(
     const template = getWin32AppTemplateByName(name);
     if (template?.winget) selectedIds.add(template.id);
   }
-  const kept = Object.keys(versions)
-    .filter((id) => selectedIds.has(id))
-    .sort()
-    .map((id) => [id, versions[id]] as const);
+  const kept: Array<[string, string]> = [];
+  for (const id of Object.keys(versions).sort()) {
+    const version = versions[id];
+    if (selectedIds.has(id) && version !== undefined) {
+      kept.push([id, version]);
+    }
+  }
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }

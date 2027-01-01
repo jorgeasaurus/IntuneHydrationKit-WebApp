@@ -301,14 +301,15 @@ async function putToAzure(
       ...describeUploadUrl(uploadUrl),
     };
     lastAuthDetail = diagnostics.azureAuthDetail;
+    const retryDelayMs = delays[sameUrlRetries];
     const canRetrySameUrl =
       diagnostics.status === 403 &&
       diagnostics.azureErrorCode === "AuthenticationFailed" &&
-      sameUrlRetries < delays.length;
+      retryDelayMs !== undefined;
     if (!canRetrySameUrl) throw new AzureStorageError(diagnostics, sameUrlRetries);
 
     console.warn("[win32-upload] Azure Storage rejected the upload URL. Retrying the same URL.", diagnostics);
-    await sleep(delays[sameUrlRetries]);
+    await sleep(retryDelayMs);
   }
 }
 

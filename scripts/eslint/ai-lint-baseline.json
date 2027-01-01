@@ -7,12 +7,12 @@
     "tsxMaxFunctionLines": 150
   },
   "totals": {
-    "unsafeTypeCasts": 17,
-    "nonNullAssertions": 17,
+    "unsafeTypeCasts": 0,
+    "nonNullAssertions": 0,
     "unionDefaultSwitches": 10,
     "maxDepthGt4": 4,
-    "cognitiveComplexityGt15": 59,
-    "functionLinesOverLimit": 39
+    "cognitiveComplexityGt15": 58,
+    "functionLinesOverLimit": 37
   },
   "files": {
     "app/api/win32-upload/route.ts": {
@@ -76,7 +76,6 @@
       "cognitiveComplexityGt15": 1
     },
     "lib/graph/client.ts": {
-      "unsafeTypeCasts": 1,
       "cognitiveComplexityGt15": 2
     },
     "lib/graph/compliance.ts": {
@@ -86,28 +85,16 @@
       "cognitiveComplexityGt15": 1,
       "functionLinesOverLimit": 1
     },
-    "lib/graph/enrollment.ts": {
-      "unsafeTypeCasts": 2
-    },
     "lib/graph/graphError.ts": {
       "cognitiveComplexityGt15": 1
     },
-    "lib/graph/groups.ts": {
-      "nonNullAssertions": 2
-    },
-    "lib/graph/prerequisites.ts": {
-      "cognitiveComplexityGt15": 1,
-      "functionLinesOverLimit": 2
-    },
     "lib/graph/win32Apps.ts": {
-      "unsafeTypeCasts": 1,
       "cognitiveComplexityGt15": 2
     },
     "lib/hydration/baselineEvidence.ts": {
       "cognitiveComplexityGt15": 1
     },
     "lib/hydration/batchExecutor.ts": {
-      "unsafeTypeCasts": 2,
       "unionDefaultSwitches": 2,
       "maxDepthGt4": 1,
       "cognitiveComplexityGt15": 4,
@@ -127,14 +114,12 @@
       "cognitiveComplexityGt15": 2
     },
     "lib/hydration/drift/compare.ts": {
-      "unsafeTypeCasts": 4,
       "unionDefaultSwitches": 1
     },
     "lib/hydration/drift/scan.ts": {
       "cognitiveComplexityGt15": 1
     },
     "lib/hydration/engine.ts": {
-      "nonNullAssertions": 2,
       "cognitiveComplexityGt15": 3,
       "functionLinesOverLimit": 2
     },
@@ -145,9 +130,6 @@
     "lib/hydration/parallelDelete.ts": {
       "cognitiveComplexityGt15": 1,
       "functionLinesOverLimit": 1
-    },
-    "lib/hydration/reportComparison.ts": {
-      "nonNullAssertions": 4
     },
     "lib/hydration/reporter.ts": {
       "cognitiveComplexityGt15": 4
@@ -183,8 +165,6 @@
       "cognitiveComplexityGt15": 1
     },
     "lib/hydration/taskQueue.ts": {
-      "unsafeTypeCasts": 5,
-      "nonNullAssertions": 9,
       "maxDepthGt4": 1,
       "cognitiveComplexityGt15": 1,
       "functionLinesOverLimit": 1
@@ -195,7 +175,6 @@
       "functionLinesOverLimit": 1
     },
     "lib/hydration/updateResolver.ts": {
-      "unsafeTypeCasts": 2,
       "cognitiveComplexityGt15": 1
     },
     "lib/hydration/utils.ts": {

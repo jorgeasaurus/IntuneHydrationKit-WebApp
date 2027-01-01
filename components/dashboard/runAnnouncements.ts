@@ -55,11 +55,13 @@ export function buildProgressAnnouncement(
   }
 
   const parts: string[] = [];
-  if (newFailures.length === 1) {
-    parts.push(`Failed: ${newFailures[0].itemName}.`);
-  } else if (newFailures.length > 1) {
+  const firstFailure = newFailures[0];
+  const latestFailure = newFailures[newFailures.length - 1];
+  if (newFailures.length === 1 && firstFailure) {
+    parts.push(`Failed: ${firstFailure.itemName}.`);
+  } else if (newFailures.length > 1 && latestFailure) {
     parts.push(
-      `${newFailures.length} tasks failed. Latest: ${newFailures[newFailures.length - 1].itemName}.`,
+      `${newFailures.length} tasks failed. Latest: ${latestFailure.itemName}.`,
     );
   }
   parts.push(`${completed} of ${tasks.length} tasks complete.`);

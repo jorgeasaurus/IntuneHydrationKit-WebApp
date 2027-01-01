@@ -276,8 +276,8 @@ function cancelRemainingTasks(
   startIndex: number,
   results: ExecutionResult[]
 ): void {
-  for (let i = startIndex; i < tasks.length; i++) {
-    markTaskCancelled(tasks[i], results);
+  for (const task of tasks.slice(startIndex)) {
+    markTaskCancelled(task, results);
   }
 }
 
@@ -448,8 +448,7 @@ async function executeSequentialTasks(
   results: ExecutionResult[],
   cancelAllRemaining = false
 ): Promise<void> {
-  for (let taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
-    const task = tasks[taskIndex];
+  for (const [taskIndex, task] of tasks.entries()) {
 
     if (context.shouldCancel?.()) {
       console.log("[Execute Tasks] Execution cancelled by user");
@@ -509,9 +508,10 @@ function assertRunPrefix(tasks: HydrationTask[], context: ExecutionContext): voi
   const unprefixed = tasks.filter(
     (task) => !isRunVisibleName(task.itemName, task.category === "win32Apps" ? "suffix" : "prefix")
   );
-  if (unprefixed.length > 0) {
+  const firstUnprefixed = unprefixed[0];
+  if (firstUnprefixed) {
     throw new Error(
-      `${unprefixed.length} task(s) do not have the run prefix "${prefix}", for example "${unprefixed[0].itemName}". ` +
+      `${unprefixed.length} task(s) do not have the run prefix "${prefix}", for example "${firstUnprefixed.itemName}". ` +
         "Build the task queue again after the prefix is configured."
     );
   }
@@ -696,7 +696,9 @@ async function runTasks(
 
     // Keep the queue order, so that the device preparation group exists before the policy that needs it.
     const queuePosition = new Map(tasks.map((task, index) => [task, index]));
-    nonBatchableTasks.sort((left, right) => queuePosition.get(left)! - queuePosition.get(right)!);
+    nonBatchableTasks.sort(
+      (left, right) => (queuePosition.get(left) ?? Number.MAX_SAFE_INTEGER) - (queuePosition.get(right) ?? Number.MAX_SAFE_INTEGER)
+    );
 
     await executeSequentialTasks(nonBatchableTasks, context, results);
 

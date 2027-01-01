@@ -86,8 +86,9 @@ export function WebAppDemo() {
     if (phase === "configure") {
       // Simulate selecting categories one by one
       const selectNext = (index: number) => {
-        if (index < CATEGORIES.length) {
-          setSelectedCategories((prev) => [...prev, CATEGORIES[index].id]);
+        const category = CATEGORIES[index];
+        if (category) {
+          setSelectedCategories((prev) => [...prev, category.id]);
           timeout = setTimeout(() => selectNext(index + 1), DEMO_CATEGORY_SELECT_STEP_MS);
         } else {
           // All selected, move to deploying

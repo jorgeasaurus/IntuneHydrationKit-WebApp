@@ -113,8 +113,9 @@ export async function executeDeletesInParallel(
     return results;
   }
   for (const [index, check] of checks.entries()) {
-    if (!check) continue;
-    if ("target" in check) toDelete.push({ task: tasks[index], target: check.target });
+    const task = tasks[index];
+    if (!check || !task) continue;
+    if ("target" in check) toDelete.push({ task, target: check.target });
     else notDeleted.push(check.result);
   }
 

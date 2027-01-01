@@ -84,8 +84,11 @@ function matchCollection(expected: unknown[], actual: unknown[], path: string, d
   const owners = new Map<number, number>();
   // Reassign partial matches when another item needs the same candidate. Each item is used once.
   const assign = (index: number, visited: Set<number>): boolean => {
+    const row = comparisons[index];
+    if (!row) return false;
     for (let candidate = 0; candidate < actual.length; candidate++) {
-      if (visited.has(candidate) || comparisons[index][candidate].differences.length) continue;
+      const comparison = row[candidate];
+      if (visited.has(candidate) || !comparison || comparison.differences.length) continue;
       visited.add(candidate);
       const owner = owners.get(candidate);
       if (owner === undefined || assign(owner, visited)) {
@@ -96,7 +99,12 @@ function matchCollection(expected: unknown[], actual: unknown[], path: string, d
     return false;
   };
   if (!expected.every((_, index) => assign(index, new Set()))) return undefined;
-  return [...owners].map(([candidate, index]) => comparisons[index][candidate]);
+  const matched: ComparisonDetails[] = [];
+  for (const [candidate, index] of owners) {
+    const detail = comparisons[index]?.[candidate];
+    if (detail) matched.push(detail);
+  }
+  return matched;
 }
 
 function compareOwnedFields(expected: unknown, actual: unknown, path: string, details: ComparisonDetails, definition = ""): void {

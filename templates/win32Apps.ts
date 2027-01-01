@@ -271,7 +271,8 @@ export const WINGET_NOT_OFFERED_REASON =
 
 /** Folder of a package in microsoft/winget-pkgs ("Notepad++.Notepad++" gives "manifests/n/Notepad++/Notepad++"). */
 export function getWinGetManifestPath(packageIdentifier: string): string {
-  return ["manifests", packageIdentifier[0].toLowerCase(), ...packageIdentifier.split(".")].join("/");
+  const firstChar = packageIdentifier.charAt(0).toLowerCase();
+  return ["manifests", firstChar, ...packageIdentifier.split(".")].join("/");
 }
 
 const STARTER_IDS = new Set<string>(STARTER_WIN32_APPS.map((template) => template.id));

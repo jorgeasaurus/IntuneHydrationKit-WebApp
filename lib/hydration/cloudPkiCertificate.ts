@@ -45,13 +45,21 @@ function decodeBase64Strict(raw: string): Uint8Array {
   return bytes;
 }
 
+function byteAt(bytes: Uint8Array, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) {
+    throw new Error("unexpected end of ASN.1 DER data");
+  }
+  return value;
+}
+
 function readDerElement(bytes: Uint8Array, offset: number, limit: number): DerElement {
   if (offset + 2 > limit) {
     throw new Error("unexpected end of ASN.1 DER data");
   }
 
-  const tag = bytes[offset];
-  const lengthByte = bytes[offset + 1];
+  const tag = byteAt(bytes, offset);
+  const lengthByte = byteAt(bytes, offset + 1);
   let length: number;
   let valueStart: number;
 
@@ -71,7 +79,7 @@ function readDerElement(bytes: Uint8Array, offset: number, limit: number): DerEl
     }
     length = 0;
     for (let i = 0; i < lengthOctets; i += 1) {
-      length = length * 256 + bytes[offset + 2 + i];
+      length = length * 256 + byteAt(bytes, offset + 2 + i);
     }
     if (length < 0x80) {
       throw new Error("non-canonical ASN.1 DER length");
@@ -114,7 +122,7 @@ function validateBitString(bytes: Uint8Array, element: DerElement, label: string
   if (element.valueEnd - element.valueStart < 1) {
     throw new Error(`${label} is empty`);
   }
-  const unusedBits = bytes[element.valueStart];
+  const unusedBits = byteAt(bytes, element.valueStart);
   if (unusedBits > 7) {
     throw new Error(`${label} has invalid unused bit count`);
   }
@@ -128,7 +136,7 @@ function validateTbsCertificate(bytes: Uint8Array, tbs: DerElement): void {
   if (cursor < limit && bytes[cursor] === TAG_CONTEXT_EXPLICIT_0) {
     const versionWrapper = readDerElement(bytes, cursor, limit);
     const versionInt = readRequiredTag(bytes, versionWrapper.valueStart, versionWrapper.valueEnd, TAG_INTEGER, "certificate version");
-    if (versionInt.end !== versionWrapper.valueEnd || versionInt.valueEnd - versionInt.valueStart !== 1 || bytes[versionInt.valueStart] > 2) {
+    if (versionInt.end !== versionWrapper.valueEnd || versionInt.valueEnd - versionInt.valueStart !== 1 || byteAt(bytes, versionInt.valueStart) > 2) {
       throw new Error("invalid X.509 version");
     }
     cursor = versionWrapper.end;
@@ -226,11 +234,11 @@ export function validateX509DerCertificate(derBytes: Uint8Array): void {
  */
 export async function getCloudPkiCertificateContent(certificateDownloadUrl: string): Promise<string> {
   let bytes: Uint8Array;
-  const dataUriMatch = DATA_URI_BASE64_PATTERN.exec(certificateDownloadUrl);
+  const dataUriPayload = DATA_URI_BASE64_PATTERN.exec(certificateDownloadUrl)?.[1];
 
-  if (dataUriMatch) {
+  if (dataUriPayload !== undefined) {
     try {
-      bytes = decodeBase64Strict(dataUriMatch[1]);
+      bytes = decodeBase64Strict(dataUriPayload);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new Error(`The CA certificate download is not a valid X.509 certificate: ${reason}`);
@@ -251,13 +259,13 @@ export async function getCloudPkiCertificateContent(certificateDownloadUrl: stri
 
   // Decode as ASCII to check for PEM armor without corrupting raw binary bytes if DER.
   let asciiText = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    asciiText += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) {
+    asciiText += String.fromCharCode(byte);
   }
-  const pemMatch = PEM_CERTIFICATE_PATTERN.exec(asciiText);
-  if (pemMatch) {
+  const pemPayload = PEM_CERTIFICATE_PATTERN.exec(asciiText)?.[1];
+  if (pemPayload !== undefined) {
     try {
-      bytes = decodeBase64Strict(pemMatch[1]);
+      bytes = decodeBase64Strict(pemPayload);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new Error(`The CA certificate download is not a valid X.509 certificate: ${reason}`);

@@ -19,6 +19,7 @@ export async function mapInOrder<T, R>(
 ): Promise<Array<R | undefined>> {
   const results: Array<R | undefined> = new Array(items.length);
   const errors = new Map<number, unknown>();
+  const iterator = items.entries();
   let next = 0;
   let stopped = false;
 
@@ -29,9 +30,12 @@ export async function mapInOrder<T, R>(
         return;
       }
       if (stopped || next >= items.length) return;
-      const index = next++;
+      next += 1;
+      const step = iterator.next();
+      if (step.done) return;
+      const [index, item] = step.value;
       try {
-        results[index] = await run(items[index], index);
+        results[index] = await run(item, index);
       } catch (error) {
         errors.set(index, error);
         stopped = true;

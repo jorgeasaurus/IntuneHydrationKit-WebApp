@@ -468,7 +468,7 @@ function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocument
   if (text.length <= LONG_DESCRIPTION_LENGTH) return item;
 
   const sentences = text.split(/(?<=[.!?])\s+/);
-  let short = sentences[0];
+  let short = sentences[0] ?? text;
   if (item.category === "appProtection") {
     if (item.displayName.includes("High Data Protection")) {
       short = "Protects work or school app data for users who handle highly sensitive information.";
@@ -482,7 +482,7 @@ function summarizeCatalogItem(item: TemplateDocumentationItem): TemplateDocument
   } else if (item.category === "appleUpdates" && sentences.length > 1) {
     short = text.includes("one OS version")
       ? "Enforces one Apple OS version by a deadline, which you set before import."
-      : sentences[1];
+      : (sentences[1] ?? short);
   } else if (
     item.category === "endpointPrivilegeManagement" &&
     text.startsWith("Endpoint Privilege Management elevation settings.")
@@ -964,12 +964,11 @@ function hashSlugSeed(value: string): string {
  * added, so no item depends on the order of the others.
  */
 function assignTemplateSlugs(items: TemplateDocumentationItemDraft[]): TemplateDocumentationItem[] {
-  const baseSlugs = items.map(getTemplateBaseSlug);
+  const withBaseSlugs = items.map((item) => ({ item, baseSlug: getTemplateBaseSlug(item) }));
   const counts = new Map<string, number>();
-  baseSlugs.forEach((slug) => counts.set(slug, (counts.get(slug) ?? 0) + 1));
+  withBaseSlugs.forEach(({ baseSlug }) => counts.set(baseSlug, (counts.get(baseSlug) ?? 0) + 1));
 
-  return items.map((item, index) => {
-    const baseSlug = baseSlugs[index];
+  return withBaseSlugs.map(({ item, baseSlug }) => {
     const slug =
       (counts.get(baseSlug) ?? 0) > 1 ? `${baseSlug}-${hashSlugSeed(item.id)}` : baseSlug;
     return { ...item, slug };

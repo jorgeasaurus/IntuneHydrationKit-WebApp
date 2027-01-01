@@ -522,8 +522,9 @@ function findInCaches(task: HydrationTask, context: ExecutionContext, sources: D
   }
 
   // The object can be in a cache that was not loaded. Do not report "not found".
-  if (missingCaches.length > 0) {
-    requireTenantCache(context, missingCaches[0]);
+  const firstMissingCache = missingCaches[0];
+  if (firstMissingCache) {
+    requireTenantCache(context, firstMissingCache);
   }
   return null;
 }
