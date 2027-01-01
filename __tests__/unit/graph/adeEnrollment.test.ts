@@ -147,4 +147,51 @@ describe("Apple ADE Graph operations", () => {
     expect(getEnrollmentProfileType(makeDepProfile())).toBe("depIos");
     expect(getEnrollmentProfileType(makeDepProfile({ "@odata.type": DEP_MACOS_ODATA_TYPE }))).toBe("depMacos");
   });
+
+  it("does not select an ADE profile for delete when @odata.type is missing or belongs to the other platform", async () => {
+    const getCollection = vi.fn(async (url: string) => {
+      if (url === "/deviceManagement/depOnboardingSettings") return [{ id: "token-1" }];
+      if (url === "/deviceManagement/depOnboardingSettings/token-1/enrollmentProfiles") {
+        return [
+          {
+            id: "untyped-1",
+            displayName: "[IHD] iOS and iPadOS ADE Enrollment Profile",
+            description: HYDRATION_MARKER,
+          },
+          {
+            id: "macos-1",
+            displayName: "[IHD] iOS and iPadOS ADE Enrollment Profile",
+            description: HYDRATION_MARKER,
+            "@odata.type": DEP_MACOS_ODATA_TYPE,
+          },
+        ];
+      }
+      return [];
+    });
+
+    await expect(
+      findEnrollmentProfileForDelete(
+        { getCollection } as unknown as GraphClient,
+        "[IHD] iOS and iPadOS ADE Enrollment Profile",
+        "depIos"
+      )
+    ).resolves.toBeNull();
+  });
+
+  it("still treats an ADE profile without @odata.type as existing on create", async () => {
+    const getCollection = vi.fn(async (url: string) => {
+      if (url === "/deviceManagement/depOnboardingSettings/token-1/enrollmentProfiles") {
+        return [{ id: "untyped-1", displayName: "[IHD] iOS and iPadOS ADE Enrollment Profile" }];
+      }
+      return [];
+    });
+
+    await expect(
+      enrollmentProfileExists(
+        { getCollection } as unknown as GraphClient,
+        makeDepProfile(),
+        [{ id: "token-1" }]
+      )
+    ).resolves.toBe(true);
+  });
 });

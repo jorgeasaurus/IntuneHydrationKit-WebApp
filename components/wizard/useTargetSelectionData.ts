@@ -70,10 +70,14 @@ async function fetchCategoryData(category: TaskCategory): Promise<CategoryItem[]
     }
     case "enrollment": {
       const profiles = await fetchEnrollmentProfiles();
-      return (profiles as Array<{ displayName?: string; name?: string; description?: string }>).map(p => ({
+      return (profiles as Array<{ displayName?: string; name?: string; description?: string; "@odata.type"?: string }>).map(p => ({
         displayName: p.displayName || p.name || "Unknown Profile",
         description: p.description,
-        subtype: "Autopilot",
+        subtype: p["@odata.type"]?.includes("depIOS")
+          ? "iOS/iPadOS ADE"
+          : p["@odata.type"]?.includes("depMacOS")
+            ? "macOS ADE"
+            : "Autopilot",
       }));
     }
     case "notification": {

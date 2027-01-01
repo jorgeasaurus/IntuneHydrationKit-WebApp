@@ -305,13 +305,15 @@ async function listAllDepEnrollmentProfiles(
 function matchingDepProfiles(
   profiles: Array<DepEnrollmentProfile & { tokenId: string }>,
   displayName: string,
-  odataType: string
+  odataType: string,
+  requireExactType = false
 ): Array<DepEnrollmentProfile & { tokenId: string }> {
-  return profiles.filter(
-    (profile) =>
-      (!profile["@odata.type"] || profile["@odata.type"] === odataType) &&
-      isEnrollmentName(profile.displayName, displayName)
-  );
+  return profiles.filter((profile) => {
+    const typeMatches = requireExactType
+      ? profile["@odata.type"] === odataType
+      : !profile["@odata.type"] || profile["@odata.type"] === odataType;
+    return typeMatches && isEnrollmentName(profile.displayName, displayName);
+  });
 }
 
 async function depEnrollmentProfileExists(
@@ -510,9 +512,12 @@ async function findDepForDelete(
   const depTokens = tokens ?? (await listDepOnboardingSettings(client));
   if (depTokens.length === 0) return null;
 
-  const matches = matchingDepProfiles(await listAllDepEnrollmentProfiles(client, depTokens), name, odataType).filter(
-    (profile) => profile.id
-  );
+  const matches = matchingDepProfiles(
+    await listAllDepEnrollmentProfiles(client, depTokens),
+    name,
+    odataType,
+    true
+  ).filter((profile) => profile.id);
   if (matches.length > 1) {
     throw new Error(`"${name}" matches more than one Apple ADE enrollment profile`);
   }
