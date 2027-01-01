@@ -613,7 +613,7 @@ async function findEnrollmentObject(task: HydrationTask, context: ExecutionConte
   if (!candidate) return null;
   const url = `${candidate.basePath}/${candidate.id}`;
   return {
-    object: { description: candidate.description },
+    object: candidate.description !== undefined ? { description: candidate.description } : {},
     target: {
       id: candidate.id,
       name: candidate.name,
@@ -662,7 +662,7 @@ async function findComplianceScriptObject(task: HydrationTask, context: Executio
   if (!script) return null;
   const url = `${COMPLIANCE_SCRIPTS_ENDPOINT}/${script.id}`;
   return {
-    object: { description: script.description },
+    object: script.description !== undefined ? { description: script.description } : {},
     // Compliance policies use the script; it has no assignments of its own to check.
     target: { id: script.id, name: script.displayName, label: "compliance script", url, apiVersion: "beta", assignmentsUrl: null },
   };

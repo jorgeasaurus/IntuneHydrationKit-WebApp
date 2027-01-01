@@ -79,7 +79,7 @@ export async function executeAppProtectionTask(
       task,
       success: true,
       skipped: false,
-      createdId: created.id,
+      ...(created.id !== undefined ? { createdId: created.id } : {}),
     };
   }
 

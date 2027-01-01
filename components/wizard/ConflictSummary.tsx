@@ -13,10 +13,10 @@ import type { ConflictCheckSelection } from "@/lib/hydration/drift/scan";
 import type { TenantConfig, WizardState } from "@/types/hydration";
 
 interface ConflictSummaryProps {
-  tenantConfig?: TenantConfig;
+  tenantConfig?: TenantConfig | undefined;
   selection: ConflictCheckSelection;
   /** Called with the result of a completed check, and with null when the result is cleared. */
-  onReportChange?: (report: ConflictReport | null) => void;
+  onReportChange?: ((report: ConflictReport | null) => void) | undefined;
 }
 
 function groupBy<T>(items: T[], key: (item: T) => string): Array<[string, T[]]> {
@@ -170,8 +170,8 @@ export function ExistingObjectsReview({
         selection={{
           selectedTargets: state.selectedTargets,
           selectedCISCategories: state.selectedCISCategories,
-          baselineSelection: state.baselineSelection,
-          categorySelections: state.categorySelections,
+          ...(state.baselineSelection !== undefined ? { baselineSelection: state.baselineSelection } : {}),
+          ...(state.categorySelections !== undefined ? { categorySelections: state.categorySelections } : {}),
         }}
         onReportChange={(report) =>
           onChange((current) => ({ report, reportScope: scope, choice: { ...current.choice, confirmedCount: null } }))

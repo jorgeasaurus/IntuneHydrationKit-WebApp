@@ -327,7 +327,7 @@ async function executeTask(
         success: true,
         skipped: true,
         skipKind: "blocked",
-        error: task.error,
+        ...(task.error !== undefined ? { error: task.error } : {}),
       };
     }
     switch (task.category) {
@@ -392,16 +392,33 @@ async function executeTask(
 
     // Update task with result
     if (result.skipped) {
-      result.error = getExistingSkipReason(task, result.error, context);
+      const skipReason = getExistingSkipReason(task, result.error, context);
+      if (skipReason !== undefined) {
+        result.error = skipReason;
+      } else {
+        delete result.error;
+      }
       markTaskSkipped(task, result.skipKind, result.error);
     } else {
       task.status = result.success ? "success" : "failed";
       recordCreatedObject(task, result.createdId, context);
     }
-    task.error = result.error;
+    if (result.error !== undefined) {
+      task.error = result.error;
+    } else {
+      delete task.error;
+    }
     setTaskGraphError(task, result);
-    task.warning = result.warning;
-    task.attempts = result.attempts;
+    if (result.warning !== undefined) {
+      task.warning = result.warning;
+    } else {
+      delete task.warning;
+    }
+    if (result.attempts !== undefined) {
+      task.attempts = result.attempts;
+    } else {
+      delete task.attempts;
+    }
     task.endTime = new Date();
 
     if (result.success || result.skipped) {

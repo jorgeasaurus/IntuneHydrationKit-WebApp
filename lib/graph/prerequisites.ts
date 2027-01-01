@@ -155,8 +155,8 @@ export async function getOrganizationInfo(
   return {
     id: org.id,
     displayName: org.displayName,
-    tenantType: org.tenantType,
-    verifiedDomains: org.verifiedDomains,
+    ...(org.tenantType !== undefined ? { tenantType: org.tenantType } : {}),
+    ...(org.verifiedDomains !== undefined ? { verifiedDomains: org.verifiedDomains } : {}),
   };
 }
 

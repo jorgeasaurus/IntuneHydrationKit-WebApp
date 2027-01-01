@@ -52,5 +52,9 @@ export function parseGraphErrorBody(payload: unknown): ParsedGraphError {
     message = data.Message;
   }
 
-  return { message, code, innerMessage };
+  return {
+    ...(message !== undefined ? { message } : {}),
+    ...(code !== undefined ? { code } : {}),
+    ...(innerMessage !== undefined ? { innerMessage } : {}),
+  };
 }

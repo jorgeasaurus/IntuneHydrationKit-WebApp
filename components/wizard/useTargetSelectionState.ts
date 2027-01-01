@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TaskCategory, OIBPlatformId, CategorySelections } from "@/types/hydration";
 import type { AutopilotBrandingCustomization } from "@/lib/win32/autopilotBrandingConfig";
+import { toggleSetValue } from "@/components/wizard/targetSelectionHelpers";
 
 function getInitialSelectedItems(
   categorySelections?: CategorySelections
@@ -20,6 +21,28 @@ function getInitialSelectedItems(
   }
 
   return initial;
+}
+
+/**
+ * Tracks a monotonic generation counter for async selection writers (category defaults,
+ * platform filters, Select All). A profile apply, Deselect All, or unmount increments it,
+ * so a load that finishes late cannot overwrite a newer selection.
+ */
+function useSelectionGeneration() {
+  const selectionGeneration = useRef(0);
+  const startSelectionUpdate = () => {
+    const generation = selectionGeneration.current;
+    return () => selectionGeneration.current === generation;
+  };
+  const invalidatePendingSelectionUpdates = () => {
+    selectionGeneration.current += 1;
+  };
+
+  useEffect(() => () => {
+    selectionGeneration.current += 1;
+  }, []);
+
+  return { startSelectionUpdate, invalidatePendingSelectionUpdates };
 }
 
 export function useTargetSelectionState(
@@ -43,8 +66,10 @@ export function useTargetSelectionState(
   const [wingetVersions, setWinGetVersions] = useState<Record<string, string>>(
     () => ({ ...categorySelections?.win32Apps?.wingetVersions })
   );
+  const { startSelectionUpdate, invalidatePendingSelectionUpdates } = useSelectionGeneration();
+
   const setWinGetVersion = (templateId: string, version: string | undefined) => {
-    setWinGetVersions(prev => {
+    setWinGetVersions((prev) => {
       const next = { ...prev };
       if (version === undefined) delete next[templateId];
       else next[templateId] = version;
@@ -52,74 +77,28 @@ export function useTargetSelectionState(
     });
   };
 
-  // Async selection writers (category defaults, platform filters, Select All) check this
-  // generation after they await a catalog. A profile apply increments it, so a load that
-  // finishes late cannot replace the selection that the profile set.
-  const selectionGeneration = useRef(0);
-  const startSelectionUpdate = () => {
-    const generation = selectionGeneration.current;
-    return () => selectionGeneration.current === generation;
-  };
-  const invalidatePendingSelectionUpdates = () => {
-    selectionGeneration.current += 1;
-  };
-  // When the step unmounts, no pending async write may continue.
-  useEffect(() => () => {
-    selectionGeneration.current += 1;
-  }, []);
-
   const toggleItem = (category: TaskCategory, itemName: string) => {
-    setSelectedItems(prev => {
-      const current = prev[category] || new Set();
-      const next = new Set(current);
-      if (next.has(itemName)) {
-        next.delete(itemName);
-      } else {
-        next.add(itemName);
-      }
-      return { ...prev, [category]: next };
-    });
+    setSelectedItems((prev) => ({
+      ...prev,
+      [category]: toggleSetValue(prev[category] ?? new Set<string>(), itemName),
+    }));
   };
 
   const toggleCISPolicy = (policyPath: string) => {
-    setSelectedCISPolicies(prev => {
-      const next = new Set(prev);
-      if (next.has(policyPath)) {
-        next.delete(policyPath);
-      } else {
-        next.add(policyPath);
-      }
-      return next;
-    });
+    setSelectedCISPolicies((prev) => toggleSetValue(prev, policyPath));
   };
 
   const toggleCISCategoryExpanded = (categoryFolder: string) => {
-    setExpandedCISCategories(prev => {
-      const next = new Set(prev);
-      if (next.has(categoryFolder)) {
-        next.delete(categoryFolder);
-      } else {
-        next.add(categoryFolder);
-      }
-      return next;
-    });
+    setExpandedCISCategories((prev) => toggleSetValue(prev, categoryFolder));
   };
 
   const togglePlatformExpanded = (platform: OIBPlatformId) => {
-    setExpandedPlatforms(prev => {
-      const next = new Set(prev);
-      if (next.has(platform)) {
-        next.delete(platform);
-      } else {
-        next.add(platform);
-      }
-      return next;
-    });
+    setExpandedPlatforms((prev) => toggleSetValue(prev, platform));
   };
 
   const removeTarget = (targetId: TaskCategory) => {
-    setTargets(prev => prev.filter(id => id !== targetId));
-    setSelectedItems(items => {
+    setTargets((prev) => prev.filter((id) => id !== targetId));
+    setSelectedItems((items) => {
       const next = { ...items };
       delete next[targetId];
       return next;

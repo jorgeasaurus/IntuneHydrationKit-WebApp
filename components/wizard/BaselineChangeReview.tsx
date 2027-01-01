@@ -7,8 +7,8 @@ import type { BaselineChangeItem } from "@/lib/hydration/baselineChangeReview";
 import type { BaselineSelection, TenantConfig } from "@/types/hydration";
 
 interface BaselineChangeReviewProps {
-  tenantConfig?: TenantConfig;
-  selection?: BaselineSelection;
+  tenantConfig?: TenantConfig | undefined;
+  selection?: BaselineSelection | undefined;
 }
 
 function BaselineChangeList({ items }: { items: BaselineChangeItem[] }): React.JSX.Element {

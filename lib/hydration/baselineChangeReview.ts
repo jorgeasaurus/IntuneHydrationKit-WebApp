@@ -39,8 +39,15 @@ export function classifyBaselineChange(path: string, name: string, policyType: s
   const getName = (policy: BaselineMatchCandidate) => policy.name ?? policy.displayName;
   const matched = findBaselineMatch(policyType, name, policies);
   return {
-    path, name, status: matched ? "existing" : "new", matched,
-    matchType: matched ? (getName(matched)?.toLowerCase() === name.toLowerCase() ? "exact" : "normalized") : undefined,
+    path,
+    name,
+    status: matched ? "existing" : "new",
+    ...(matched !== undefined
+      ? {
+          matched,
+          matchType: getName(matched)?.toLowerCase() === name.toLowerCase() ? "exact" : "normalized",
+        }
+      : {}),
     olderVersions: policies.filter((policy) => isOlderVersion(getName(policy) ?? "", name)),
   };
 }

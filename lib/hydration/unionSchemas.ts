@@ -62,9 +62,9 @@ export const AuthSessionSchema = z.discriminatedUnion("kind", [
       environment: CloudEnvironmentSchema,
       accessTokenScopes: z.array(z.string()),
       hasRefreshToken: z.boolean(),
-      tokenExpiresAt: z.string().datetime({ offset: true }).optional(),
-      tokenAuthorityHost: z.string().min(1).optional(),
-      tokenClientId: z.string().min(1).optional(),
+      tokenExpiresAt: z.string().datetime({ offset: true }).exactOptional(),
+      tokenAuthorityHost: z.string().min(1).exactOptional(),
+      tokenClientId: z.string().min(1).exactOptional(),
     })
     .strict(),
   z
@@ -73,7 +73,7 @@ export const AuthSessionSchema = z.discriminatedUnion("kind", [
       tenantId: z.string().min(1),
       environment: CloudEnvironmentSchema,
       accessTokenScopes: z.array(z.string()),
-      clientId: z.string().min(1).optional(),
+      clientId: z.string().min(1).exactOptional(),
     })
     .strict(),
   z
@@ -119,7 +119,7 @@ const SmokeItemBaseShape = {
     .nullable(),
   message: z.string().nullable(),
   id: z.string().nullable(),
-  attempts: z.number().int().min(1).optional(),
+  attempts: z.number().int().min(1).exactOptional(),
 };
 
 export const HydrationOutcomeSchema = z.discriminatedUnion("outcome", [
@@ -227,8 +227,8 @@ export const LookupResultSchema = z.discriminatedUnion("kind", [
       kind: z.literal("Failed"),
       queriedName: z.string().nullable(),
       message: z.string().min(1),
-      httpStatus: z.number().int().optional(),
-      errorCode: z.string().min(1).optional(),
+      httpStatus: z.number().int().exactOptional(),
+      errorCode: z.string().min(1).exactOptional(),
     })
     .strict(),
 ]) satisfies z.ZodType<LookupResult>;
@@ -280,8 +280,8 @@ export const DeleteDecisionSchema = z.discriminatedUnion("kind", [
       kind: z.literal("VerificationFailed"),
       message: z.string(),
       matchesTemplateName: z.boolean(),
-      httpStatus: z.number().int().optional(),
-      errorCode: z.string().min(1).optional(),
+      httpStatus: z.number().int().exactOptional(),
+      errorCode: z.string().min(1).exactOptional(),
     })
     .strict(),
 ]) satisfies z.ZodType<DeleteDecision>;

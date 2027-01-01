@@ -58,8 +58,8 @@ const categoryKeySchema = z.string().regex(/^[A-Za-z0-9]{1,40}$/);
 const selectionSchema = z.strictObject({
   targets: z.array(categoryKeySchema).max(40),
   items: z.record(categoryKeySchema, itemListSchema),
-  autopilotBranding: autopilotBrandingCustomizationSchema.optional(),
-  wingetVersions: winGetVersionSelectionSchema.optional(),
+  autopilotBranding: autopilotBrandingCustomizationSchema.exactOptional(),
+  wingetVersions: winGetVersionSelectionSchema.exactOptional(),
 });
 
 const profileSchema = z.strictObject({

@@ -457,7 +457,7 @@ async function findAutopilotForDelete(client: GraphClient, name: string): Promis
   return {
     id: autopilot.id,
     name: autopilot.displayName,
-    description: autopilot.description,
+    ...(autopilot.description !== undefined ? { description: autopilot.description } : {}),
     label: "Autopilot profile",
     basePath: AUTOPILOT_PATH,
   };
@@ -471,7 +471,7 @@ async function findEspForDelete(client: GraphClient, name: string): Promise<Enro
   return {
     id: esp.id,
     name: esp.displayName,
-    description: esp.description,
+    ...(esp.description !== undefined ? { description: esp.description } : {}),
     label: "Enrollment Status Page",
     basePath: ESP_PATH,
   };
@@ -497,7 +497,9 @@ async function findDevicePreparationForDelete(
   return {
     id: devicePreparation.id,
     name: devicePreparation.name,
-    description: devicePreparation.description,
+    ...(devicePreparation.description !== undefined
+      ? { description: devicePreparation.description }
+      : {}),
     label: "Device Preparation policy",
     basePath: CONFIG_POLICIES_PATH,
   };
@@ -526,7 +528,7 @@ async function findDepForDelete(
   return {
     id: match.id,
     name: match.displayName,
-    description: match.description,
+    ...(match.description !== undefined ? { description: match.description } : {}),
     label: odataType === DEP_IOS_ODATA_TYPE ? "iOS/iPadOS ADE enrollment profile" : "macOS ADE enrollment profile",
     basePath: depEnrollmentProfilesPath(match.tokenId),
     hasAssignments: false,

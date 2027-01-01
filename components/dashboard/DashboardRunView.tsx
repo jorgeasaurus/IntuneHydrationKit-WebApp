@@ -44,20 +44,20 @@ interface DashboardRunViewProps {
   pauseStartedAt: Date | null;
   operationMode: OperationMode;
   isPreview: boolean;
-  tenantName?: string;
-  tenantId?: string;
+  tenantName?: string | undefined;
+  tenantId?: string | undefined;
   /** Cloud of the run. Without it, no admin portal links show. */
-  cloudEnvironment?: CloudEnvironment;
+  cloudEnvironment?: CloudEnvironment | undefined;
   selectedObjectCount: number;
   phase: ExecutionState["phase"];
   batchProgress: BatchProgress | null;
-  onPause?: () => void;
-  onResume?: () => void;
-  onCancel?: () => void;
+  onPause?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+  onCancel?: (() => void) | undefined;
   onDownloadLog: () => void;
   onStartNewHydration: () => void;
   /** True when the run stopped before a terminal state (for example after a refresh). */
-  isInterrupted?: boolean;
+  isInterrupted?: boolean | undefined;
   /** Notice that shows above the run, for example for an interrupted run. */
   notice?: ReactNode;
   /** Actions that continue from a completed run. */

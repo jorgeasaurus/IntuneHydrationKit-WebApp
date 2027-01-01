@@ -99,9 +99,9 @@ export function extractBatchError(response: BatchResponse): BatchResponseError {
   return {
     id: response.id,
     status: response.status,
-    code: parsed.code,
+    ...(parsed.code !== undefined ? { code: parsed.code } : {}),
     message: parsed.message || `HTTP ${response.status}`,
-    innerMessage: parsed.innerMessage,
+    ...(parsed.innerMessage !== undefined ? { innerMessage: parsed.innerMessage } : {}),
   };
 }
 

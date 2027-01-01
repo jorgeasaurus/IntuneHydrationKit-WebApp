@@ -20,7 +20,7 @@ export function VirtualTaskList({
   portalLinks,
 }: {
   tasks: HydrationTask[];
-  portalLinks?: ReadonlyMap<string, PortalLink>;
+  portalLinks?: ReadonlyMap<string, PortalLink> | undefined;
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<number | null>(null);

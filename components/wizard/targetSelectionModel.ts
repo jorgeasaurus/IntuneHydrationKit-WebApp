@@ -38,8 +38,10 @@ export const TARGETS: Target[] = Object.entries(TEMPLATE_METADATA).map(([key, me
   id: key as TaskCategory,
   label: meta.displayName,
   description: meta.description,
-  searchDescription: "searchDescription" in meta ? meta.searchDescription : undefined,
-  helpUrl: "helpUrl" in meta ? meta.helpUrl : undefined,
+  ...("searchDescription" in meta && meta.searchDescription !== undefined
+    ? { searchDescription: meta.searchDescription }
+    : {}),
+  ...("helpUrl" in meta && meta.helpUrl !== undefined ? { helpUrl: meta.helpUrl } : {}),
   count: meta.count,
   hasSubcategories: "hasSubcategories" in meta ? meta.hasSubcategories : false,
 }));

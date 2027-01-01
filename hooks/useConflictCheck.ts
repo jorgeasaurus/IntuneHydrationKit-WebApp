@@ -10,9 +10,9 @@ import {
 import type { TenantConfig } from "@/types/hydration";
 
 export interface UseConflictCheckOptions {
-  tenantConfig?: TenantConfig;
+  tenantConfig?: TenantConfig | undefined;
   selection: ConflictCheckSelection;
-  onReportChange?: (report: ConflictReport | null) => void;
+  onReportChange?: ((report: ConflictReport | null) => void) | undefined;
 }
 
 export interface UseConflictCheckResult {

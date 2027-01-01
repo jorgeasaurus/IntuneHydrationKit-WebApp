@@ -59,11 +59,15 @@ interface DashboardRun {
 }
 
 function getLiveDashboardRun(execution: ExecutionState, state: WizardState): DashboardRun {
+  const tenantId = execution.configuration?.tenantId ?? state.tenantConfig?.tenantId;
+  const homeAccountId = execution.configuration?.homeAccountId ?? state.tenantConfig?.homeAccountId;
+  const tenantName = execution.configuration?.tenantName ?? state.tenantConfig?.tenantName;
+  const cloudEnvironment = execution.configuration?.cloudEnvironment ?? state.tenantConfig?.cloudEnvironment;
   return {
-    tenantId: execution.configuration?.tenantId ?? state.tenantConfig?.tenantId,
-    homeAccountId: execution.configuration?.homeAccountId ?? state.tenantConfig?.homeAccountId,
-    tenantName: execution.configuration?.tenantName ?? state.tenantConfig?.tenantName,
-    cloudEnvironment: execution.configuration?.cloudEnvironment ?? state.tenantConfig?.cloudEnvironment,
+    ...(tenantId !== undefined ? { tenantId } : {}),
+    ...(homeAccountId !== undefined ? { homeAccountId } : {}),
+    ...(tenantName !== undefined ? { tenantName } : {}),
+    ...(cloudEnvironment !== undefined ? { cloudEnvironment } : {}),
     operationMode: execution.configuration?.operationMode ?? state.operationMode ?? "create",
     isPreview: execution.configuration?.isPreview ?? state.isPreview,
     tasks: execution.tasks,

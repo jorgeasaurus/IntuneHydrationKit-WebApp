@@ -70,7 +70,7 @@ interface JsonFileLoaderOptions {
   basePath?: string;
   fileLabel?: string;
   warn?: boolean;
-  report?: TemplateLoadReport;
+  report?: TemplateLoadReport | undefined;
 }
 
 async function loadJsonTemplateFiles<T>(

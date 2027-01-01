@@ -81,7 +81,7 @@ export function buildSettingsCatalogPayload(
   normalizeToName(cleanedPolicy);
   if (cleanedPolicy.name) delete cleanedPolicy.displayName;
 
-  return { body: cleanedPolicy, warning };
+  return warning !== undefined ? { body: cleanedPolicy, warning } : { body: cleanedPolicy };
 }
 
 export async function createSettingsCatalogPolicy(
@@ -94,7 +94,7 @@ export async function createSettingsCatalogPolicy(
     body
   );
 
-  return { ...result, warning };
+  return warning !== undefined ? { ...result, warning } : result;
 }
 
 export function buildDeviceConfigurationPayload(

@@ -582,7 +582,7 @@ function ResultTaskRow({
 }: {
   task: HydrationTask;
   isPreview: boolean;
-  portalLink?: PortalLink;
+  portalLink?: PortalLink | undefined;
 }): React.JSX.Element {
   const presentation = OUTCOME_STYLES[getTaskOutcome(task, isPreview)];
   return (

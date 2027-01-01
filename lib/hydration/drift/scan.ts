@@ -28,7 +28,14 @@ import type { ObjectComparison } from "./compare";
 
 /** Context for read-only checks. Preview mode: no executor in this module writes. */
 function createReadOnlyContext(client: GraphClient, tenantId: string, shouldCancel?: () => boolean): ExecutionContext {
-  return { client, tenantId, operationMode: "create", isPreview: true, stopOnFirstError: false, shouldCancel };
+  return {
+    client,
+    tenantId,
+    operationMode: "create",
+    isPreview: true,
+    stopOnFirstError: false,
+    ...(shouldCancel !== undefined ? { shouldCancel } : {}),
+  };
 }
 
 /**
@@ -75,10 +82,16 @@ export async function runConflictCheck(
 ): Promise<ConflictReport> {
   controls.onProgress?.("Loading the selected templates...");
   const tasks = await buildTaskQueueAsync(selection.selectedTargets, "create", {
-    selectedCISCategories: selection.selectedCISCategories,
-    baselineSelection: selection.baselineSelection,
-    categorySelections: selection.categorySelections,
-    shouldCancel: controls.shouldCancel,
+    ...(selection.selectedCISCategories !== undefined
+      ? { selectedCISCategories: selection.selectedCISCategories }
+      : {}),
+    ...(selection.baselineSelection !== undefined
+      ? { baselineSelection: selection.baselineSelection }
+      : {}),
+    ...(selection.categorySelections !== undefined
+      ? { categorySelections: selection.categorySelections }
+      : {}),
+    ...(controls.shouldCancel !== undefined ? { shouldCancel: controls.shouldCancel } : {}),
   });
   const context = createReadOnlyContext(client, tenantId, controls.shouldCancel);
   await loadTenantCaches(context, selection.selectedTargets, controls, tasks);
@@ -165,7 +178,11 @@ export async function runDriftScan(
   controls: ReadControls = {}
 ): Promise<DriftReport> {
   controls.onProgress?.("Loading templates...");
-  const tasks = await buildTaskQueueAsync(DRIFT_SCAN_CATEGORIES, "create", { shouldCancel: controls.shouldCancel });
+  const tasks = await buildTaskQueueAsync(
+    DRIFT_SCAN_CATEGORIES,
+    "create",
+    controls.shouldCancel !== undefined ? { shouldCancel: controls.shouldCancel } : {}
+  );
   const context = createReadOnlyContext(client, tenantId, controls.shouldCancel);
   await loadTenantCaches(context, DRIFT_SCAN_CATEGORIES, controls, tasks);
 

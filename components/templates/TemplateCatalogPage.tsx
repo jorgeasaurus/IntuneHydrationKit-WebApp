@@ -97,7 +97,7 @@ function catalogFilterReducer(
 
 interface CatalogCategorySectionProps {
   category: TaskCategory;
-  categorySummary?: TemplateDocumentationCategorySummary;
+  categorySummary?: TemplateDocumentationCategorySummary | undefined;
   items: TemplateDocumentationItem[];
   isOpen: boolean;
   visibleLimit: number;

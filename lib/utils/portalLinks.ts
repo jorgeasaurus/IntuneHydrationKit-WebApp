@@ -178,7 +178,7 @@ export function getCreatedObjectLinks(
       category: task.category,
       objectId: createdObject.id,
       objectName: task.itemName,
-      policyType: createdObject.policyType,
+      ...(createdObject.policyType !== undefined ? { policyType: createdObject.policyType } : {}),
     });
     if (link) links.set(task.id, link);
   }

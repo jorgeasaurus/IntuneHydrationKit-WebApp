@@ -4,9 +4,9 @@ import { useSettings } from "@/hooks/useSettings";
 import { cn } from "@/lib/utils";
 
 interface SensitiveDataProps {
-  value?: string | null;
+  value?: string | null | undefined;
   fallback: string;
-  className?: string;
+  className?: string | undefined;
 }
 
 export function SensitiveData({ value, fallback, className }: SensitiveDataProps): React.JSX.Element {

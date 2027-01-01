@@ -190,7 +190,8 @@ export async function createGroupWithServicePrincipalOwner(
     );
     if (!recovered) return { group: object };
     if (!object.id) return { group: object, ownerError: "Graph returned no ID for the created group." };
-    return { group: object, ownerError: await ensureOwner(client, object.id, servicePrincipalId, ownerUrl) };
+    const ownerError = await ensureOwner(client, object.id, servicePrincipalId, ownerUrl);
+    return ownerError !== undefined ? { group: object, ownerError } : { group: object };
   } catch (error) {
     if (!CREATE_WITH_OWNER_REFUSED.includes(getStatus(error) ?? 0)) throw error;
     console.warn(`[Groups] Create with owner refused for "${groupBody.displayName}". Creating the group without the owner.`, error);
@@ -198,5 +199,6 @@ export async function createGroupWithServicePrincipalOwner(
 
   const created = await client.post<DeviceGroup>("/groups", groupBody, "v1.0", isCreatedGroup);
   if (!created.id) return { group: created, ownerError: "Graph returned no ID for the created group." };
-  return { group: created, ownerError: await addOwner(client, created.id, ownerUrl) };
+  const ownerError = await addOwner(client, created.id, ownerUrl);
+  return ownerError !== undefined ? { group: created, ownerError } : { group: created };
 }

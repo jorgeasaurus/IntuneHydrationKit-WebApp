@@ -104,7 +104,13 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createSettingsCatalogPolicy,
     createCis: createSettingsCatalogPolicy,
     pushToCache: (context, { id, name, description }) => {
-      if (name) context.cachedSettingsCatalogPolicies?.push({ id, name, description });
+      if (name) {
+        context.cachedSettingsCatalogPolicies?.push({
+          id,
+          name,
+          ...(description !== undefined ? { description } : {}),
+        });
+      }
     },
   },
   V2Compliance: {
@@ -122,7 +128,13 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createV2CompliancePolicy,
     createCis: createV2CompliancePolicy,
     pushToCache: (context, { id, name, description }) => {
-      if (name) context.cachedV2CompliancePolicies?.push({ id, name, description });
+      if (name) {
+        context.cachedV2CompliancePolicies?.push({
+          id,
+          name,
+          ...(description !== undefined ? { description } : {}),
+        });
+      }
     },
   },
   V1Compliance: {
@@ -140,7 +152,11 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createBaselineCompliancePolicy,
     createCis: createCISCompliancePolicy,
     pushToCache: (context, { id, displayName, description }) => {
-      context.cachedCompliancePolicies?.push({ id, displayName, description });
+      context.cachedCompliancePolicies?.push({
+        id,
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(description !== undefined ? { description } : {}),
+      });
     },
   },
   DeviceConfiguration: {
@@ -158,7 +174,11 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createDeviceConfigurationPolicy,
     createCis: createCISDeviceConfiguration,
     pushToCache: (context, { id, displayName, description }) => {
-      context.cachedDeviceConfigurations?.push({ id, displayName, description });
+      context.cachedDeviceConfigurations?.push({
+        id,
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(description !== undefined ? { description } : {}),
+      });
     },
   },
   GroupPolicyConfiguration: {
@@ -175,7 +195,11 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createCISGroupPolicyConfiguration,
     createCis: createCISGroupPolicyConfiguration,
     pushToCache: (context, { id, displayName, description }) => {
-      context.cachedGroupPolicyConfigurations?.push({ id, displayName, description });
+      context.cachedGroupPolicyConfigurations?.push({
+        id,
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(description !== undefined ? { description } : {}),
+      });
     },
   },
   DriverUpdateProfiles: {
@@ -193,7 +217,13 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createDriverUpdateProfile,
     createCis: createDriverUpdateProfile,
     pushToCache: (context, { id, displayName, description }) => {
-      if (displayName) context.cachedDriverUpdateProfiles?.push({ id, displayName, description });
+      if (displayName) {
+        context.cachedDriverUpdateProfiles?.push({
+          id,
+          displayName,
+          ...(description !== undefined ? { description } : {}),
+        });
+      }
     },
   },
   SecurityIntent: {
@@ -210,7 +240,11 @@ export const POLICY_TYPE_SPECS: Readonly<Record<CISPolicyType, PolicyTypeSpec>> 
     createOib: createCISSecurityIntent,
     createCis: createCISSecurityIntent,
     pushToCache: (context, { id, displayName, description }) => {
-      context.cachedSecurityIntents?.push({ id, displayName, description });
+      context.cachedSecurityIntents?.push({
+        id,
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(description !== undefined ? { description } : {}),
+      });
     },
   },
 };

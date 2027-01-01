@@ -9,10 +9,10 @@
   "totals": {
     "unsafeTypeCasts": 0,
     "nonNullAssertions": 0,
-    "unionDefaultSwitches": 6,
-    "maxDepthGt4": 3,
-    "cognitiveComplexityGt15": 52,
-    "functionLinesOverLimit": 31
+    "unionDefaultSwitches": 0,
+    "maxDepthGt4": 2,
+    "cognitiveComplexityGt15": 48,
+    "functionLinesOverLimit": 23
   },
   "files": {
     "app/api/win32-upload/route.ts": {
@@ -37,29 +37,9 @@
     "components/wizard/ReviewConfirm.tsx": {
       "functionLinesOverLimit": 1
     },
-    "components/wizard/TargetSelectionCategoryView.tsx": {
-      "unionDefaultSwitches": 1
-    },
     "components/wizard/TenantConfig.tsx": {
       "maxDepthGt4": 1,
       "cognitiveComplexityGt15": 1,
-      "functionLinesOverLimit": 1
-    },
-    "components/wizard/useScopeProfileSelection.ts": {
-      "cognitiveComplexityGt15": 1
-    },
-    "components/wizard/useTargetSelectionBulkActions.ts": {
-      "cognitiveComplexityGt15": 2,
-      "functionLinesOverLimit": 3
-    },
-    "components/wizard/useTargetSelectionController.ts": {
-      "functionLinesOverLimit": 1
-    },
-    "components/wizard/useTargetSelectionData.ts": {
-      "unionDefaultSwitches": 1,
-      "functionLinesOverLimit": 2
-    },
-    "components/wizard/useTargetSelectionState.ts": {
       "functionLinesOverLimit": 1
     },
     "hooks/useDashboardRun.ts": {
@@ -68,9 +48,6 @@
     "hooks/useHydrationExecution.tsx": {
       "cognitiveComplexityGt15": 1,
       "functionLinesOverLimit": 2
-    },
-    "lib/auth/msalConfig.ts": {
-      "unionDefaultSwitches": 1
     },
     "lib/graph/appProtection.ts": {
       "cognitiveComplexityGt15": 1
@@ -102,9 +79,6 @@
     },
     "lib/hydration/deleteResolver.ts": {
       "cognitiveComplexityGt15": 2
-    },
-    "lib/hydration/drift/compare.ts": {
-      "unionDefaultSwitches": 1
     },
     "lib/hydration/drift/scan.ts": {
       "cognitiveComplexityGt15": 1
@@ -145,11 +119,6 @@
     "lib/hydration/taskExecutors/windowsUpdateTask.ts": {
       "cognitiveComplexityGt15": 1
     },
-    "lib/hydration/taskQueue.ts": {
-      "maxDepthGt4": 1,
-      "cognitiveComplexityGt15": 1,
-      "functionLinesOverLimit": 1
-    },
     "lib/hydration/templatePlaceholders.ts": {
       "maxDepthGt4": 1,
       "cognitiveComplexityGt15": 2,
@@ -162,7 +131,6 @@
       "cognitiveComplexityGt15": 1
     },
     "lib/templates/catalog.ts": {
-      "unionDefaultSwitches": 2,
       "cognitiveComplexityGt15": 1,
       "functionLinesOverLimit": 1
     },

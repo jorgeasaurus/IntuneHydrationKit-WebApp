@@ -86,7 +86,7 @@ export async function executeComplianceTask(
         task,
         success: true,
         skipped: false,
-        createdId: created.id,
+        ...(created.id !== undefined ? { createdId: created.id } : {}),
       };
     }
 
@@ -116,7 +116,7 @@ export async function executeComplianceTask(
         task,
         success: true,
         skipped: false,
-        createdId: created.id,
+        ...(created.id !== undefined ? { createdId: created.id } : {}),
       };
     } catch (error) {
       if (isRunCancelledError(error)) throw error;

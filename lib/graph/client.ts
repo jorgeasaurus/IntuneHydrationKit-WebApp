@@ -203,8 +203,8 @@ export function isNotFoundError(error: unknown): boolean {
  */
 export class GraphClient {
   private baseUrl: string;
-  private readonly options?: GraphClientOptions;
-  private runControls?: GraphRunControls;
+  private readonly options: GraphClientOptions | undefined;
+  private runControls: GraphRunControls | undefined;
 
   constructor(
     options?: GraphClientOptions,

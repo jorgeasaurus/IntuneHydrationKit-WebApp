@@ -546,8 +546,23 @@ export function emitStatus(
     timestamp: new Date(),
     message,
     type,
-    category,
+    ...(category !== undefined ? { category } : {}),
   });
+}
+
+/** Build a successful create ExecutionResult, omitting undefined optional fields. */
+export function buildCreatedTaskResult(
+  task: HydrationTask,
+  createdId?: string,
+  warning?: string
+): ExecutionResult {
+  return {
+    task,
+    success: true,
+    skipped: false,
+    ...(createdId !== undefined ? { createdId } : {}),
+    ...(warning !== undefined ? { warning } : {}),
+  };
 }
 
 /** Mark prepared pending/running tasks as cancelled and emit completion events. */
