@@ -217,10 +217,12 @@ describe("WinGet wrapper scripts for a pinned version", () => {
     }
   });
 
-  it("matches the PowerShell module bootstrap fragment from module PR 201", async () => {
-    const sampleUrl =
-      "https://raw.githubusercontent.com/jorgeasaurus/IntuneHydrationKit/dcd8d08b25d6288a689619a2417036f4934f0ece/Reference/Install-WinGetPackage-Sample.ps1";
-    const sample = execFileSync("curl", ["-fsSL", sampleUrl], { encoding: "utf8" });
+  it("matches the PowerShell module bootstrap fragment from module PR 201", () => {
+    // Pinned copy of IntuneHydrationKit Reference/Install-WinGetPackage-Sample.ps1 at dcd8d08.
+    const sample = readFileSync(
+      path.join(__dirname, "fixtures", "module-Install-WinGetPackage-Sample-dcd8d08.ps1"),
+      "utf8",
+    );
     const extract = (script: string) => {
       const start = script.indexOf("function Get-WinGetExecutablePath {");
       const end = script.indexOf("$wingetCommand =", start);
